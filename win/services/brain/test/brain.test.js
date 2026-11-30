@@ -199,3 +199,16 @@ test('serve helper prints the exact tailscale serve command', () => {
 });
 
 require('./pairing.test.js');
+
+test('hub Game Mode: a request that would run the local model is refused, a Claude-routed one is still served', async () => {
+  for (const [local, expectServed] of [[true, false], [false, true]]) {
+    const model = { ...mockModel(), local };
+    const { srv, state, pair, chat } = await setup({ model });
+    const { token } = await pair();
+    state.game = true;
+    const res = await chat(token);
+    if (expectServed) { assert.equal(res.status, 200); const ls = await lines(res); assert.ok(ls.some((l) => l.done)); }
+    else { assert.equal(res.status, 503); assert.equal((await res.json()).error, 'game_mode'); }
+    await srv.stop();
+  }
+});

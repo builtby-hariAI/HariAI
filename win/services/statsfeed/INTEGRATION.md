@@ -17,7 +17,7 @@ Gaming PC (connected device) sends live stats to the hub (Mac, HomeHub / Primus 
    ```js
    const { createStatsFeed, policyFromProfile } = require('./services/statsfeed');
    const feed = createStatsFeed({
-     isPaired: (id) => !!sync.store.getPeer(id),
+     isPaired: (id) => { const p = sync.store.getPeer(id); return !!p && !p.pending; },
      enabled: () => policyFromProfile(profile).enabled,
      showGameName: () => policyFromProfile(profile).showGameName,
      power: require('electron').powerMonitor,

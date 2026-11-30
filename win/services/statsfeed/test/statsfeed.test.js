@@ -61,7 +61,7 @@ function fakeReader(initial = sample()) {
 }
 function setup(over = {}) {
   const clock = fakeClock(); const reader = over.reader || fakeReader(); const ch = fakeChannel();
-  const feed = createStatsFeed({ reader, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, ...over });
+  const feed = createStatsFeed({ reader, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, isPaired: () => true, enabled: () => true, ...over });
   const sub = (mode = 'live', peer = { id: 'p1' }) => { const done = feed.serve(ch, peer, { t: 'stats-sub', mode }); return done; };
   return { clock, reader, ch, feed, sub };
 }
@@ -386,7 +386,7 @@ test('end to end over the real SecureChannel on 127.0.0.1: hub subscribes, recei
   const C = require('../../sync/crypto');
   const k1 = crypto.randomBytes(32), k2 = crypto.randomBytes(32);   // i2r, r2i
   const p = await fakePcm(); const dir = tmp(); writeDiscovery(dir, 'pcmanager', p);
-  const feed = createStatsFeed({ reader: createPcmReader({ discoveryDir: dir }), isPaired: (id) => id === 'hub1' });
+  const feed = createStatsFeed({ reader: createPcmReader({ discoveryDir: dir }), isPaired: (id) => id === 'hub1', enabled: () => true });
   let served;
   const lst = net.createServer((sock) => { served = feed.serve(new C.SecureChannel(new C.Conn(sock), k2, k1), { id: 'hub1' }, null); });
   await new Promise((r) => lst.listen(0, '127.0.0.1', r));
@@ -400,4 +400,25 @@ test('end to end over the real SecureChannel on 127.0.0.1: hub subscribes, recei
     const e = await hub.recv(3000); assert.deepEqual(e, { t: 'stats-end', reason: 'unsub' });
     assert.deepEqual(await served, { reason: 'unsub' });
   } finally { sock.destroy(); lst.close(); p.srv.close(); await feed.dispose(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('review fixes: a hub that stops reading cannot pin the slot; defaults fail closed; one subscription per peer', async () => {
+  const hang = () => new Promise(() => {});
+  const mkCh = (recvFn) => ({ send: (m) => (m.t === 'stats-r' ? Promise.resolve() : hang()), recv: recvFn || (() => new Promise(() => {})), close() {} });
+  const reader = { read: async () => ({ present: true, stats: { cpu: { load: 1 } }, game: { active: false }, detect: { detected: false } }), installed: () => true };
+  // defaults: nothing configured means refused
+  const bare = createStatsFeed({ reader });
+  assert.equal((await bare.serve(mkCh(), { id: 'x' }, { t: 'stats-sub', mode: 'live' })).reason, 'disabled');
+  const noPair = createStatsFeed({ reader, enabled: () => true });
+  assert.equal((await noPair.serve(mkCh(), { id: 'x' }, { t: 'stats-sub', mode: 'live' })).reason, 'not_connected');
+  // a stuck send ends the subscription instead of holding the slot for ever
+  const feed = createStatsFeed({ reader, enabled: () => true, isPaired: () => true, sendTimeoutMs: 40 });
+  const res = await Promise.race([feed.serve(mkCh(), { id: 'hub' }, { t: 'stats-sub', mode: 'live' }), new Promise((r) => setTimeout(() => r({ reason: 'STUCK' }), 2000))]);
+  assert.notEqual(res.reason, 'STUCK');
+  // the same peer subscribing again replaces its older subscription
+  const f2 = createStatsFeed({ reader, enabled: () => true, isPaired: () => true });
+  const first = f2.serve({ send: async () => {}, recv: () => new Promise(() => {}), close() {} }, { id: 'hub' }, { t: 'stats-sub', mode: 'live' });
+  await new Promise((r) => setTimeout(r, 20));
+  f2.serve({ send: async () => {}, recv: () => new Promise(() => {}), close() {} }, { id: 'hub' }, { t: 'stats-sub', mode: 'live' });
+  assert.equal((await first).reason, 'replaced');
 });

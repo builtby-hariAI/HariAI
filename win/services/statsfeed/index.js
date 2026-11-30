@@ -30,8 +30,10 @@ function policyFromProfile(profile) {
  */
 function createStatsFeed(o = {}) {
   const reader = o.reader || createPcmReader();
-  const isPaired = o.isPaired || (() => true);
-  const enabled = o.enabled || (() => true);
+  // Fail closed: nothing is served unless the host says the peer is paired (and not pending unpair) and the feature is on.
+  const isPaired = o.isPaired || (() => false);
+  const enabled = o.enabled || (() => false);
+  const sendMs = o.sendTimeoutMs || 5000;
   const showGameName = o.showGameName || (() => false);
   const getGameName = o.getGameName || (() => null);
   const now = o.now || Date.now;
@@ -51,7 +53,11 @@ function createStatsFeed(o = {}) {
    */
   async function serve(ch, peer, firstMsg) {
     const peerId = peer && peer.id;
-    const send = (m) => Promise.resolve(ch.send(m));
+    // A hub that stops reading must not pin a slot: every send is raced against a timeout.
+    const send = (m) => new Promise((resolve, reject) => {
+      const t = setT(() => reject(new Error('send_timeout')), sendMs);
+      Promise.resolve().then(() => ch.send(m)).then((v) => { clearT(t); resolve(v); }, (e) => { clearT(t); reject(e); });
+    });
     let msg;
     try { msg = firstMsg || await ch.recv(10000); } catch { close(ch); return { reason: 'closed' }; }
     const refuse = async (code) => { try { await send({ t: 'stats-r', ok: false, code }); } catch { /* peer gone */ } close(ch); return { reason: code }; };
@@ -62,6 +68,8 @@ function createStatsFeed(o = {}) {
 
     const sub = { mode: msg.mode, timer: null, lastSent: 0, lastTick: now(), seq: 0, pcm: null, ended: false, busy: false };
     let finish; const done = new Promise((r) => { finish = r; });
+    sub.peerId = peerId;
+    for (const old of [...subs]) if (old.peerId === peerId && old.end) old.end('replaced', false); // one subscription per peer
     subs.add(sub);
 
     const end = async (reason, notify) => {

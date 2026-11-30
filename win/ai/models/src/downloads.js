@@ -58,7 +58,8 @@ class DownloadManager {
       status: j.status || '', error: j.error || '', code: j.code || '', digest: j.digest || '',
     };
   }
-  _emit(j) { this._save(true); const v = this._view(j); for (const cb of [...this.listeners]) { try { cb(v); } catch { /* listener bug */ } } }
+  // The journal is written on state changes, and at most once a second while progress lines stream in.
+  _emit(j, force = true) { this._save(force); const v = this._view(j); for (const cb of [...this.listeners]) { try { cb(v); } catch { /* listener bug */ } } }
   _set(j, state, extra = {}) { j.state = state; Object.assign(j, extra); this._emit(j); }
 
   // ---- journal -------------------------------------------------------------------------------------------------------------
@@ -148,6 +149,7 @@ class DownloadManager {
           while (this.gameMode.isOn() && !job.cancelled) await this._sleep(job, this.gameModePollMs);
           continue;
         }
+        job.abortReason = null; job.progressedLastAttempt = false; // per attempt: a stale reason from the last attempt must not decide this one
         try {
           await this._diskCheck(job);
           await this.lifecycle.ensureUp({ userAction: true }); // consent was given by start()
@@ -215,7 +217,7 @@ class DownloadManager {
         if (tot) { job.total = Math.max(job.total, tot); job.received = Math.max(job.received, rec); }
         if (job.received > before) job.progressedLastAttempt = true;
         if (this.gameMode.isOn() && !job.abortReason) { job.abortReason = 'game_mode'; ac.abort(); throw err('game_mode', 'Game Mode is on.'); }
-        job.state = 'downloading'; job.status = j.status || ''; this._emit(job);
+        job.state = 'downloading'; job.status = j.status || ''; this._emit(job, false);
       };
       for await (const chunk of res.body) {
         arm();
