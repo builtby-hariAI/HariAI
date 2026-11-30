@@ -257,3 +257,40 @@ test('DownloadManager survives a bad journal file', () => {
   const dm = new DownloadManager({ lifecycle: createLifecycle({ origin: 'http://127.0.0.1:1', setIdleMs() {}, acquire: () => () => {}, isUp: async () => false }), hardware: async () => ({}), catalog: () => [], journalPath: jp });
   assert.deepEqual(dm.list(), []);
 });
+
+test('digest check is exact: a lookalike digest (same first 12 hex) or a missing digest is rejected and the model removed; a short prefix pin still works', async () => {
+  const lookalike = 'c'.repeat(12) + 'd'.repeat(52);
+  const r = await rig({ expectedDigests: { [MODEL]: lookalike } });
+  try {
+    await assert.rejects(r.mgr.download(MODEL), (e) => e.code === 'digest_mismatch');
+    assert.equal(r.mock.models.has(MODEL), false, 'removed after a mismatch');
+  } finally { await r.close(); }
+  const none = await rig({ expectedDigests: { [MODEL]: 'c'.repeat(64) }, mock: { digest: '' } });
+  try {
+    await assert.rejects(none.mgr.download(MODEL), (e) => e.code === 'digest_mismatch');
+    assert.equal(none.mock.models.has(MODEL), false);
+  } finally { await none.close(); }
+  const prefix = await rig({ expectedDigests: { [MODEL]: 'sha256:' + 'c'.repeat(16) } });
+  try { assert.equal((await prefix.mgr.download(MODEL)).state, 'done'); } finally { await prefix.close(); }
+  const tooShort = await rig({ expectedDigests: { [MODEL]: 'c' } });
+  try { await assert.rejects(tooShort.mgr.download(MODEL), (e) => e.code === 'digest_mismatch'); } finally { await tooShort.close(); }
+});
+
+test('stale abort reason: after a Game Mode pause, a later failing attempt is counted and gives up (no endless wait/retry loop)', async () => {
+  // Attempt 0 is cut by Game Mode (abortReason = game_mode). Every attempt after it fails with a plain network drop.
+  // If the old reason leaked into the next attempt the loop would `continue` forever without counting failures.
+  const r = await rig({ retry: { max: 2, baseMs: 5, capMs: 10 }, mock: { plan: (n) => (n === 0 ? { delayMs: 25, chunkBytes: 400 } : { dropAfter: 1 }) } });
+  try {
+    const p = r.mgr.download(MODEL);
+    const settled = p.then(() => 'ok', (e) => e);
+    await until(() => r.events.some((e) => e.received >= 400));
+    r.gm.on = true;
+    await until(() => r.states().includes('waiting'));
+    r.gm.on = false;
+    const res = await Promise.race([settled, wait(3000).then(() => 'hung')]);
+    assert.notEqual(res, 'hung', 'the download loop must terminate');
+    assert.ok(res instanceof Error && /retries/.test(res.message), String(res && res.message));
+    assert.ok(r.mock.pulls <= 5, `pulls=${r.mock.pulls}`);
+    assert.equal(r.events.at(-1).state, 'error');
+  } finally { await r.close(); }
+});

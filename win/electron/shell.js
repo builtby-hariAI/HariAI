@@ -10,7 +10,7 @@
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createEngine } = require('../ai/core/src/engine');
+const { ActionLog } = require('../ai/core/src/actions');
 const { SettingsStore, KeyVault } = require('./settings');
 const { OllamaRuntime, findOllama } = require('./runtime');
 const { makeBrain } = require('./brains');
@@ -19,15 +19,19 @@ const { PcManagerLink } = require('./pcm');
 const { Sealer } = require('./atrest');
 const { createNearbyService } = require('../services/nearby');
 const { OllamaBrain } = require('../ai/core/src/ollama');
-const persona = require('../ai/persona/src');
 const adopt = require('./adopt');
-const brainSvc = require('../services/brain');
+// Loaded on first use (startup speed): the persona and brain-server modules are only needed once a device is paired or the persona is edited.
+const lazyMod = (load) => { let m = null; return () => m || (m = load()); };
+const getPersona = lazyMod(() => require('../ai/persona/src'));
+const getBrainSvc = lazyMod(() => require('../services/brain'));
+const PERSONA_FILE = 'personality.md'; const PERSONA_META = 'personality.meta.json'; // = persona.FILE / persona.META (store.js)
 const { createLearned } = require('./learned');
 const { createPairing } = require('./pairing');
 const { createProfileStore } = require('./setupprofile');
 const { createModelManager } = require('../ai/models/src');
 const { createHubControl } = require('../services/brain/control');
 const { createHubClient } = require('../services/hubclient');
+const { fileSecrets } = require('../services/hubclient/secrets');
 const { claudeFallback } = require('../services/hubclient/claude-fallback');
 const { ClaudeCliBrain, ensureEmptyCwd } = require('./brains');
 const { createStatsFeed, policyFromProfile } = require('../services/statsfeed');
@@ -38,7 +42,7 @@ const scrub = (s) => String(s || '').split(os.userInfo().username).join('<user>'
 
 function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pcm, exec, send = () => {}, clipboard, openUrl = () => {},
   appVersion = '0.1.0', getUpdater = () => null, ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
-  pickPath = async () => null, voice = null, createBrain = brainSvc.createBrainServer, nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
+  pickPath = async () => null, voice = null, createBrain = (o) => getBrainSvc().createBrainServer(o), nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // Nearby share (LAN + Tailscale file send). Off until the user switches it on; every offer asks; the listener runs only while the app is open.
   nearby = nearby || createNearbyService({ userDataDir: dataDir, deviceName: 'HariAI' });
@@ -63,7 +67,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   try { history = JSON.parse(sealer.read(historyFile) || '[]').filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'); } catch { /* none yet */ }
   const saveHistory = () => { try { sealer.write(historyFile, JSON.stringify(history.slice(-MAX_HISTORY))); } catch { /* disk full: keep going */ } };
   const personaDir = path.join(dataDir, 'persona');
-  const profileFile = path.join(personaDir, persona.FILE);
+  const profileFile = path.join(personaDir, PERSONA_FILE);
   const readProfile = () => sealer.read(profileFile) || '';
   let dryRun = false;
   let brainServer = null; let brainErr = ''; let hubControl = null;
@@ -104,7 +108,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     const key = [s.brain, s.claudeMode, s.claudeModel, s.aiModelId, s.name, s.idleMinutes, vault.has(), sealer.active, s.assistantName, s.roast, s.tone].join('|');
     if (engine && key === engineKey) return engine;
     const brain = makeBrain(s, { ollamaHost, fetch, spawn, claudeCwd: path.join(dataDir, 'claude-cwd'), key: s.brain === 'claude' && s.claudeMode === 'key' ? vault.get() : '' });
-    engine = createEngine({
+    engine = require('../ai/core/src/engine').createEngine({ // loaded on the first chat, not at startup
       dataDir, userName: s.name || undefined, model: s.aiModelId, host: ollamaHost, brain,
       gameMode: link, platform: typeof platform === 'function' ? platform() : platform,
       memoryIo: sealer.io(), dryRun, adopted: () => (sealer.active ? adopt.loadAdopted({ dataDir, crypt }) : { notes: [], facts: [] }), nearby: nearby.confirmedAgent || nearby, personality: readProfile,
@@ -146,7 +150,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     const localBrain = p.brain.localModelEnabled && settings.get().aiModelId ? brainModel() : null;
     const claudeBrain = findClaude && findClaude() ? claudeFallback(new ClaudeCliBrain({ spawn, bin: findClaude(), cwd: ensureEmptyCwd(path.join(dataDir, 'claude-cwd')) })) : null;
     const mk = hubClientFactory || createHubClient;
-    hubClient = mk({ dataDir, profile, fetch, localBrain, claudeBrain, gameMode: () => link.isOn(), deviceName: (os.hostname() || 'PC').slice(0, 40) });
+    hubClient = mk({ dataDir, secrets: fileSecrets(dataDir, { crypt }), profile, fetch, localBrain, claudeBrain, gameMode: () => link.isOn(), deviceName: (os.hostname() || 'PC').slice(0, 40) });
     return hubClient;
   }
 
@@ -200,7 +204,9 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         const next = settings.set(patch);
         if (next.channel !== before.channel) { const u = getUpdater(); if (u) u.setBeta(next.channel === 'beta'); } // Beta opt-in re-checks on the other channel
         if (next.idleMinutes !== before.idleMinutes) runtime.setIdleMs(next.idleMinutes * 60000);
-        if (next.hotkey !== before.hotkey) next.hotkeyOk = applyHotkey(next.hotkey) !== false;
+        // The global hotkey only exists while voice is on (it would otherwise take Ctrl+Space from every other app).
+        const hk = (v) => (v.voice ? v.hotkey : '');
+        if (hk(next) !== hk(before)) { const ok = applyHotkey(hk(next)) !== false; next.hotkeyOk = hk(next) ? ok : true; }
         if (next.lanMode !== before.lanMode && brainServer) { await stopBrain(); if (next.homeBrain) await startBrain(); }
         send('settings:changed', next);
         return next;
@@ -433,12 +439,12 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       const needModel = () => {
         const s = settings.get();
         if (!s.aiModelId) { const e = new Error('Choose a local model first (Settings > AI). Your text is summarised on this PC only.'); e.code = 'no_model'; throw e; }
-        if (!sess) sess = new persona.PersonaSession({ provider: persona.ollamaProvider({ host: ollamaHost, model: s.aiModelId, fetchImpl: fetch }), dataDir: personaDir, now });
+        if (!sess) sess = new (getPersona().PersonaSession)({ provider: getPersona().ollamaProvider({ host: ollamaHost, model: s.aiModelId, fetchImpl: fetch }), dataDir: personaDir, now });
       };
       const view = () => ({
         hasProfile: sealer.read(profileFile) !== null,
-        updated: (() => { try { return JSON.parse(fs.readFileSync(path.join(personaDir, persona.META), 'utf8')).updated; } catch { return null; } })(),
-        sync: persona.isSyncEnabled(personaDir), sources: sess ? sess.preview() : [], sections: sess ? sess.sections.map((x) => ({ ...x })) : [],
+        updated: (() => { try { return JSON.parse(fs.readFileSync(path.join(personaDir, PERSONA_META), 'utf8')).updated; } catch { return null; } })(),
+        sync: getPersona().isSyncEnabled(personaDir), sources: sess ? sess.preview() : [], sections: sess ? sess.sections.map((x) => ({ ...x })) : [],
         pending: sess ? sess.pending : [], sealed: sealer.active,
       });
       return {
@@ -451,7 +457,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
           sess.addSource({ type, path: p });
           return view();
         },
-        async startInterview() { needModel(); interview = new persona.Interview({ now }); return { questions: interview.nextBatch() }; },
+        async startInterview() { needModel(); interview = new (getPersona().Interview)({ now }); return { questions: interview.nextBatch() }; },
         async answerInterview(answers) {
           if (!interview) throw new Error('No interview is open.');
           for (const [id, text] of Object.entries(answers || {})) interview.answer(id, text);
@@ -484,7 +490,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
           return { ...view(), saved: true };
         },
         preview: async () => readProfile(),
-        async remove() { for (const f of [persona.FILE, persona.META]) fs.rmSync(path.join(personaDir, f), { force: true }); sess = null; return view(); },
+        async remove() { for (const f of [PERSONA_FILE, PERSONA_META]) fs.rmSync(path.join(personaDir, f), { force: true }); sess = null; return view(); },
         discard: async () => { sess = null; interview = null; return view(); },
       };
     })(),
@@ -503,7 +509,9 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
      */
     async init() {
       if (typeof nearby.autoStart === 'function') nearby.autoStart().catch((e) => log('nearby: ' + e.message));
-      try { getEngine().log.prune(30); } catch (e) { log('log cleanup failed: ' + e.message); }
+      try { new ActionLog(path.join(dataDir, 'actions.log')).prune(30); } // no engine is built just to prune the log
+       catch (e) { log('log cleanup failed: ' + e.message); }
+      try { fileSecrets(dataDir, { crypt }).migrate(); } catch { /* next start */ } // hub token: plain file -> DPAPI-sealed, once
       for (const f of [path.join(dataDir, 'memory.md'), historyFile, profileFile]) { try { sealer.seal(f); } catch { /* next start */ } }
       if (typeof link.on === 'function') {
         const unload = async (why) => {
