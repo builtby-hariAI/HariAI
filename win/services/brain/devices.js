@@ -7,6 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
+const { writeFileAtomic } = require('../../ai/core/src/atomic');
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 function restrict(file) {
@@ -23,9 +24,20 @@ class DeviceStore {
     this.dir = path.join(dataDir, 'brain');
     fs.mkdirSync(this.dir, { recursive: true });
     this.file = path.join(this.dir, 'devices.json');
-    try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { this.data = { devices: {} }; }
+    this.data = this._read();
   }
-  _save() { fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 }); restrict(this.file); }
+  // A torn or null file must not crash the app or lose the list: fall back to the last good copy (.bak), else an empty list.
+  _read() {
+    for (const f of [this.file, this.file + '.bak']) {
+      try { const d = JSON.parse(fs.readFileSync(f, 'utf8')); if (d && typeof d === 'object' && d.devices && typeof d.devices === 'object' && !Array.isArray(d.devices)) return d; } catch { /* next */ }
+    }
+    return { devices: {} };
+  }
+  _save() {
+    try { if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.file + '.bak'); } catch { /* best effort */ }
+    writeFileAtomic(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    restrict(this.file);
+  }
   // Returns the one-time token to hand to the device.
   add(name) {
     const token = crypto.randomBytes(32).toString('base64url');

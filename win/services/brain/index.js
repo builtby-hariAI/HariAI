@@ -168,7 +168,7 @@ function createBrainServer(opts) {
     if ((pairing.bySrc.get(src) || 0) >= 5) return null;
     pairing.tries++;
     const given = String(code || '');
-    const ok = given.length === 6 && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(pairing.code));
+    const ok = /^[0-9]{6}$/.test(given) && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(pairing.code)); // digits only: a multi-byte guess can never make the buffers differ in length
     if (!ok) { pairing.bySrc.set(src, (pairing.bySrc.get(src) || 0) + 1); if (pairing.tries >= 100) pairing = null; return null; }
     pairing = null; // one device per code
     return devices.add(name);
@@ -251,6 +251,7 @@ function createBrainServer(opts) {
       const lim2 = pairLimiter.take(stripV6(peerOf(req)));
       if (!lim.ok || !lim2.ok) return json(res, 429, { error: 'rate_limited' });
       let body; try { body = await readBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { error: 'bad_request' });
       const d = tryPair(body.code, body.name, stripV6(peerOf(req)));
       return d ? json(res, 200, { token: d.token, id: d.id }) : json(res, 403, { error: 'bad_code' });
     }

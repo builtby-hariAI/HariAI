@@ -1,6 +1,6 @@
 // Built by Hari - MIT License
 'use strict';
-// @hari/setup public API.
+// @builtbyhari/setup public API.
 const profile = require('./profile');
 const { validate, assertValid } = require('./validate');
 const { migrate } = require('./migrate');

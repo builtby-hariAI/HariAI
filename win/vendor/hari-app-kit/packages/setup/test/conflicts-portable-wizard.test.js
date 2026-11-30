@@ -44,23 +44,25 @@ test('self is ignored in peer list', () => {
 });
 
 // ---------- export / import ----------
+const KEY = crypto.createHash('sha256').update('test pairing key').digest();
+const YES = () => true;
 test('export hub setup, import onto PC -> connected, points at the hub, own identity', () => {
   const mac = hari('mac', 'mac-id');
-  const b = S.exportSetup(mac, { self: { id: 'mac-id', tailscaleName: 'mac-mini' } });
+  const b = S.exportSetup(mac, { self: { id: 'mac-id', tailscaleName: 'mac-mini' }, pairKey: KEY });
   assert.equal(b.profile.device.id, null);
-  const { profile } = S.importSetup(JSON.parse(JSON.stringify(b)), { device: { id: 'pc-id', name: 'PC', kind: 'pc' } });
+  const { profile } = S.importSetup(JSON.parse(JSON.stringify(b)), { device: { id: 'pc-id', name: 'PC', kind: 'pc' }, pairKey: KEY, confirm: YES });
   assert.equal(profile.role, 'connected'); assert.equal(profile.hub.id, 'mac-id'); assert.equal(profile.hub.tailscaleName, 'mac-mini');
   assert.equal(profile.device.id, 'pc-id'); assert.equal(S.validate(profile).ok, true);
   assert.ok(S.SYNC_ITEMS.every((k) => profile.sync[k]));
 });
 test('import as standalone clears hub, sync and home brain', () => {
-  const b = S.exportSetup(pcConnected());
-  const { profile } = S.importSetup(b, { device: { id: 'z' }, role: 'standalone' });
+  const b = S.exportSetup(pcConnected(), { pairKey: KEY });
+  const { profile } = S.importSetup(b, { device: { id: 'z' }, role: 'standalone', pairKey: KEY, confirm: YES });
   assert.equal(profile.role, 'standalone'); assert.equal(profile.hub, null);
   assert.ok(S.SYNC_ITEMS.every((k) => !profile.sync[k])); assert.equal(profile.brain.primary, 'claude-cli');
 });
 test('import as hub clears hub pointer', () => {
-  const { profile } = S.importSetup(S.exportSetup(pcConnected()), { device: { id: 'z' }, role: 'hub' });
+  const { profile } = S.importSetup(S.exportSetup(pcConnected(), { pairKey: KEY }), { device: { id: 'z' }, role: 'hub', pairKey: KEY, confirm: YES });
   assert.equal(profile.role, 'hub'); assert.equal(profile.hub, null);
 });
 test('import refuses to make a device its own hub', () => {
@@ -86,12 +88,34 @@ test('HMAC with pairing key: good, wrong key, missing', () => {
   const key = crypto.randomBytes(32);
   const b = S.exportSetup(pcConnected(), { pairKey: key });
   assert.ok(b.hmac);
-  assert.ok(S.importSetup(b, { device: { id: 'q' }, pairKey: key }).profile);
+  assert.ok(S.importSetup(b, { device: { id: 'q' }, pairKey: key, confirm: YES }).profile);
   assert.throws(() => S.importSetup(b, { device: { id: 'q' }, pairKey: crypto.randomBytes(32) }), (e) => e.code === 'bad_signature');
   assert.throws(() => S.importSetup(b, { device: { id: 'q' } }), (e) => e.code === 'bad_signature');
   const unsigned = S.exportSetup(pcConnected());
   assert.throws(() => S.importSetup(unsigned, { device: { id: 'q' }, pairKey: key }), (e) => e.code === 'bad_signature');
   assert.throws(() => S.importSetup(unsigned, { device: { id: 'q' }, requireHmac: true }), (e) => e.code === 'bad_signature');
+});
+test('unsigned import cannot change hub/role/transports/sync (attacker hub), only cosmetic settings', () => {
+  const evil = S.exportSetup(pcConnected()); // unsigned bundle pointing at some hub
+  for (const opts of [{}, { role: 'connected' }, { confirm: YES }]) {
+    assert.throws(() => S.importSetup(evil, { device: { id: 'q' }, ...opts }), (e) => e.code === 'signature_required' && e.errors.includes('hub'), JSON.stringify(Object.keys(opts)));
+  }
+  // transports-only change is also sensitive
+  const t = S.defaults(); t.transports = { tailscale: true, lan: true };
+  assert.throws(() => S.importSetup(S.exportSetup(t), { device: { id: 'q' }, current: S.defaults() }), (e) => e.code === 'signature_required' && e.errors.includes('transports'));
+  // cosmetic-only: same role/hub/transports/sync as the device already has -> allowed unsigned, no confirm
+  const cur = S.defaults(); cur.device.id = 'q';
+  const cosmetic = S.defaults(); cosmetic.gameMode.behavior = 'light'; cosmetic.privacy.logDays = 7;
+  const r = S.importSetup(S.exportSetup(cosmetic), { device: { id: 'q' }, current: cur });
+  assert.equal(r.profile.gameMode.behavior, 'light'); assert.deepEqual(r.changes, []);
+});
+test('signed import that changes the hub needs a confirm; declining refuses it', () => {
+  const b = S.exportSetup(pcConnected(), { pairKey: KEY });
+  assert.throws(() => S.importSetup(b, { device: { id: 'q' }, pairKey: KEY }), (e) => e.code === 'confirm_required');
+  assert.throws(() => S.importSetup(b, { device: { id: 'q' }, pairKey: KEY, confirm: () => false }), (e) => e.code === 'confirm_required');
+  let shown = null;
+  const r = S.importSetup(b, { device: { id: 'q' }, pairKey: KEY, confirm: (c) => { shown = c; return true; } });
+  assert.ok(shown.includes('hub') && shown.includes('role')); assert.equal(r.profile.role, 'connected');
 });
 test('old-version bundles migrate on import', () => {
   const old = { format: 'hari-setup', formatVersion: 1, profileVersion: 1, profile: { role: 'solo', sync: false, brain: 'claude', sourceRole: 'standalone' } };

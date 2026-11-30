@@ -13,7 +13,8 @@ const STEPS = {
     n.role = { solo: 'standalone', hub: 'hub', satellite: 'connected' }[o.role] || 'standalone';
     if (n.role === 'connected' && o.hubId) n.hub = { id: String(o.hubId), tailscaleName: null, lanAddress: null };
     n.transports = { tailscale: o.tailscale !== false, lan: o.lan === true };
-    if (o.sync === true) n.sync = P.allSync(true);
+    // Legacy `sync: true` meant the old everyday items. Personality is a newer, separate opt-in: never inferred.
+    if (o.sync === true) { n.sync = P.allSync(true); n.sync.personality = false; }
     else if (Array.isArray(o.sync)) for (const k of o.sync) if (P.SYNC_ITEMS.includes(k)) n.sync[k] = true;
     const b = { claude: 'claude-cli', local: 'local', home: 'home', key: 'own-key', none: 'none' }[o.brain] || 'none';
     n.brain.primary = b;

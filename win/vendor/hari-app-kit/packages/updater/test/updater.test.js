@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { createUpdater, createFileLogger } = require('../src');
+const { createUpdater, createUpdatesApi, createFileLogger } = require('../src');
 
 function mockAu() {
   const au = new EventEmitter();
@@ -93,6 +93,47 @@ test('check errors are emitted, not thrown; concurrent checks are coalesced', as
   u2.on('error', (e) => { err = e; });
   assert.equal(await u2.check(), false);
   assert.equal(err.message, 'offline');
+});
+
+test('U1: an error with NO listener never throws; state becomes error', async () => {
+  const au = mockAu();
+  au.checkForUpdates = async () => { throw new Error('offline'); };
+  const u = createUpdater({ insecureAllowUnsigned: true, autoUpdater: au }); // no u.on('error') anywhere
+  const seen = [];
+  u.onChange((s) => seen.push(s.state));
+  assert.equal(await u.check(), false);               // would reject with ERR_UNHANDLED_ERROR before the fix
+  assert.doesNotThrow(() => au.emit('error', new Error('boom')));
+  assert.equal(u.getState().state, 'error');
+  assert.ok(seen.includes('checking') && seen.includes('error'));
+  u.start(); u.stop();                                 // start() must not leave an unhandled rejection either
+  await new Promise((r) => setImmediate(r));
+});
+
+test('state and channel use the UI vocabulary; adapter has the api.updates shape', async () => {
+  const au = mockAu();
+  const u = createUpdater({ insecureAllowUnsigned: true, autoUpdater: au });
+  const api = createUpdatesApi(u);
+  assert.equal(u.getChannel(), 'stable');
+  assert.equal((await api.getState()).state, 'idle');
+  api.setChannel('beta');
+  assert.equal(u.getChannel(), 'beta'); assert.equal(au.channel, 'beta');
+  await new Promise((r) => setImmediate(r));
+  au.emit('update-not-available'); assert.equal((await api.getState()).state, 'none');
+  au.emit('update-downloaded', { version: '3.0.0' });
+  assert.deepEqual(await api.getState(), { state: 'ready', paused: false, version: '3.0.0' });
+  u.setPaused(true);
+  assert.equal((await api.getState()).paused, true);
+});
+
+test('channel switch during a running check is re-checked afterwards (U4)', async () => {
+  const au = mockAu();
+  let release; au.checkForUpdates = () => new Promise((r) => { au.checks++; release = r; });
+  const u = createUpdater({ insecureAllowUnsigned: true, autoUpdater: au });
+  const p = u.check();
+  u.setBeta(true);
+  assert.equal(au.checks, 1);
+  release(); await p; await new Promise((r) => setImmediate(r));
+  assert.equal(au.checks, 2);
 });
 
 test('two instances are independent (add-on use)', () => {

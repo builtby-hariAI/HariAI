@@ -17,13 +17,15 @@ function subjectOf(fact) {
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
 
 /** memory.md per CONVENTIONS.md. Newest first. */
+const { writeFileAtomic } = require('./atomic');
+
 class Memory {
   /** @param {string} file @param {{read:(f:string)=>string|null, write:(f:string,t:string)=>void}} [io] optional storage layer (the app encrypts memory.md at rest with it) */
   /** @param {()=>{fact:string,source?:string,date?:string}[]} [adopted] facts imported from old Hari's Gift data: read in memory only, never written to memory.md */
   constructor(file, io, adopted) {
     this.file = file;
     this.adopted = adopted || (() => []);
-    this.io = io || { read: (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null), write: (f, t) => fs.writeFileSync(f, t) };
+    this.io = io || { read: (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null), write: (f, t) => writeFileAtomic(f, t) };
   }
 
   list() {

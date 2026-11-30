@@ -117,17 +117,23 @@ test('standalone: loopback only, sync/peer UI hidden', () => {
   assert.equal(d.services.syncServer, false);
 });
 
-test('Game Mode pause: assistant paused, no brain, hub stops serving brain, card shown', () => {
+test('Game Mode pause holds only LOCAL AI: Claude-routed brain and hub serving continue', () => {
   const d = S.decide(hariMac(), { ...MAC, gameModeActive: true }, []);
-  assert.equal(d.assistantPaused, true); assert.equal(d.brain.use, null);
-  assert.equal(d.services.homeBrainServer, false); assert.equal(d.services.claudeCli, false);
-  assert.ok(d.cards.includes('paused_game_mode')); assert.equal(d.cards.includes('add_model'), false);
+  assert.equal(d.brain.use, 'claude-cli'); assert.equal(d.localAiHeld, true);
+  assert.equal(d.services.homeBrainServer, true); assert.equal(d.services.claudeCli, true);
+});
+test('Game Mode pause with only a local model: no brain, held card shown, hub stops serving', () => {
+  const p = friend(); p.gameMode.behavior = 'pause';
+  const d = S.decide(p, { ...PC, gameModeActive: true }, []);
+  assert.equal(d.localAiHeld, true); assert.equal(d.brain.use, null);
+  assert.equal(d.services.homeBrainServer, false); assert.equal(d.services.localModel, false);
+  assert.ok(d.cards.includes('paused_game_mode'));
 });
 
 test('Game Mode light: local model off, cloud still works; ignore changes nothing', () => {
   const p = friend(); p.brain.fallback = 'claude-cli'; p.gameMode.behavior = 'light';
   const d = S.decide(p, { ...PC, gameModeActive: true }, []);
-  assert.equal(d.services.localModel, false); assert.equal(d.brain.use, 'claude-cli'); assert.equal(d.assistantPaused, false);
+  assert.equal(d.services.localModel, false); assert.equal(d.brain.use, 'claude-cli'); assert.equal(d.localAiHeld, true);
   const q = friend(); q.gameMode.behavior = 'ignore';
   const e = S.decide(q, { ...PC, gameModeActive: true }, []);
   assert.equal(e.brain.use, 'local'); assert.equal(e.services.gameModeWatcher, false); assert.ok(e.hidden.includes('game-mode-status'));
@@ -135,7 +141,7 @@ test('Game Mode light: local model off, cloud still works; ignore changes nothin
 
 test('Game Mode inactive: behaviour setting does not pause', () => {
   const d = S.decide(hariMac(), { ...MAC, gameModeActive: false }, []);
-  assert.equal(d.assistantPaused, false); assert.equal(d.brain.use, 'claude-cli');
+  assert.equal(d.localAiHeld, false); assert.equal(d.brain.use, 'claude-cli');
 });
 
 test('brain choices: own key, claude not logged in', () => {
@@ -148,11 +154,11 @@ test('brain choices: own key, claude not logged in', () => {
 });
 
 test('cards come in spec order', () => {
-  const p = S.defaults();
+  const p = S.defaults(); p.brain = { primary: 'local', fallback: null, localModelEnabled: true, localModel: 'm', keyRef: null };
   const d = S.decide(p, { ...PC, tailscaleUp: false, hasVoice: false, gameModeActive: true }, []);
   const order = ['add_model', 'add_tailscale', 'add_voice', 'paused_game_mode'];
   const got = d.cards.filter((c) => order.includes(c));
-  assert.deepEqual(got, ['add_tailscale', 'add_voice', 'paused_game_mode']);
+  assert.deepEqual(got, ['add_model', 'add_tailscale', 'add_voice', 'paused_game_mode']);
   const e = S.decide(S.defaults(), { ...PC, tailscaleUp: false, hasVoice: false }, []);
   assert.deepEqual(e.cards.filter((c) => order.includes(c)), ['add_model', 'add_tailscale', 'add_voice']);
 });
@@ -175,4 +181,26 @@ test('local model capability thresholds', () => {
   assert.equal(S.localModelCapable({ ramGb: 8, gpu: { vramGb: 4 } }), true);
   assert.equal(S.localModelCapable({ ramGb: 8, gpu: { vramGb: 2 } }), false);
   assert.equal(S.localModelCapable({}), false);
+});
+
+test('hub in Game Mode pause/light does not offer a local model as the home brain; a Claude-routed brain is fine', () => {
+  for (const behavior of ['pause', 'light']) {
+    const local = friend(); local.gameMode.behavior = behavior; local.brain.localModelEnabled = true;
+    assert.equal(S.decide(local, { ...PC, gameModeActive: true }, []).services.homeBrainServer, false, behavior + ' local only');
+    const claude = friend(); claude.gameMode.behavior = behavior; claude.brain.primary = 'local'; claude.brain.fallback = 'claude-cli';
+    const d = S.decide(claude, { ...PC, gameModeActive: true }, []);
+    assert.equal(d.services.homeBrainServer, true, behavior + ' with claude fallback: Claude-routed requests are served');
+    assert.equal(d.brain.use, 'claude-cli');
+    assert.equal(d.services.localModel, false);
+  }
+  const idle = friend(); idle.brain.localModelEnabled = true;
+  assert.equal(S.decide(idle, { ...PC, gameModeActive: false }, []).services.homeBrainServer, true, 'no game: local model may be served');
+});
+
+test('legacy sync:true never turns personality sync on; an explicit list can', () => {
+  const { migrate } = require('../src/migrate');
+  const a = migrate({ version: 1, role: 'hub', sync: true }).profile;
+  assert.equal(a.sync.personality, false); assert.equal(a.sync.memory, true); assert.equal(a.sync.notes, true);
+  const b = migrate({ version: 1, role: 'hub', sync: ['personality'] }).profile;
+  assert.equal(b.sync.personality, true);
 });

@@ -1,0 +1,12 @@
+{
+  "name": "@builtbyhari/persist",
+  "author": "Built by Hari",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Crash-safe persistence for Hari apps: atomic writes, .bak recovery, CRC32 JSONL journal, single-writer lock",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

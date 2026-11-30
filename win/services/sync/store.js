@@ -15,6 +15,7 @@ function restrict(file) {
   } catch { /* best effort */ }
 }
 
+const { writeFileAtomic } = require('../../ai/core/src/atomic');
 const ACCOUNT = (id) => `pair:${id}`;
 
 class Store {
@@ -73,11 +74,8 @@ class Store {
   }
   _save() {
     const first = !fs.existsSync(this.file);
-    const tmp = this.file + '.tmp';
-    const fd = fs.openSync(tmp, 'w', 0o600);
-    try { fs.writeSync(fd, JSON.stringify(this.data, null, 2)); try { fs.fsyncSync(fd); } catch { /* best effort */ } } finally { fs.closeSync(fd); }
     if (!first) { try { fs.copyFileSync(this.file, this.file + '.bak'); } catch { /* best effort */ } }
-    fs.renameSync(tmp, this.file);
+    writeFileAtomic(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
     if (first) restrict(this.file); // icacls once per file, not on every save
   }
   get self() { return this.data.self; }

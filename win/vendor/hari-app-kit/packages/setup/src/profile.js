@@ -24,7 +24,7 @@ function defaults() {
     transports: { tailscale: true, lan: false },
     sync: allSync(false),
     brain: { primary: 'none', fallback: null, localModelEnabled: false, localModel: null, keyRef: null },
-    gameMode: { behavior: 'pause' },                 // pause: assistant paused | light: no local model/GPU, cloud/hub chat only | ignore
+    gameMode: { behavior: 'pause' },                 // pause and light both hold only the LOCAL AI (local model, on-device voice); hub chat and Claude-routed requests continue | ignore
     pcManager: { enabled: true },
     privacy: { logDays: 30, encryption: true },
     updates: { channel: 'stable', daily: true },

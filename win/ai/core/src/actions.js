@@ -53,6 +53,8 @@ function readJsonl(file) {
  * actions.log: JSONL exactly as in CONVENTIONS.md (no contents, no prompts).
  * Undo data lives in a separate journal (actions.undo.jsonl) holding paths, sizes and hashes only.
  */
+const { appendLine } = require('./atomic');
+
 class ActionLog {
   constructor(logPath) {
     this.logPath = logPath;
@@ -65,7 +67,7 @@ class ActionLog {
     const entry = { time: isoNow(), action: e.action, target: e.target, brain: e.brain, dry_run: !!e.dry_run, result: e.result };
     const ui = cleanUndoInfo(e.undo_info);
     if (ui !== undefined) entry.undo_info = ui; // optional; the Apple side writes it too
-    fs.appendFileSync(this.logPath, JSON.stringify(entry) + '\n');
+    appendLine(this.logPath, JSON.stringify(entry));
     if (undo && e.result === 'ok' && !e.dry_run) {
       const rows = this.journal();
       rows.push({ id: crypto.randomBytes(6).toString('hex'), time: entry.time, action: e.action, target: e.target, undo, undone: false });
