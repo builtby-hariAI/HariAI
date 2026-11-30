@@ -2,8 +2,9 @@
 'use strict';
 /**
  * The app's setup profile (@hari/setup, vendored under vendor/hari-app-kit). Read at startup from <userData>/setup-profile.json.
- * No file yet: the "friend" preset (this PC is the hub, local model) is used and saved. The "hari" preset (Mac mini hub, this PC
- * connected, Claude CLI fallback) is selectable with apply('hari') or HARIAI_PRESET=hari on first start. Nothing here touches the network.
+ * No file yet = first run: the "friend" preset (this PC is the hub, local model) is used in memory only, and needsSetup() is true so the
+ * window opens the setup wizard. The wizard saves the real profile through the setup host (then reload()). HARIAI_PRESET=hari|friend
+ * on first start counts as a chosen setup and is saved. apply('hari'|'friend') saves too. Nothing here touches the network.
  */
 const path = require('node:path');
 const setup = require('../vendor/hari-app-kit/packages/setup/src');
@@ -26,21 +27,32 @@ function withHub(p, hub) { if (p.role === 'connected' && !p.hub) p.hub = hub || 
 
 function createProfileStore({ dataDir, env = process.env }) {
   const file = path.join(dataDir, FILE);
-  let profile = null; let source = 'file';
+  let profile = null; let source = 'file'; let needs = false;
   const r = setup.loadProfile(file);
   if (r.profile) { profile = r.profile; if (r.migrated) setup.saveProfile(file, profile); }
   else {
-    const want = PRESETS_OK.includes(String(env.HARIAI_PRESET)) ? String(env.HARIAI_PRESET) : 'friend';
+    const chosen = PRESETS_OK.includes(String(env.HARIAI_PRESET));
+    const want = chosen ? String(env.HARIAI_PRESET) : 'friend';
     profile = withHub(setup.preset(want, { deviceKind: 'pc' })); source = 'preset:' + want + (r.reason && r.reason !== 'missing' ? ' (' + r.reason + ')' : '');
-    try { setup.saveProfile(file, profile); } catch { /* read-only disk: keep it in memory */ }
+    if (chosen) { try { setup.saveProfile(file, profile); } catch { /* read-only disk: keep it in memory */ } }
+    else needs = true; // nobody has set this PC up yet: the window shows the setup wizard
   }
   return {
     file, get: () => profile, source: () => source, brainOrder: () => brainOrder(profile),
+    /** True until a setup profile has been saved (first run). */
+    needsSetup: () => needs,
+    /** Read the file again after the setup wizard saved it. Returns the profile, or null when there is still no valid file. */
+    reload() {
+      const x = setup.loadProfile(file);
+      if (!x.profile) return null;
+      profile = x.profile; source = 'file'; needs = false;
+      return profile;
+    },
     /** Select a preset ('hari' | 'friend'); keeps this PC's device id/name. Returns the new profile. */
     apply(name, { hub } = {}) {
       const next = withHub(setup.preset(name, { deviceKind: 'pc' }), hub);
       next.device = { ...next.device, id: profile.device.id, name: profile.device.name };
-      setup.saveProfile(file, next); profile = next; source = 'preset:' + name;
+      setup.saveProfile(file, next); profile = next; source = 'preset:' + name; needs = false;
       return profile;
     },
   };

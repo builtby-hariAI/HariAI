@@ -23,7 +23,7 @@ const BRAIN_CHOICES = ['home', 'claude-cli', 'own-key', 'local', 'none'];
 /**
  * mount(el, {api, onDone}) -> {refresh, destroy}
  * api.setup = the setup host: view(), next(), back(), scan(), chooseRole(r), chooseSimple(), chooseHari(), setTransports(t), setSync(k, on),
- *   setPersonality(on), setBrain(patch), setKey(k), setPrivacy(p), setUpdates(p), selectHub(id), startPairing(), submitCode(c),
+ *   setPersonality(on), setBrain(patch), setKey(k), setPrivacy(p), setUpdates(p), selectHub(id), addHubAddress(text), startPairing(), submitCode(c),
  *   cancelPairing(), pairLater(), applyFix(a), exportBundle(), importBundle(text, opts)
  * onDone({ok:true, result}) after the setup is saved.
  */
@@ -145,6 +145,9 @@ export function mount(el, { api, onDone } = {}) {
         list.append(choice('sw-hub', tr('setup.ui.pair.pick'), v.hubCandidates.map((c) => ({ value: c.id, label: c.name, hint: tr(c.online ? 'setup.ui.pair.online' : 'setup.ui.pair.offline') })),
           v.drafts.pair.hubId, async (id) => { await call(S.selectHub, id); await render(false); }));
       }
+      const addr = h('input', { class: 'sw-input', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: '100.64.0.2', 'aria-label': tr('setup.ui.pair.addr') });
+      list.append(field(tr('setup.ui.pair.addr'), addr, tr('setup.ui.pair.addr.hint')),
+        h('div', { class: 'sw-actions' }, btn(tr('setup.ui.pair.addr.go'), async () => { await call(S.addHubAddress, addr.value); await render(false); }, true)));
       const hubId = v.drafts.pair.hubId;
       const p = v.pairing;
       if (hubId) {

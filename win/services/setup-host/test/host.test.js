@@ -487,3 +487,12 @@ test('export works on a simple setup too and never carries the device identity',
   assert.equal(b.profile.device.id, null);
   assert.equal(b.hmac, undefined);
 });
+
+test('addHubAddress: a typed address joins the list and is picked; bad ones are refused', async () => {
+  const hub = { ...mockHub([]), async addAddress(t) { if (!/^100\./.test(t)) { const e = new Error('x'); e.code = 'address_not_allowed'; throw e; } return { id: 'addr:' + t, name: 'Typed Mac', role: 'hub', online: true }; } };
+  const { host } = mk({ hub });
+  assert.equal((await host.addHubAddress('8.8.8.8')).ok, false);
+  assert.equal((await host.addHubAddress('100.64.0.7')).ok, true);
+  assert.equal(host.view().drafts.pair.hubId, 'addr:100.64.0.7');
+  assert.equal(host.view().hubCandidates[0].name, 'Typed Mac');
+});

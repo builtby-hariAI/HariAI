@@ -6,9 +6,8 @@ import { mountPersona } from './persona.js';
 import { mountNaturalVoice } from './naturalvoice.js';
 import { mountMemory } from './memorybook.js';
 import { mountAssistant } from './assistant.js';
-import { mountPairing } from './pairing.js';
 
-export function createAiPlugin({ api, openWizard }) {
+export function createAiPlugin({ api, openWizard, openNearby, openSetup }) {
   return {
     firstRun: {
       title: t('ai.setup'), body: t('ai.setup.body'),
@@ -94,10 +93,9 @@ export function createAiPlugin({ api, openWizard }) {
       draw();
 
       const offMem = mountMemory(pane, { api });
-      const offDev = mountDevices(pane, { api });
-      const offPair = mountPairing(pane, { api });
+      const offDev = mountDevices(pane, { api, openNearby, openSetup });
       const offPer = mountPersona(pane, { api });
-      return () => { if (offMem) offMem(); if (offPair) offPair(); offVp(); if (offNv) offNv(); if (offDev) offDev(); if (offPer) offPer(); };
+      return () => { if (offMem) offMem(); offVp(); if (offNv) offNv(); if (offDev) offDev(); if (offPer) offPer(); };
     },
   };
 }

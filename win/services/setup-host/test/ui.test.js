@@ -23,7 +23,7 @@ test('every locale key the screens and the host use exists, and none are unused'
   for (const m of hostSrc.matchAll(/msg\('(setup\.[a-zA-Z0-9_.]+)'/g)) used.add(m[1]);
   // keys built from a list: add them by hand so a typo in the list is still caught by the missing check
   const dynamic = [
-    'setup.err.pair_failed', 'setup.err.pair_mismatch', 'setup.ui.brain.claude-cli.hint',
+    'setup.err.pair_failed', 'setup.err.pair_mismatch', 'setup.err.address_bad', 'setup.err.address_not_hub', 'setup.ui.brain.claude-cli.hint',
     ...['memory', 'notes', 'settings', 'chatHistory', 'personality'].map((k) => 'setup.sync.' + k),
     ...['memory', 'notes', 'settings', 'chatHistory'].map((k) => 'setup.ui.sync.' + k + '.hint'),
     ...['home', 'claude-cli', 'own-key', 'local', 'none'].map((k) => 'setup.brain.' + k),

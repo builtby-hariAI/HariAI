@@ -352,6 +352,15 @@ function createSetupHost(opts = {}) {
     st.error = null;
     return view();
   }
+  // "Type an address": the hub client checks the Tailscale range (and probes); on success the device joins the list and is picked.
+  async function addHubAddress(text) {
+    if (!hubClient || !hubClient.addAddress) return setError(err('pair_unavailable'));
+    let peer;
+    try { peer = await hubClient.addAddress(String(text == null ? '' : text)); } catch (e) { return setError(err(e && e.code === 'address_not_hub' ? 'address_not_hub' : 'address_bad')); }
+    peers = peers.filter((p) => p.id !== peer.id).concat([peer]);
+    selectHub(peer.id);
+    return { ok: true, id: peer.id };
+  }
   // Starts pairing; resolves when it ends. While it runs, view().pairing shows this device's 6 digits and asks for the other device's.
   async function startPairing() {
     const id = d().pair.hubId;
@@ -519,7 +528,7 @@ function createSetupHost(opts = {}) {
   return {
     view, next, back, scan, reset, finish,
     chooseRole, chooseSimple, chooseHari, setTransports, setSync, setPersonality, setBrain, setKey, setPrivacy, setUpdates,
-    selectHub, startPairing, submitCode, cancelPairing, pairLater, applyFix,
+    selectHub, addHubAddress, startPairing, submitCode, cancelPairing, pairLater, applyFix,
     exportBundle, importBundle, decide: (p, c, pr) => decideForHost(p, c || caps, pr || peers),
   };
 }

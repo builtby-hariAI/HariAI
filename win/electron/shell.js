@@ -28,6 +28,8 @@ const PERSONA_FILE = 'personality.md'; const PERSONA_META = 'personality.meta.js
 const { createLearned } = require('./learned');
 const { createPairing } = require('./pairing');
 const { createProfileStore } = require('./setupprofile');
+const { buildDeviceList } = require('./devicelist');
+const { createSetupHub } = require('./setuphub');
 const { createModelManager } = require('../ai/models/src');
 const { createHubControl } = require('../services/brain/control');
 const { createHubClient } = require('../services/hubclient');
@@ -94,7 +96,36 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       enabled: () => policyFromProfile(profile()).enabled, showGameName: () => policyFromProfile(profile()).showGameName, ...(power ? { power } : {}) });
     return statsFeed;
   }
-  const pairing = createPairing({ getSync, send, peerRole: () => (profile().role === 'hub' ? 'satellite' : 'hub') });
+  // ONE pairing flow for every device kind (see pairing.js): other PCs over sync, phones and iPads through the home brain's pairing
+  // window, and this PC joining a hub's home brain. The phone/hub parts are lazy: nothing starts until the person presses a button.
+  const pairing = createPairing({
+    getSync, send, peerRole: () => (profile().role === 'hub' ? 'satellite' : 'hub'),
+    phone: {
+      async ensure() {
+        if (!settings.get().homeBrain) throw new Error('Turn on Home brain first.');
+        if (!brainServer || !brainServer.running) await startBrain();
+        if (!brainServer || !brainServer.running) throw new Error(brainErr || 'Home brain could not start.');
+        return { address: `${brainServer.hosts[0] || 'this PC'}:${brainSvc.DEFAULT_PORT}` };
+      },
+      open: (o) => brainServer.openPairing(o),
+      close: () => { if (brainServer) brainServer.cancelPairing(); },
+      list: () => (brainServer ? brainServer.listDevices() : []),
+    },
+    hub: {
+      async pair({ host, port, onCode, promptCode }) {
+        // A Tailscale address is matched by the device's name (hubclient checks who it is); a private LAN address is used as typed.
+        const hubRec = { port, name: host };
+        try {
+          const st = await require('../services/sync/tailscale').getStatus({});
+          const peer = st.peers.find((x) => x.ip === host || x.dnsName === host || x.name === host);
+          if (peer) { hubRec.tailscaleName = peer.dnsName; hubRec.name = peer.name; }
+        } catch { /* Tailscale is off: LAN only */ }
+        if (!hubRec.tailscaleName) hubRec.lanAddress = host;
+        await getHubClient().pair({ hub: hubRec, onCode, promptCode });
+        return { name: hubRec.name };
+      },
+    },
+  });
   const learned = createLearned({ dataDir, sealer, getMemory: () => getEngine().memory, now, onChange: () => send('learned:changed', { count: learned.count() }) });
   let askSeq = 0;
   const aborts = new Map();
@@ -171,17 +202,52 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   async function startBrain() {
     const s = settings.get();
     if (!brainServer) {
-      // Hub control (caps, stats, Game Mode, open_app) answers first and shares the ONE device store with the brain. The old plain-code
-      // /api/pair stays on until the unified Settings > Devices page does the 6-digit pairing for phones too.
-      hubControl = createHubControl({ dataDir, appOpen: () => !closing, gameMode: () => link.isOn(), legacyCodePairing: true, bound: () => (brainServer ? brainServer.hosts : []),
+      // Hub control (caps, stats, Game Mode, open_app) answers first and shares the ONE device store with the brain. Phones and iPads pair
+      // only by commit-then-reveal (6 digits on both screens, as the iOS app does it); the plain-code /api/pair is off and is not offered.
+      hubControl = createHubControl({ dataDir, appOpen: () => !closing, gameMode: () => link.isOn(), bound: () => (brainServer ? brainServer.hosts : []),
         actionsLog: path.join(dataDir, 'actions.log'), appVersion, modelName: () => settings.get().aiModelId || null });
-      brainServer = createBrain({ dataDir, model: brainModel(), gameMode: () => link.isOn(), appOpen: () => !closing, lanMode: s.lanMode, legacyCodePairing: true, control: hubControl });
+      brainServer = createBrain({ dataDir, model: brainModel(), gameMode: () => link.isOn(), appOpen: () => !closing, lanMode: s.lanMode, control: hubControl, log,
+        hello: () => ({ role: profile().role === 'hub' ? 'hub' : (profile().role === 'connected' ? 'satellite' : 'standalone'),
+          name: (profile().device && profile().device.name) || '', fallbackName: os.hostname() || 'This PC',
+          pairing: !!(hubControl && hubControl.pairing.isOpen) || ['waiting', 'show', 'confirm', 'checking'].includes(pairing.state().stage) }) });
     }
     try { await brainServer.start(); brainErr = ''; } catch (e) { brainErr = String(e.message || e); log('home brain: ' + brainErr); }
   }
   async function stopBrain() { if (brainServer) { await brainServer.stop(); brainServer = null; } }
+  const controlDeviceStore = () => (brainServer ? null : new (require('../services/brain/devices').DeviceStore)(dataDir));
+  const controlDevices = () => (brainServer ? brainServer.listDevices() : controlDeviceStore().list());
+  // Paired sync peers are read only when sync has been used (the service is created on first pairing, never just to look).
+  const syncPeers = () => {
+    if (!syncSvc && !fs.existsSync(path.join(dataDir, 'sync'))) return [];
+    try { return getSync().listPeers(); } catch { return []; }
+  };
   const brainStatus = () => ({ homeBrain: settings.get().homeBrain, lanMode: settings.get().lanMode, running: !!(brainServer && brainServer.running),
-    hosts: brainServer ? brainServer.hosts : [], error: brainErr, devices: brainServer ? brainServer.listDevices() : new (require('../services/brain/devices').DeviceStore)(dataDir).list() });
+    hosts: brainServer ? brainServer.hosts : [], error: brainErr,
+    devices: buildDeviceList({ peers: syncPeers(), controlDevices: controlDevices(), statsEnabled: policyFromProfile(profile()).enabled }) });
+  // ---- setup wizard host: built on first use, after a snapshot of the model list (the manager answers asynchronously, the host reads it directly)
+  const SETUP_METHODS = ['view', 'next', 'back', 'scan', 'reset', 'chooseRole', 'chooseSimple', 'chooseHari', 'setTransports', 'setSync', 'setPersonality', 'setBrain', 'setKey',
+    'setPrivacy', 'setUpdates', 'selectHub', 'addHubAddress', 'startPairing', 'submitCode', 'cancelPairing', 'pairLater', 'applyFix', 'exportBundle', 'importBundle'];
+  let setupHost = null;
+  async function getSetupHost() {
+    if (setupHost) return setupHost;
+    let rows = []; const rec = {};
+    try { rows = await modelMgr.catalog(); for (const f of ['standard', 'uncensored']) rec[f] = await modelMgr.recommend(f, 'fast'); } catch (e) { log('setup: models: ' + e.message); }
+    const { createSetupHost } = require('../services/setup-host/host');
+    setupHost = createSetupHost({
+      hubClient: createSetupHub({ getSync, lanFallback: () => !!settings.get().lanMode }),
+      models: { catalog: () => rows, recommend: (f) => rec[f] || rec.standard || { modelId: null, reason: '' } },
+      credentials: { async set(ref, secret) { if (!vault.set(secret)) throw new Error('This PC has no secure place to keep the key.'); engine = null; } },
+      async detect() {
+        let sys = {}; try { sys = await modelMgr.checkSystem(); } catch { /* unknown hardware */ }
+        let tailscaleUp = false; try { tailscaleUp = !!(await require('../services/sync/tailscale').getStatus({})).running; } catch { /* not installed */ }
+        return { os: process.platform, ramGb: sys.ramGb || Math.round(os.totalmem() / 1024 ** 3), gpu: sys.gpu ? { vramGb: sys.gpu.vramGb } : null, tailscaleUp, lanAvailable: true,
+          claudeCliLoggedIn: !!claudeFound(), keyPresent: vault.has() };   // "found" stands in for "signed in": the CLI itself says if it is not
+      },
+      profilePath: profileStore.file,
+      device: { id: profile().device.id, name: profile().device.name },
+    });
+    return setupHost;
+  }
   let closing = false;
 
   const api = {
@@ -380,22 +446,37 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       send: async (paths, peerId) => nearby.sendFromUi(Array.isArray(paths) ? paths.map(String) : [], String(peerId)),
     },
 
-    /** The setup profile: read at startup, "friend" by default; "hari" is selectable. */
+    /**
+     * The setup profile and the setup wizard. `profile` is read at startup ("friend" until a setup is saved); `needed` is true on first run
+     * (no setup profile saved yet). `call(method, args)` runs the wizard host (services/setup-host): the screens only draw, every rule and
+     * the real profile save live there. When the wizard finishes, the saved profile is read back and the engine and hub client rebuilt.
+     */
     setup: {
       profile: async () => ({ profile: profile(), source: profileStore.source(), brainOrder: profileStore.brainOrder() }),
+      needed: async () => ({ needed: profileStore.needsSetup() }),
       async applyPreset(name) {
         if (!['hari', 'friend'].includes(name)) throw new Error('Unknown preset.');
         profileStore.apply(name); engine = null; hubClient = null;
         send('setup:changed', profile());
         return { profile: profile(), brainOrder: profileStore.brainOrder() };
       },
+      async call(method, args = []) {
+        if (!SETUP_METHODS.includes(method)) throw new Error('Unknown setup action.');
+        const host = await getSetupHost();
+        const out = await host[method](...(Array.isArray(args) ? args : []));
+        if (method === 'next' && out && out.ok && out.result && profileStore.reload()) {
+          engine = null; hubClient = null;
+          send('setup:changed', profile());
+        }
+        return out === undefined ? null : out;
+      },
     },
 
     /** Settings > Devices > Pair a device: both screens show the same 6 digits; each person types the other's digits. */
     pairing: {
       state: async () => pairing.state(),
-      host: async () => pairing.host(),
-      join: async (address) => pairing.join(address),
+      host: async (kind) => pairing.host(kind === 'phone' ? 'phone' : 'pc'),
+      join: async (address, kind) => pairing.join(address, kind === 'hub' ? 'hub' : 'pc'),
       confirm: async (digits) => pairing.confirm(digits),
       cancel: async () => pairing.cancel(),
     },
@@ -422,14 +503,14 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         return brainStatus();
       },
       async setLan(on) { await api.settings.set({ lanMode: !!on }); return brainStatus(); },
-      async pair() {
-        if (!settings.get().homeBrain) throw new Error('Turn on Home brain first.');
-        if (!brainServer || !brainServer.running) await startBrain();
-        if (!brainServer || !brainServer.running) throw new Error(brainErr || 'Home brain could not start.');
-        return brainServer.startPairing();
+      /** Unpair one device from the list. `source` says which store it is in (the list gives both). */
+      async unpair(id, source) {
+        id = String(id);
+        if (source === 'sync') { await getSync().unpair(id); return brainStatus(); }
+        if (source !== 'control') throw new Error('Unknown device.');
+        if (brainServer) brainServer.unpair(id); else controlDeviceStore().remove(id);
+        return brainStatus();
       },
-      cancelPair: async () => { if (brainServer) brainServer.cancelPairing(); },
-      async unpair(id) { if (brainServer) brainServer.unpair(String(id)); else new (require('../services/brain/devices').DeviceStore)(dataDir).remove(String(id)); return brainStatus(); },
     },
 
     /** Settings > Personality: pick sources, preview, review each section, save. Private, sealed at rest. */

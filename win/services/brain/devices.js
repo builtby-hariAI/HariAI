@@ -58,11 +58,16 @@ class DeviceStore {
     if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null;
     const h = Buffer.from(sha(token));
     for (const d of Object.values(this.data.devices)) {
-      if (crypto.timingSafeEqual(h, Buffer.from(d.hash))) return { id: d.id, name: d.name, node: d.node || null };
+      if (crypto.timingSafeEqual(h, Buffer.from(d.hash))) { this._seen(d); return { id: d.id, name: d.name, node: d.node || null }; }
     }
     return null;
   }
-  list() { return Object.values(this.data.devices).map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, node: d.node || null })); }
+  // "Last seen": the last time this device's token was used. Kept in memory and written at most once a minute (not on every call).
+  _seen(d) {
+    const t = Date.now();
+    if (!d.lastSeen || t - d.lastSeen >= 60000) { d.lastSeen = t; try { this._save(); } catch { /* the list still works */ } }
+  }
+  list() { return Object.values(this.data.devices).map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, lastSeen: d.lastSeen || null, node: d.node || null })); }
   remove(id) { const had = !!this.data.devices[id]; delete this.data.devices[id]; if (had) this._save(); return had; }
 }
 

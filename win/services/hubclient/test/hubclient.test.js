@@ -35,15 +35,20 @@ const text = (evs) => evs.filter((e) => e.t === 'token').map((e) => e.text).join
 async function realHub(over = {}) {
   const state = { game: false, open: true };
   const model = over.model || mockModel();
-  const srv = createBrainServer({ dataDir: tmp(), model, host: '127.0.0.1', port: 0, legacyCodePairing: true, gameMode: () => state.game, appOpen: () => state.open, ...over });
+  const srv = createBrainServer({ dataDir: tmp(), model, host: '127.0.0.1', port: 0, gameMode: () => state.game, appOpen: () => state.open, ...over });
   const { port } = await srv.start();
   return { srv, state, model, port };
+}
+// Commit-then-reveal, both people typing the digits they read on the OTHER screen. `typeHub`/`typePhone` let a test type wrong digits.
+async function pairWith(client, srv, hub, { typeAtPc = (hubShown) => hubShown, typeAtHub = (pcShown) => pcShown } = {}) {
+  let hubShown = ''; let pcShown = '';
+  srv.openPairing({ onCode: (sas) => { hubShown = sas; }, approve: async () => typeAtHub(pcShown) });
+  return client.pair({ hub, onCode: (d) => { pcShown = d; }, promptCode: async () => typeAtPc(hubShown) });
 }
 async function connect(hubInfo, { prof = profile(), local = null, game = () => false, pairIt = true, sleep = sleepNow } = {}) {
   const client = createHubClient({ dataDir: tmp(), profile: prof, localBrain: local, gameMode: game, sleep, random: () => 0.5, timeouts: { connectMs: 2000, probeMs: 2000, idleMs: 400 } });
   if (pairIt) {
-    const { code } = hubInfo.srv.startPairing();
-    await client.pair({ code, hub: { lanAddress: '127.0.0.1', port: hubInfo.port, name: 'Mac' } });
+    await pairWith(client, hubInfo.srv, { lanAddress: '127.0.0.1', port: hubInfo.port, name: 'Mac' });
   }
   return client;
 }
@@ -65,13 +70,23 @@ test('pairs with the real brain server, probes health, streams an answer', async
   await hub.srv.stop();
 });
 
-test('wrong pairing code fails and leaves nothing paired', async () => {
+test('wrong digits typed at this PC fail and leave nothing paired; wrong digits typed at the hub do too', async () => {
   const hub = await realHub();
   const c = createHubClient({ dataDir: tmp(), profile: profile(), sleep: sleepNow });
-  hub.srv.startPairing();
-  await assert.rejects(c.pair({ code: '000000', hub: { lanAddress: '127.0.0.1', port: hub.port } }), (e) => e.code === 'bad_code');
+  const at = { lanAddress: '127.0.0.1', port: hub.port };
+  await assert.rejects(pairWith(c, hub.srv, at, { typeAtPc: () => '000000' }), (e) => e.code === 'bad_code');
   assert.equal(c.isPaired(), false);
   assert.equal((await c.probe()).state, 'unpaired');
+  await assert.rejects(pairWith(c, hub.srv, at, { typeAtHub: () => '000000' }), (e) => e.code === 'bad_code');
+  assert.equal(c.isPaired(), false);
+  await hub.srv.stop();
+});
+
+test('the plain-code /api/pair is gone: the real hub answers 404 and the client never sends it', async () => {
+  const hub = await realHub();
+  const r = await fetch(`http://127.0.0.1:${hub.port}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"code":"123456"}' });
+  assert.equal(r.status, 404);
+  assert.ok(!/['"]\/api\/pair['"]/.test(require('node:fs').readFileSync(require.resolve('../client'), 'utf8')), 'client has no plain-code call');
   await hub.srv.stop();
 });
 
@@ -152,8 +167,19 @@ test('revoked device is reported as pair_needed', async () => {
 // ---------------- fake hub that goes offline mid-stream ----------------
 
 async function fakeHub({ mode }) {
+  const fakePair = require('../../brain/control/pairing').createPairing();
+  let shown = ''; fakePair.open({ onCode: (s) => { shown = s; }, approve: async () => shown });   // the "hub person" agrees
   const srv = http.createServer((req, res) => {
-    if (req.url === '/api/pair') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ token: 'T'.repeat(43), id: 'fake' })); }
+    if (req.url.startsWith('/api/pair/')) {
+      const chunks = []; req.on('data', (c) => chunks.push(c));
+      return req.on('end', async () => {
+        const b = JSON.parse(Buffer.concat(chunks).toString() || '{}'); const u = (v) => Buffer.from(v, 'base64'); let r;
+        if (req.url.endsWith('commit')) { const x = fakePair.commit(u(b.c)); r = x && { sid: x.sid, eph: x.eph.toString('base64'), n: x.n.toString('base64') }; }
+        else if (req.url.endsWith('reveal')) r = fakePair.reveal(b.sid, u(b.eph), u(b.n)) && { ok: true };
+        else { const tok = await fakePair.confirm(b.sid, b.code); r = tok && { id: 'fake', token: tok }; }
+        res.writeHead(r ? 200 : 403, { 'content-type': 'application/json' }); res.end(JSON.stringify(r || { error: 'bad_code' }));
+      });
+    }
     if (req.url === '/api/status') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, device: 'pc', model: 'fake' })); }
     if (req.url === '/api/caps') { res.writeHead(404, { 'content-type': 'application/json' }); return res.end('{"error":"not_found"}'); }
     res.writeHead(200, { 'content-type': 'application/x-ndjson' });
@@ -164,11 +190,11 @@ async function fakeHub({ mode }) {
     if (mode === 'error') setTimeout(() => { res.write('{"error":"model_error"}\n'); res.end(); }, 60);
   });
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
-  return { srv, port: srv.address().port, close: () => new Promise((ok) => { srv.closeAllConnections(); srv.close(ok); }) };
+  return { srv, port: srv.address().port, shown: () => shown, close: () => new Promise((ok) => { srv.closeAllConnections(); srv.close(ok); }) };
 }
 async function pairFake(f, opts) {
   const c = createHubClient({ dataDir: tmp(), profile: profile(opts.prof), localBrain: opts.local || null, sleep: sleepNow, timeouts: { idleMs: 300, probeMs: 1000, connectMs: 1000 } });
-  await c.pair({ code: '123456', hub: { lanAddress: '127.0.0.1', port: f.port } });
+  await c.pair({ hub: { lanAddress: '127.0.0.1', port: f.port }, onCode: () => {}, promptCode: async () => f.shown() });
   return c;
 }
 

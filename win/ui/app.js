@@ -5,6 +5,7 @@ import { configure } from '../vendor/hari-app-kit/ui/appconfig.js';
 import * as updateBadge from '../vendor/hari-app-kit/ui/updatebadge.js';
 import { h, applyTheme } from './core.js';
 import * as chat from './chat.js';
+import { startView, afterFirstRun, afterSetup } from './startup.js';
 
 // Chat is the only view built before the first paint; every other screen is loaded the first time it is opened.
 // (Dynamic import() of same-origin modules is allowed by the CSP, as chat.js already does for face.js.)
@@ -13,12 +14,13 @@ let configured = null;
 const ensureConfigured = (settings) => configured || (configured = import('./app.ai.js').then(({ createAiPlugin }) => configure({
   appName: 'HariAI', repo: 'builtby-hariAI/HariAI', features: {},
   tour: [1, 2, 3].map((n) => ({ title: t(`app.tour.${n}.title`), body: t(`app.tour.${n}.body`) })),
-  ai: createAiPlugin({ api, openWizard }),
+  ai: createAiPlugin({ api, openWizard, openNearby, openSetup: () => openSetup({ again: true }) }),
 })));
 const views = {
   firstrun: async () => { await ensureConfigured(); return import('../vendor/hari-app-kit/ui/firstrun.js'); },
   settings: async () => { await ensureConfigured(); return import('../vendor/hari-app-kit/ui/settings.js'); },
   wizard: () => import('./wizard.js'),
+  setup: () => import('./setup-wizard/wizard.js'),
   actions: () => import('./actions.js'),
   nearby: () => import('./nearby.js'),
   licenses: () => import('./licenses.js'),
@@ -50,6 +52,7 @@ function show(name, mounter) {
   document.body.classList.toggle('ap-full', name === 'chat');
 }
 let pendingAsk = '';
+let wantAi = false;   // the person said yes to the AI wizard on the first-run cards; it opens after the setup wizard
 const openChat = () => { const q = pendingAsk; pendingAsk = ''; return show('chat', () => chat.mount(main, { api, onSetup: openWizard, prefill: q })); };
 const openActions = () => showLazy('actions', views.actions, (m) => m.mount(main, { api, onClose: openChat }));
 const openNearby = () => showLazy('nearby', views.nearby, (m) => m.mount(main, { api, onClose: openChat }));
@@ -58,6 +61,15 @@ const openSettings = () => showLazy('settings', () => Promise.all([views.setting
   const stop = lic.watchAbout(main, { api });   // adds "Licenses" under Settings > About
   return { ...v, destroy: () => { stop(); if (v && v.destroy) v.destroy(); } };
 });
+// The setup wizard (role, main device, what syncs, brain, privacy, updates). First run: no setup profile saved yet. Later: Settings > Run setup again.
+// The screens only draw; the setup host in the main process holds every rule and saves the real profile.
+function openSetup({ again = false } = {}) {
+  Promise.resolve(api.setup.reset ? api.setup.reset() : null).catch(() => {}).then(() => showLazy('setup', views.setup, (setupWizard) => {
+    const w = setupWizard.mount(main, { api, onDone: ({ ok }) => { if (!ok) return; const next = afterSetup({ openAi: wantAi }); wantAi = false; if (next === 'wizard') openWizard(); else openChat(); } });
+    if (again) main.prepend(h('div', { class: 'hu-actions sw-leave' }, h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: openSettings }, t('setup.leave'))));
+    return w;
+  }));
+}
 function openWizard() {
   showLazy('wizard', views.wizard, (m) => m.mount(main, { api, onDone: ({ ok }) => { if (ok) openChat(); else openSettings(); } }));
 }
@@ -84,8 +96,17 @@ async function boot() {
   const head = h('header', { class: 'ap-head' }, brand, nav, gm, badgeBox);
   document.getElementById('app').append(h('a', { class: 'hu-sr', href: '#main' }, t('app.skip')), head, main);
   updateBadge.mount(badgeBox, { api, onClick: openSettings });
-  if (settings.firstRunDone) openChat();
-  else showLazy('firstrun', views.firstrun, (m) => m.mount(main, { api, onDone: ({ openAi }) => (openAi ? openWizard() : openChat()) }));
+  let setupNeeded = false;
+  try { setupNeeded = !!(await api.setup.needed()).needed; } catch { /* older main process: no first-run setup */ }
+  const first = startView({ firstRunDone: !!settings.firstRunDone, setupNeeded });
+  if (first === 'chat') openChat();
+  else if (first === 'setup') openSetup();
+  else {
+    showLazy('firstrun', views.firstrun, (m) => m.mount(main, { api, onDone: ({ openAi }) => {
+      const go = afterFirstRun({ setupNeeded, openAi });
+      if (go === 'setup') { wantAi = !!openAi; openSetup(); } else if (go === 'wizard') openWizard(); else openChat();
+    } }));
+  }
   api.settings.onChange((s) => { applyTheme(s.theme); brand.textContent = s.assistantName || 'HariAI'; document.title = s.assistantName || 'HariAI'; });
   // Watchers that must be listening from the start but are not needed for the first paint: loaded right after it.
   import('./memoryask.js').then((m) => m.mountMemoryAsk(api)).catch(() => {});

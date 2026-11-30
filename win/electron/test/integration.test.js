@@ -178,19 +178,23 @@ test('settings: hotkey, home brain, LAN and sound cues are validated', () => {
     .then(() => shell.settings.set({ voice: false })).then(() => assert.deepEqual(calls.at(-1), ''));
 });
 
-test('devices: Home brain switch, pairing code, paired list and Unpair (mock server, no network)', async () => {
-  let started = 0; let stopped = 0; const devices = [{ id: 'd1', name: 'Phone', pairedAt: '2026-11-30T00:00:00Z' }];
+test('devices: Home brain switch, one list of paired devices, Unpair (mock server, no network); no plain-code pairing is offered', async () => {
+  let started = 0; let stopped = 0; const devices = [{ id: 'd1', name: 'Hari iPad', pairedAt: Date.parse('2026-11-30T00:00:00Z'), lastSeen: null }];
   const opts = {};
   const createBrain = (o) => { Object.assign(opts, o); return { running: false, hosts: [], async start() { started++; this.running = true; }, async stop() { stopped++; this.running = false; },
-    startPairing: () => ({ code: '123456', expiresAt: Date.now() + 120000 }), cancelPairing() {}, listDevices: () => devices, unpair: (id) => { devices.splice(devices.findIndex((d) => d.id === id), 1); return true; } }; };
+    openPairing() { return { expiresAt: 0 }; }, cancelPairing() {}, listDevices: () => devices, unpair: (id) => { devices.splice(devices.findIndex((d) => d.id === id), 1); return true; } }; };
   const { shell } = make({ createBrain });
   assert.equal((await shell.devices.status()).homeBrain, false);
-  await assert.rejects(shell.devices.pair(), /Turn on Home brain/);
+  assert.equal(shell.devices.pair, undefined, 'the old plain-code pair() is gone');
   assert.equal((await shell.devices.setHomeBrain(true)).running, true);
-  assert.deepEqual(Object.keys(await shell.devices.pair()), ['code', 'expiresAt']);
+  const st = await shell.devices.status();
+  assert.deepEqual(st.devices.map((d) => [d.id, d.kind, d.source]), [['d1', 'ipad', 'control']]);
+  assert.equal(opts.legacyCodePairing, undefined, 'the brain is built without the plain-code /api/pair');
+  assert.equal(opts.control.legacyCodePairing, undefined, 'hub control too');
   assert.equal(opts.gameMode(), false); assert.equal(opts.appOpen(), true); assert.equal(opts.lanMode, false);
   assert.equal(opts.model.name, null);
-  assert.equal((await shell.devices.unpair('d1')).devices.length, 0);
+  await assert.rejects(shell.devices.unpair('d1'), /Unknown device/);
+  assert.equal((await shell.devices.unpair('d1', 'control')).devices.length, 0);
   await shell.devices.setLan(true);
   assert.equal(shell._settings.get().lanMode, true);
   assert.ok(started >= 2 && stopped >= 1, 'LAN switch restarts the server');
