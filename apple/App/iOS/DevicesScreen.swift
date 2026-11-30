@@ -13,10 +13,10 @@ struct DevicesScreen: View {
         IOSScreen(title: "Devices") {
             IOSCard(title: "Devices") {
                 Toggle("Connect to my other devices", isOn: Binding(get: { vm.devicesOn }, set: { on in Task { await vm.setDevices(on) } }))
-                Text("Off by default. Turn on to pair with your Mac or PC over Tailscale.").font(.system(size: 12)).foregroundColor(Signature.muted)
+                Text("Off by default. Turn on to pair with your Mac or PC over Tailscale.").font(.caption).foregroundColor(Signature.muted)
             }
             if vm.devicesOn { pairCard }
-            if !vm.status.isEmpty { Text(vm.status).font(.system(size: 13)).foregroundColor(Signature.muted) }
+            if !vm.status.isEmpty { Text(vm.status).font(.footnote).foregroundColor(Signature.muted) }
             ForEach(vm.rows) { row in deviceCard(row) }
             if vm.selectedPeer != nil { statusCard }
         }
@@ -32,7 +32,7 @@ struct DevicesScreen: View {
 
     private var pairCard: some View {
         IOSCard(title: "Pair with the code") {
-            Text("On your Mac or PC open HariAI, Devices, Pair a device. It shows 6 digits.").font(.system(size: 13))
+            Text("On your Mac or PC open HariAI, Devices, Pair a device. It shows 6 digits.").font(.footnote)
             TextField("Computer name (as Tailscale shows it)", text: $vm.host)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .padding(10).background(Signature.surface2).clipShape(RoundedRectangle(cornerRadius: 8))
@@ -48,8 +48,8 @@ struct DevicesScreen: View {
         IOSCard {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.name).font(.system(size: 16, weight: .semibold))
-                    Text("\(row.roleText) - \(row.lastSyncText)").font(.system(size: 12)).foregroundColor(Signature.muted)
+                    Text(row.name).font(.callout.weight(.semibold))
+                    Text("\(row.roleText) - \(row.lastSyncText)").font(.caption).foregroundColor(Signature.muted)
                 }
                 Spacer()
                 if vm.selectedPeerID == row.id {
@@ -71,8 +71,8 @@ struct DevicesScreen: View {
     private var controlSetup: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let digits = vm.controlDigits {
-                Text("Type these digits on \(vm.selectedPeer?.name ?? "the computer"):").font(.system(size: 13))
-                Text(digits).font(.system(size: 28, weight: .bold, design: .monospaced))
+                Text("Type these digits on \(vm.selectedPeer?.name ?? "the computer"):").font(.footnote)
+                Text(digits).font(.system(.title, design: .monospaced).weight(.bold))
                     .accessibilityLabel(Text(digits.map(String.init).joined(separator: " ")))
                 TextField("Digits it shows", text: $vm.controlTyped)
                     .keyboardType(.numberPad)
@@ -82,7 +82,7 @@ struct DevicesScreen: View {
                     Button("Cancel") { vm.cancelControlPairing() }.buttonStyle(QuietButtonStyle())
                 }
             } else {
-                Text("On the computer open HariAI, Devices, Pair a device, then press the button below.").font(.system(size: 13))
+                Text("On the computer open HariAI, Devices, Pair a device, then press the button below.").font(.footnote)
                 Button("Set up control") { Task { await vm.beginControlPairing() } }.buttonStyle(PrimaryButtonStyle())
             }
         }
@@ -90,13 +90,13 @@ struct DevicesScreen: View {
 
     private var statusCard: some View {
         IOSCard(title: "Status of \(vm.selectedPeer?.name ?? "")") {
-            if let err = vm.statsError { Text(err).font(.system(size: 13)).foregroundColor(IOSPalette.dn) }
+            if let err = vm.statsError { Text(err).font(.footnote).foregroundColor(IOSPalette.dn) }
             if vm.needsControlSetup { controlSetup }
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 ForEach(vm.tiles) { t in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(t.label).font(.system(size: 12)).foregroundColor(Signature.muted)
-                        Text(t.value).font(.system(size: 22, weight: .bold)).foregroundColor(IOSPalette.color(t.level))
+                        Text(t.label).font(.caption).foregroundColor(Signature.muted)
+                        Text(t.value).font(.title2.weight(.bold)).foregroundColor(IOSPalette.color(t.level))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10).background(Signature.surface2).clipShape(RoundedRectangle(cornerRadius: 8))
@@ -111,7 +111,7 @@ struct DevicesScreen: View {
                     HStack { Text("Game Mode"); Spacer(); Text("--").foregroundColor(Signature.muted) }
                 }
                 if !s.openableApps.isEmpty {
-                    Text("Open on that computer").font(.system(size: 12)).foregroundColor(Signature.muted)
+                    Text("Open on that computer").font(.caption).foregroundColor(Signature.muted)
                     ForEach(s.openableApps, id: \.self) { app in
                         Button(app) { Task { await vm.openApp(app) } }.buttonStyle(QuietButtonStyle())
                     }

@@ -166,3 +166,26 @@ final class ReviewFixesTests: XCTestCase {
         XCTAssertThrowsError(try PathPolicy.checkTrashable(root.appendingPathComponent("sshalias/k").path, home: base.path, roots: [root.path]))
     }
 }
+
+// Built by Hari - MIT License
+final class HubHostPolicyTests: XCTestCase {
+    func testTailscaleOnlyByDefault() {
+        for ok in ["100.64.0.1", "100.100.1.1", "100.127.255.254", "mac-mini.tail1234.ts.net", "A.TS.NET",
+                   "fd7a:115c:a1e0::1", "fd7a:115c:a1e0:ab12::5", "[fd7a:115c:a1e0::1]", "FD7A:115C:A1E0:0:0:0:0:1"] {
+            XCTAssertTrue(HubHostPolicy.isAllowed(ok), ok)
+        }
+        for bad in ["", "mac-mini", "192.168.1.5", "10.0.0.2", "8.8.8.8", "100.63.255.255", "100.128.0.1", "100.64.0", "evil.com",
+                    "x.ts.net.evil.com", ".ts.net", "ts.net", "a..ts.net", "fd7a:115c:a1e1::1", "fd00::1", "::1", "fd7a:115c::1", "mac.local"] {
+            XCTAssertFalse(HubHostPolicy.isAllowed(bad), bad)
+        }
+    }
+
+    func testLANFallbackAddsPrivateLocalAndPlainNames() {
+        for ok in ["192.168.1.5", "10.0.0.2", "172.16.4.4", "mac-mini", "mac.local", "100.64.0.1", "x.ts.net"] {
+            XCTAssertTrue(HubHostPolicy.isAllowed(ok, lanFallback: true), ok)
+        }
+        for bad in ["8.8.8.8", "evil.com", "172.32.0.1", "12345", "", "fe80::1"] {
+            XCTAssertFalse(HubHostPolicy.isAllowed(bad, lanFallback: true), bad)
+        }
+    }
+}

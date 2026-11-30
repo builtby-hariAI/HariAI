@@ -17,7 +17,7 @@ struct SendScreen: View {
             if !vm.isAvailable {
                 IOSCard(title: "Nearby is not set up yet") {
                     Text("Sending to nearby devices arrives with the Nearby module. You can already pick files; they wait here.")
-                        .font(.system(size: 13))
+                        .font(.footnote)
                 }
             }
             Button("Choose files") { picking = true }.buttonStyle(PrimaryButtonStyle())
@@ -26,15 +26,15 @@ struct SendScreen: View {
                 IOSCard(title: vm.totalText) {
                     ForEach(vm.files) { f in
                         HStack {
-                            Text(f.name).font(.system(size: 14)).lineLimit(1)
+                            Text(f.name).font(.subheadline).lineLimit(1)
                             Spacer()
-                            Text(Format.bytes(f.sizeBytes)).font(.system(size: 12)).foregroundColor(Signature.muted)
+                            Text(Format.bytes(f.sizeBytes)).font(.caption).foregroundColor(Signature.muted)
                             Button { vm.remove(f.id) } label: { Image(systemName: "xmark.circle") }.accessibilityLabel(Text("Remove \(f.name)"))
                         }
                     }
                 }
                 IOSCard(title: "Send to") {
-                    if vm.peers.isEmpty { Text("No nearby devices found.").font(.system(size: 13)).foregroundColor(Signature.muted) }
+                    if vm.peers.isEmpty { Text("No nearby devices found.").font(.footnote).foregroundColor(Signature.muted) }
                     ForEach(vm.peers) { p in
                         Button { vm.selectedPeerID = p.id } label: {
                             HStack {
@@ -49,8 +49,8 @@ struct SendScreen: View {
                         .buttonStyle(PrimaryButtonStyle()).disabled(!vm.canSend)
                 }
             }
-            if let m = vm.message { Text(m).font(.system(size: 13)).foregroundColor(Signature.muted) }
-            if let p = vm.progress { Text(Self.text(p)).font(.system(size: 13)).foregroundColor(Signature.muted) }
+            if let m = vm.message { Text(m).font(.footnote).foregroundColor(Signature.muted) }
+            if let p = vm.progress { Text(Self.text(p)).font(.footnote).foregroundColor(Signature.muted) }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { add(urls) }
@@ -63,8 +63,9 @@ struct SendScreen: View {
     private func add(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         let files: [OutgoingFile] = urls.compactMap { url in
-            _ = url.startAccessingSecurityScopedResource()     // released when the app ends; files are only read when sending
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 } ?? 0
+            let size = url.withSecurityScopedAccess {
+                (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 } ?? 0
+            }
             return OutgoingFile(url: url, sizeBytes: Int64(size))
         }
         vm.add(files)
@@ -80,3 +81,13 @@ struct SendScreen: View {
     }
 }
 #endif
+
+extension URL {
+    /// Runs `body` with security-scoped access to this URL, and always releases it afterwards (also when `body` throws).
+    /// Whoever reads the file later (the sender) must wrap its own reads the same way.
+    func withSecurityScopedAccess<T>(_ body: () throws -> T) rethrows -> T {
+        let started = startAccessingSecurityScopedResource()
+        defer { if started { stopAccessingSecurityScopedResource() } }
+        return try body()
+    }
+}

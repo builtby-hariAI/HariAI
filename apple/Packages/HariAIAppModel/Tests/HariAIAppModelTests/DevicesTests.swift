@@ -29,14 +29,14 @@ final class DevicesViewModelTests: XCTestCase {
     func testPairSuccessSelectsHubAndClearsCode() async {
         let (vm, svc, _) = make()
         await vm.load()
-        vm.host = "mac-mini"; vm.code = "123 456"
+        vm.host = "mac-mini.tail1.ts.net"; vm.code = "123 456"
         XCTAssertTrue(vm.canPair)
         await vm.pair()
-        XCTAssertEqual(svc.pairCalls.first?.0, "mac-mini")
+        XCTAssertEqual(svc.pairCalls.first?.0, "mac-mini.tail1.ts.net")
         XCTAssertEqual(svc.pairCalls.first?.1, "123456")
         XCTAssertEqual(vm.code, "")
         XCTAssertEqual(vm.selectedPeerID, "hub1")
-        XCTAssertEqual(vm.status, "Paired with mac-mini.")
+        XCTAssertEqual(vm.status, "Paired with mac-mini.tail1.ts.net.")
         XCTAssertEqual(vm.rows.first?.roleText, "Hub")
         XCTAssertEqual(vm.rows.first?.canServeBrain, true)
     }
@@ -45,7 +45,7 @@ final class DevicesViewModelTests: XCTestCase {
         let (vm, svc, _) = make()
         svc.pairError = SyncError.codeMismatch
         await vm.load()
-        vm.host = "mac-mini"; vm.code = "000000"
+        vm.host = "mac-mini.tail1.ts.net"; vm.code = "000000"
         await vm.pair()
         XCTAssertEqual(vm.code, "", "a failed single-use code is never kept")
         XCTAssertTrue(vm.status.hasPrefix("The code did not match"))
@@ -55,7 +55,7 @@ final class DevicesViewModelTests: XCTestCase {
     func testCannotPairWhileDevicesOffOrInputBad() async {
         let (vm, svc, _) = make(enabled: false)
         await vm.load()
-        vm.host = "mac"; vm.code = "123456"
+        vm.host = "mac.tail1.ts.net"; vm.code = "123456"
         XCTAssertFalse(vm.canPair, "devices are off by default")
         await vm.pair()
         XCTAssertTrue(svc.pairCalls.isEmpty)
@@ -65,6 +65,22 @@ final class DevicesViewModelTests: XCTestCase {
         await vm.pair()
         XCTAssertEqual(vm.status, "The code is 6 digits.")
         XCTAssertTrue(svc.pairCalls.isEmpty)
+    }
+
+    func testNonTailscaleHostBlockedUnlessLANFallback() async {
+        var lan = false
+        let s = FakeDeviceService(); s.enabled = true
+        let vm = DevicesViewModel(service: s, control: FakeControl(), allowLAN: { lan }, now: { t0 })
+        await vm.load()
+        vm.host = "192.168.1.5"; vm.code = "123456"
+        XCTAssertFalse(vm.canPair)
+        await vm.pair()
+        XCTAssertTrue(s.pairCalls.isEmpty)
+        XCTAssertTrue(vm.status.contains("LAN fallback"))
+        lan = true
+        XCTAssertTrue(vm.canPair)
+        await vm.pair()
+        XCTAssertEqual(s.pairCalls.first?.0, "192.168.1.5")
     }
 
     func testStatsTilesAndLevels() async {

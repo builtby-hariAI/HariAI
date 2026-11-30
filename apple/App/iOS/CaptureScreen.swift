@@ -18,14 +18,14 @@ struct CaptureScreen: View {
             IOSCard {
                 TextField(vm.kind == .note ? "Write a note" : "Remind me to... (try: in 20 minutes)", text: $vm.text, axis: .vertical)
                     .lineLimit(3...8)
-                Text("\(vm.remaining) characters left").font(.system(size: 11)).foregroundColor(Signature.muted)
+                Text("\(vm.remaining) characters left").font(.caption2).foregroundColor(Signature.muted)
             }
 
             if vm.kind == .reminder {
                 IOSCard(title: "When") {
                     let p = vm.reminderPreview
                     if let due = p.due, vm.customDue == nil {
-                        Text("Understood: \(due.formatted(date: .abbreviated, time: .shortened))").font(.system(size: 14))
+                        Text("Understood: \(due.formatted(date: .abbreviated, time: .shortened))").font(.subheadline)
                     }
                     DatePicker("Pick a time", selection: Binding(get: { vm.customDue ?? Date().addingTimeInterval(3600) }, set: { vm.customDue = $0 }),
                                in: Date()...)
@@ -35,7 +35,7 @@ struct CaptureScreen: View {
 
             Button(vm.kind == .note ? "Save note" : "Set reminder") { Task { await vm.save() } }
                 .buttonStyle(PrimaryButtonStyle()).disabled(!vm.canSave)
-            if let r = vm.result { Text(r).font(.system(size: 13)).foregroundColor(vm.isError ? IOSPalette.dn : IOSPalette.up) }
+            if let r = vm.result { Text(r).font(.footnote).foregroundColor(vm.isError ? IOSPalette.dn : IOSPalette.up) }
         }
         .onAppear { if let k = nav.consumeCaptureKind() { vm.kind = k } }
     }

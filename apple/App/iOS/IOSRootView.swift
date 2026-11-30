@@ -117,14 +117,14 @@ private struct LockCover: View {
         ZStack {
             SoftGridBackground()
             VStack(spacing: 14) {
-                Image(systemName: "lock.fill").font(.system(size: 34)).foregroundColor(Signature.accent)
-                Text("HariAI is locked").font(.system(size: 18, weight: .semibold))
+                Image(systemName: "lock.fill").font(.largeTitle).foregroundColor(Signature.accent)
+                Text("HariAI is locked").font(.title3.weight(.semibold))
                 if lock.isLocked {
                     Button("Unlock") { Task { await lock.unlock() } }
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(lock.isUnlocking)
                     if lock.failedAttempts > 0 {
-                        Text("Not recognised. Try again or use your passcode.").font(.system(size: 12)).foregroundColor(Signature.muted)
+                        Text("Not recognised. Try again or use your passcode.").font(.caption).foregroundColor(Signature.muted)
                     }
                 }
             }

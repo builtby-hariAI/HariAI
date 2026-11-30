@@ -70,11 +70,11 @@ public enum PairInput {
         return digits.count == 6 && extra.isEmpty ? digits : nil
     }
 
-    /// A Tailscale name or address: letters, digits, dot, dash, underscore; at most 253 characters. No scheme, path or spaces.
+    /// A Tailscale name or address: letters, digits, dot, dash, underscore, colon (IPv6); at most 253 characters. No scheme, path or spaces.
     public static func cleanHost(_ raw: String) -> String? {
         let h = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !h.isEmpty, h.count <= 253 else { return nil }
-        let ok = h.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || ".-_".contains($0) }
+        let ok = h.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || ".-_:".contains($0) }
         return ok ? h : nil
     }
 }
@@ -124,10 +124,13 @@ public final class DevicesViewModel: ViewModel {
     private let control: HubControl
     private let controlPairing: HubControlPairing?
     private let now: @Sendable () -> Date
+    /// The "LAN fallback" setting; read each time so a change applies at once. Off by default.
+    private let allowLAN: () -> Bool
 
     public init(service: DeviceService, control: HubControl, controlPairing: HubControlPairing? = nil,
+                allowLAN: @escaping () -> Bool = { false },
                 now: @escaping @Sendable () -> Date = { Date() }) {
-        self.service = service; self.control = control; self.controlPairing = controlPairing; self.now = now
+        self.service = service; self.control = control; self.controlPairing = controlPairing; self.now = now; self.allowLAN = allowLAN
         super.init()
     }
 
@@ -179,7 +182,12 @@ public final class DevicesViewModel: ViewModel {
         }
     }
 
-    public var canPair: Bool { devicesOn && !isPairing && PairInput.cleanHost(host) != nil && PairInput.normalizedCode(code) != nil }
+    private var hostAllowed: Bool {
+        guard let h = PairInput.cleanHost(host) else { return false }
+        return HubHostPolicy.isAllowed(h, lanFallback: allowLAN())
+    }
+
+    public var canPair: Bool { devicesOn && !isPairing && hostAllowed && PairInput.normalizedCode(code) != nil }
 
     public var rows: [DeviceRow] {
         let t = now()
@@ -222,6 +230,10 @@ public final class DevicesViewModel: ViewModel {
 
     public func pair() async {
         guard let h = PairInput.cleanHost(host) else { status = "Type the name of your Mac or PC (as Tailscale shows it)."; return }
+        guard HubHostPolicy.isAllowed(h, lanFallback: allowLAN()) else {
+            status = "Use the Tailscale name (ending in .ts.net) or address of your computer. Turn on LAN fallback in Settings to use a home-network address."
+            return
+        }
         guard let c = PairInput.normalizedCode(code) else { status = "The code is 6 digits."; return }
         guard devicesOn, !isPairing else { return }
         isPairing = true

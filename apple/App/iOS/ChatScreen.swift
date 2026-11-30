@@ -27,7 +27,7 @@ struct ChatScreen: View {
                 FaceView(state: app.faceState != .idle ? app.faceState : face(vm.face), level: app.faceLevel,
                          brain: FaceBrain(route: vm.activeRoute), style: app.faceStyle)
                     .frame(height: 130)
-                Text(vm.routeSummary).font(.system(size: 12)).foregroundColor(Signature.muted)
+                Text(vm.routeSummary).font(.caption).foregroundColor(Signature.muted)
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 10) {
@@ -42,8 +42,8 @@ struct ChatScreen: View {
                         if let last = vm.messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
                 }
-                if let n = vm.notice { Text(n).font(.system(size: 12)).foregroundColor(Signature.muted) }
-                if let chip = vm.toolChip { Text(chip).font(.system(size: 12, weight: .semibold)).foregroundColor(Signature.accent) }
+                if let n = vm.notice { Text(n).font(.caption).foregroundColor(Signature.muted) }
+                if let chip = vm.toolChip { Text(chip).font(.caption.weight(.semibold)).foregroundColor(Signature.accent) }
                 composer
             }
             .padding(16)
@@ -95,11 +95,11 @@ private struct Bubble: View {
             if mine { Spacer(minLength: 40) }
             VStack(alignment: .leading, spacing: 4) {
                 Text(message.text.isEmpty ? "..." : message.text)
-                    .font(.system(size: 16))
+                    .font(.callout)
                     .foregroundColor(message.isError ? IOSPalette.dn : Signature.text)
                     .textSelection(.enabled)
                 if !mine, let r = message.route {
-                    Text(Format.routeLabel(r)).font(.system(size: 11)).foregroundColor(Signature.color(for: r))
+                    Text(Format.routeLabel(r)).font(.caption2).foregroundColor(Signature.color(for: r))
                 }
             }
             .padding(10)
@@ -116,7 +116,7 @@ private struct SetupCardView: View {
     let open: () -> Void
     var body: some View {
         IOSCard(title: card.title) {
-            Text(card.detail).font(.system(size: 14))
+            Text(card.detail).font(.subheadline)
             Button(card.action == .openDevices ? "Open Devices" : "Open Settings", action: open).buttonStyle(QuietButtonStyle())
         }
     }

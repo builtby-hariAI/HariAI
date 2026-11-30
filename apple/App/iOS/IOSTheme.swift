@@ -46,7 +46,7 @@ struct IOSCard<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let title { Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(Signature.muted) }
+            if let title { Text(title).font(.footnote.weight(.semibold)).foregroundColor(Signature.muted) }
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)

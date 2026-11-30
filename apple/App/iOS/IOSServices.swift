@@ -33,7 +33,8 @@ final class IOSServices: ObservableObject {
         let pairer = HubControlPairer(credentials: credentials, deviceName: UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") { [weak app] id in
             await MainActor.run { app?.peers.first { $0.id == id }?.host }
         }
-        devices = DevicesViewModel(service: service, control: HTTPHubControl(credentials: credentials), controlPairing: pairer)
+        devices = DevicesViewModel(service: service, control: HTTPHubControl(credentials: credentials), controlPairing: pairer,
+                                 allowLAN: { [weak app] in app?.settings.values.lanMode ?? false })
 
         capture = QuickCaptureViewModel(notes: NotesStoreSink(store: app.notes), reminders: NotificationReminders())
         // Nearby/Taildrop arrives with the Nearby module; the stub keeps the screen honest until then.

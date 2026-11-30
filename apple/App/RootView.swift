@@ -45,8 +45,8 @@ struct RootView: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 0) {
-                Text(model.assistantName).font(.system(size: 22, weight: .bold))
-                Text("Built by Hari").font(.system(size: 11)).foregroundColor(Signature.muted)
+                Text(model.assistantName).font(.title2.weight(.bold))
+                Text("Built by Hari").font(.caption2).foregroundColor(Signature.muted)
             }
             Spacer()
             #if !os(macOS)
@@ -83,7 +83,7 @@ struct RootView: View {
         HStack(spacing: 24) {
             VStack {
                 face
-                Text(model.assistantName).font(.system(size: 28, weight: .bold))
+                Text(model.assistantName).font(.system(size: 28, weight: .bold))   // fixed: the dock is a fixed-size panel
                 Text(statusText).font(.system(size: 22)).foregroundColor(Signature.muted)
             }
             .frame(maxWidth: 520)

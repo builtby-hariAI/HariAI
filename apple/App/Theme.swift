@@ -91,7 +91,7 @@ extension View {
 struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .semibold))
+            .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).padding(.vertical, 8)
             .foregroundColor(Signature.onAccent)
             .background(Signature.accent.opacity(configuration.isPressed ? 0.8 : 1))
@@ -102,7 +102,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 struct QuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .semibold))
+            .font(.footnote.weight(.semibold))
             .padding(.horizontal, 12).padding(.vertical, 6)
             .foregroundColor(Signature.text)
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Signature.border, lineWidth: 1))

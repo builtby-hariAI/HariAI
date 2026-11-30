@@ -26,7 +26,7 @@ struct ChatView: View {
                 }
             }
             if let notice = model.notice {
-                Text(notice).font(.system(size: large ? 18 : 12)).foregroundColor(Signature.muted)
+                Text(notice).font(large ? Font.system(size: 18) : Font.caption).foregroundColor(Signature.muted)
             }
             if let chip = model.toolChip { ToolChip(text: chip, large: large) }
             InputBar(large: large)
@@ -38,7 +38,7 @@ struct ChatView: View {
             RouteBadge(route: model.activeRoute ?? model.availableBrains.first, large: large)
             Spacer()
             if model.settings.values.dryRun {
-                Text("Dry run").font(.system(size: large ? 16 : 11, weight: .semibold))
+                Text("Dry run").font(large ? Font.system(size: 16, weight: .semibold) : Font.caption2.weight(.semibold))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Signature.coral.opacity(0.2)).clipShape(Capsule())
             }
@@ -62,7 +62,7 @@ struct RouteBadge: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(Signature.color(for: route)).frame(width: 8, height: 8)
-            Text(text).font(.system(size: large ? 18 : 12, weight: .semibold)).foregroundColor(Signature.muted)
+            Text(text).font(large ? Font.system(size: 18, weight: .semibold) : Font.caption.weight(.semibold)).foregroundColor(Signature.muted)
         }
         .padding(.horizontal, 10).padding(.vertical, 4)
         .background(Signature.surface2.opacity(0.6))
@@ -83,10 +83,10 @@ struct MessageBubble: View {
             if isUser { Spacer(minLength: 40) }
             VStack(alignment: .leading, spacing: 4) {
                 if !isUser {
-                    Text(model.assistantName).font(.system(size: large ? 16 : 11, weight: .semibold)).foregroundColor(Signature.muted)
+                    Text(model.assistantName).font(large ? Font.system(size: 16, weight: .semibold) : Font.caption2.weight(.semibold)).foregroundColor(Signature.muted)
                 }
                 Text(message.text.isEmpty ? "..." : message.text)
-                    .font(.system(size: large ? 22 : 15))
+                    .font(large ? Font.system(size: 22) : Font.callout)
                     .foregroundColor(isUser ? Signature.onAccent : (message.isError ? Signature.bad : Signature.text))
                     .textSelection(.enabled)
             }
@@ -104,7 +104,7 @@ struct ToolChip: View {
     var large = false
     var body: some View {
         Text(text)
-            .font(.system(size: large ? 18 : 12, weight: .semibold))
+            .font(large ? Font.system(size: 18, weight: .semibold) : Font.caption.weight(.semibold))
             .foregroundColor(Signature.text)
             .padding(.horizontal, 12).padding(.vertical, 5)
             .background(Signature.accent.opacity(0.18))
@@ -116,13 +116,13 @@ struct ToolChip: View {
 struct AddBrainCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Connect a brain").font(.system(size: 15, weight: .semibold)).foregroundColor(Signature.text)
+            Text("Connect a brain").font(.callout.weight(.semibold)).foregroundColor(Signature.text)
             #if os(macOS)
             Text("Install Ollama and a model for a local brain, or log in to Claude Code (`claude`) to use your own Claude. Settings has the switches.")
-                .font(.system(size: 13)).foregroundColor(Signature.muted)
+                .font(.footnote).foregroundColor(Signature.muted)
             #else
             Text("Pair this device with your Mac or PC in Settings > Devices to use its model, or add your own Claude key.")
-                .font(.system(size: 13)).foregroundColor(Signature.muted)
+                .font(.footnote).foregroundColor(Signature.muted)
             #endif
         }
         .padding(14)
@@ -139,7 +139,7 @@ struct InputBar: View {
         HStack(spacing: 8) {
             TextField("Message \(model.assistantName)", text: $model.draft)
                 .textFieldStyle(.plain)
-                .font(.system(size: large ? 22 : 15))
+                .font(large ? Font.system(size: 22) : Font.callout)
                 .padding(10)
                 .background(Signature.surface)
                 .overlay(RoundedRectangle(cornerRadius: Signature.radius).stroke(Signature.border, lineWidth: 1))
@@ -147,7 +147,7 @@ struct InputBar: View {
                 .onSubmit { model.send() }
             talkButton
             Button(action: { model.send() }) {
-                Image(systemName: "arrow.up").font(.system(size: large ? 22 : 15, weight: .bold))
+                Image(systemName: "arrow.up").font(large ? Font.system(size: 22, weight: .bold) : Font.callout.weight(.bold))
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -158,7 +158,7 @@ struct InputBar: View {
     /// Push-to-talk: hold to listen, release to send. The face follows the mic level through the voice layer.
     private var talkButton: some View {
         Image(systemName: "mic.fill")
-            .font(.system(size: large ? 22 : 15))
+            .font(large ? Font.system(size: 22) : Font.callout)
             .foregroundColor(Signature.muted)
             .padding(10)
             .overlay(Circle().stroke(Signature.border, lineWidth: 1))

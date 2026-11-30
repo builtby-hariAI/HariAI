@@ -134,7 +134,7 @@ struct DevicesSection: View {
                 Button("Show a pairing code on this device") { if let r = peerRoleChoice { model.startPairingAsHost(peerRole: r) } }
                     .disabled(peerRoleChoice == nil)
                 if let c = model.pairingCode {
-                    Text(c).font(.system(size: 28, weight: .bold, design: .monospaced))
+                    Text(c).font(.system(.title, design: .monospaced).weight(.bold))
                 }
                 #endif
                 TextField("Name or address of the device to join", text: $host)

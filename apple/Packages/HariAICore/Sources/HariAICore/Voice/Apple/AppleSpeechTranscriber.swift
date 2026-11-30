@@ -201,6 +201,7 @@ final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
     private let lock = NSLock()
     private var finalText = ""
     private var volatileText = ""
+    static let finishTimeoutNanos: UInt64 = 5_000_000_000
 
     private init(analyzer: SpeechAnalyzer, input: AsyncStream<AnalyzerInput>.Continuation, format: AVAudioFormat) {
         self.analyzer = analyzer; self.input = input; self.format = format
@@ -255,8 +256,24 @@ final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
 
     func finish() async -> String {
         input.finish()
-        try? await analyzer.finalizeAndFinishThroughEndOfInput()
-        await results?.value
+        // A stuck finish must not hang the voice turn: after the timeout, stop the analyzer and answer with what was heard so far.
+        // Unstructured tasks race to resume once; a group would wait for the stuck child and defeat the timeout.
+        let finished = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            let gate = OneShot(c)
+            Task { [analyzer, results] in
+                try? await analyzer.finalizeAndFinishThroughEndOfInput()
+                await results?.value
+                gate.resume(true)
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: Self.finishTimeoutNanos)
+                gate.resume(false)
+            }
+        }
+        if !finished {
+            results?.cancel()
+            await analyzer.cancelAndFinishNow()
+        }
         lock.lock(); defer { lock.unlock() }
         return finalText + (volatileText.isEmpty ? "" : (finalText.isEmpty ? "" : " ") + volatileText)
     }
@@ -267,5 +284,16 @@ final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
         Task { await analyzer.cancelAndFinishNow() }
     }
 }
+/// Resumes a continuation exactly once, whichever caller gets there first.
+private final class OneShot: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cont: CheckedContinuation<Bool, Never>?
+    init(_ c: CheckedContinuation<Bool, Never>) { cont = c }
+    func resume(_ v: Bool) {
+        lock.lock(); let c = cont; cont = nil; lock.unlock()
+        c?.resume(returning: v)
+    }
+}
 #endif
 #endif
+
