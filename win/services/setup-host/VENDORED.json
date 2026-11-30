@@ -1,0 +1,9 @@
+{
+  "package": "@builtbyhari/setup",
+  "from": "hari-app-kit packages/setup (src only, plus its package.json)",
+  "branch": "feat/kit-rc2",
+  "commit": "02f04d38e1042230d4138e910bd3c97f7c642b65",
+  "note": "Committed state only. The kit-train2 working tree had uncommitted setup edits at vendoring time (personality never inferred from legacy sync, Game Mode local-model rule, import confirm gate); host.js re-applies those rules itself, see INTEGRATION.md.",
+  "vendored": "2026-11-30",
+  "license": "MIT"
+}
