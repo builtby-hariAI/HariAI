@@ -15,8 +15,13 @@ try {
   const base = process.env.HARI_VOICE_MODULES || process.cwd();
   const req = createRequire(path.join(base, 'noop.js'));
   const { KokoroTTS } = await import(pathToFileURL(req.resolve('kokoro-js')).href);
+  if (process.env.HARI_KOKORO_CACHE) {
+    const tf = await import(pathToFileURL(req.resolve('@huggingface/transformers')).href);
+    const env = tf.env || (tf.default && tf.default.env);
+    env.cacheDir = process.env.HARI_KOKORO_CACHE; // keep downloads out of node_modules
+  }
   const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-    dtype: process.env.HARI_KOKORO_DTYPE || 'q8f16',
+    dtype: process.env.HARI_KOKORO_DTYPE || 'q8',
     device: 'cpu',
   });
   send({ type: 'ready' });

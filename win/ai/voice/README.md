@@ -20,7 +20,7 @@ Rules it enforces (from `hari-app-kit/docs/DESIGN.md`):
 | Piece | Choice | Why |
 |---|---|---|
 | STT | whisper.cpp `whisper-cli`, one child process per utterance | No Python, tiny binary (9 MB on Windows), Metal on Apple Silicon, CUDA or CPU on Windows. Per-utterance spawn means zero idle RAM; the cost is a 0.3 to 1 s model load per phrase for `base.en`. A long-lived `whisper-server` can be added later if that feels slow. |
-| TTS | Kokoro-82M via `kokoro-js` (onnxruntime-node), run in a worker child (`src/kokoro-worker.mjs`) | Reuses the same Kokoro voices the legacy service used, no Python. The 8-bit `q8f16` model is 86 MB (vs 326 MB fp32). Worker is killed on unload. The Python service was rejected: torch/venv size and a second runtime to install. |
+| TTS | Kokoro-82M via `kokoro-js` (onnxruntime-node), run in a worker child (`src/kokoro-worker.mjs`) | Reuses the same Kokoro voices the legacy service used, no Python. The 8-bit `q8f16` file is 86 MB (vs 326 MB fp32); kokoro-js 1.2.1 rejects the dtype name `q8f16`, so the worker asks for `q8` (the 92 MB `model_quantized.onnx`). Worker is killed on unload. The Python service was rejected: torch/venv size and a second runtime to install. |
 | Fallback | SAPI (`System.Speech` via PowerShell) on Windows, `say` on macOS | Works with nothing installed. Used when Kokoro is missing, fails to start, or fails to speak. Text is passed via env/argv, never interpolated into a shell string. |
 | Mic | Renderer `getUserMedia` + AudioWorklet (`src/mic-capture.js`), 16 kHz mono PCM16 chunks sent to main over IPC | Same code on both OSes, no native audio module. |
 | Downloads | `src/models.js`: HTTPS with redirects, `.part` file, SHA-256 check, atomic rename | Everything lands in `<appData>/voice/{models,bin,tmp}`. |
@@ -95,7 +95,7 @@ macOS caveat: upstream whisper.cpp publishes no macOS CLI binary (only an xcfram
 
 ## Not verified here
 
-- No real Whisper or Kokoro model was downloaded (size rule), so `whisper-cli` flags (`-nt -np -t -l -m -f`) and the `kokoro-js` worker (`kokoro-worker.mjs`) are untested against the real tools. Tests use fake binaries that follow the same contracts.
+- Real run on Windows 11 (30 Nov 2026): whisper.cpp b5907 + tiny.en transcribed a SAPI clip correctly; Kokoro via kokoro-js 1.2.1 synthesized speech (cache 89 MB, node_modules 411 MB). Mic capture and playback in a real Electron window are not yet run.
 - SAPI and `say` commands are covered by command-shape tests only.
 - Pin and test `kokoro-js` on a real machine before release; the worker is the only place that touches its API.
 

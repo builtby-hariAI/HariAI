@@ -1,0 +1,48 @@
+/* Built by Hari - MIT License */
+/* Voice orb in the Hari Signature look: Shore blue / Dusk indigo, soft glow, Inter first. */
+.hari-orb {
+  --o-a: var(--a, #4257b3); --o-a2: var(--a2, #b3593a); --o-sf: var(--sf, #ffffff); --o-bd: var(--bd, #c9d1ee);
+  --o-tx: var(--tx, #141a3a); --o-mu: var(--mu, #565f8a); --o-on: var(--on, #ffffff);
+  --o-glow: var(--glow, 5px); --level: 0;
+  display: inline-flex; flex-direction: column; align-items: center; gap: 8px;
+  font: 13px/1.4 var(--font, "Inter", system-ui, "Segoe UI", sans-serif); color: var(--o-tx);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hari-orb { --o-a: var(--a, #86b4e8); --o-a2: var(--a2, #e39a78); --o-sf: var(--sf, #20254b); --o-bd: var(--bd, #363d70); --o-tx: var(--tx, #eceefb); --o-mu: var(--mu, #a5aace); --o-on: var(--on, #06182a); --o-glow: var(--glow, 10px); }
+}
+:root[data-theme="dark"] .hari-orb { --o-a: var(--a, #86b4e8); --o-a2: var(--a2, #e39a78); --o-sf: var(--sf, #20254b); --o-bd: var(--bd, #363d70); --o-tx: var(--tx, #eceefb); --o-mu: var(--mu, #a5aace); --o-on: var(--on, #06182a); --o-glow: var(--glow, 10px); }
+
+.hari-orb__btn {
+  position: relative; width: 84px; height: 84px; border-radius: 50%; border: 1px solid var(--o-bd); cursor: pointer; padding: 0;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--o-a) 55%, var(--o-sf)), var(--o-sf) 72%);
+  color: var(--o-a); display: grid; place-items: center; touch-action: none; user-select: none;
+  box-shadow: 0 0 calc(var(--o-glow) * 2) color-mix(in srgb, var(--o-a) 45%, transparent);
+  transition: box-shadow .2s, transform .15s;
+}
+.hari-orb__btn:focus-visible { outline: 2px solid var(--o-a); outline-offset: 4px; }
+.hari-orb__btn svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* level ring: scales with the live mic level (--level 0..1 set from voice level events) */
+.hari-orb__ring {
+  position: absolute; inset: -8px; border-radius: 50%; pointer-events: none; opacity: 0;
+  border: 2px solid var(--o-a); transform: scale(calc(1 + var(--level) * 0.28));
+  box-shadow: 0 0 calc(var(--o-glow) + var(--level) * 22px) color-mix(in srgb, var(--o-a) 70%, transparent);
+  transition: transform 70ms linear, opacity .2s;
+}
+.hari-orb[data-state="listening"] .hari-orb__ring { opacity: 1; }
+.hari-orb[data-state="listening"] .hari-orb__btn { transform: scale(1.04); box-shadow: 0 0 calc(var(--o-glow) * 3) color-mix(in srgb, var(--o-a) 70%, transparent); }
+
+.hari-orb[data-state="thinking"] .hari-orb__btn { animation: hari-orb-spin 1.6s linear infinite; background: conic-gradient(from 0deg, color-mix(in srgb, var(--o-a) 15%, var(--o-sf)), var(--o-a), color-mix(in srgb, var(--o-a) 15%, var(--o-sf))); }
+.hari-orb[data-state="thinking"] .hari-orb__btn svg { animation: hari-orb-spin 1.6s linear infinite reverse; color: var(--o-on); }
+.hari-orb[data-state="speaking"] .hari-orb__btn { animation: hari-orb-pulse 1.1s ease-in-out infinite; color: var(--o-a2); box-shadow: 0 0 calc(var(--o-glow) * 3) color-mix(in srgb, var(--o-a2) 60%, transparent); }
+.hari-orb[data-locked="true"] .hari-orb__btn { opacity: .45; cursor: not-allowed; box-shadow: none; }
+
+.hari-orb__label { color: var(--o-mu); font-weight: 600; }
+.hari-orb__msg { color: var(--o-mu); font-size: 12px; max-width: 240px; text-align: center; min-height: 1.4em; }
+.hari-orb__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@keyframes hari-orb-spin { to { transform: rotate(360deg); } }
+@keyframes hari-orb-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@media (prefers-reduced-motion: reduce) {
+  .hari-orb__btn, .hari-orb__btn svg, .hari-orb__ring { animation: none !important; transition: none !important; }
+}
