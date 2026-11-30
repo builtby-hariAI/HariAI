@@ -16,7 +16,8 @@ const path = require('node:path');
 const C = require('./crypto');
 const { Store } = require('./store');
 const { mergeMemoryDetailed, factKey } = require('./memory-merge');
-const { Tombstones } = require('./tombstones');
+const { Tombstones, PAGE_SIZE, MAX_PAGES, tombItems, tombPage, cursorOk, splitItems } = require('./tombstones');
+const { FactStore, MAX_FACTS } = require('./memory-v2');
 const roles = require('./roles');
 const brain = require('./brain');
 const { chooseKeychain } = require('./keychain');
@@ -31,7 +32,8 @@ const DEFAULT_PORT = 47821;
 const MAX_MEMORY = 1024 * 1024;
 const MAX_WANTS = 5000;
 const HELD_MAX = 50; // never announce or apply more deletes than this in one session
-const WIPE_ACK_MS = 120000; // the person answers the confirmation on the satellite while the hub waits
+const WIPE_ACK_MS = 120000; // the hub waits this long for the answer while the person confirms on the satellite (110 s to answer)
+const PROTOCOL_VERSION = 2;
 const FEATURES = ['memory', 'notes', 'settings', 'brain', 'voice', 'pc_manager', 'stats_feed'];
 const cleanFeatures = (c) => (Array.isArray(c) ? c.filter((x) => typeof x === 'string' && FEATURES.includes(x)).slice(0, 20) : []);
 const b64 = (b) => b.toString('base64');
@@ -70,7 +72,9 @@ function createSyncService(opts) {
     settings = { allowlist: DEFAULT_ALLOWLIST, get: () => ({}), apply: () => {} },
     // keychain: 'auto' (OS keychain/DPAPI, file fallback), an adapter object, or null (owner-only file).
     keychain = null, safeStorage = null,
-    extensions = false,                      // spec additions: tombstoned deletes, wipe and unpair notices
+    extensions = false,                      // spec additions: tombstoned deletes, wipe and unpair notices (always on in a v2 session)
+    protocolVersion = PROTOCOL_VERSION,      // highest version we speak; v2 is used with a peer only when both say 2, else v1
+    requireV2Pairing = false,                // refuse the v1 pairing fallback when we start a pairing
     trasher = null,                          // (absPath) => bool|Promise: move to the system Trash; else files are parked in <sync>/trash/wipe
     confirmWipe = async () => false,         // a satellite asks the person before a hub's wipe is obeyed; the default says no
     appVersion = '0.1.0',
@@ -86,6 +90,8 @@ function createSyncService(opts) {
   const kc = keychain === 'auto' ? chooseKeychain({ dir: path.join(dataDir, 'sync', 'keys'), safeStorage }) : keychain;
   const store = new Store(dataDir, deviceName, { keychain: kc });
   const tombs = new Tombstones(store.dir, now);
+  const facts = new FactStore(store.dir, store.self.id.slice(0, 8), now); // v2: stable ids + HLC for memory facts
+  const versions = new notesSync.NoteVersions(path.join(store.dir, 'notes-vv.json'));
   const brainPeers = new Set(); // one home-brain request at a time per peer
   let flushing = null;
   let isEnabled = enabled;
@@ -96,6 +102,10 @@ function createSyncService(opts) {
   let active = 0;
 
   const requireEnabled = () => { if (!isEnabled) throw new Error('sync_disabled'); };
+  // Version negotiation: each side advertises protocolVersion in caps; v2 only when both say 2, otherwise v1 (old devices keep working).
+  const negotiated = (peer) => Math.min(protocolVersion, (peer && peer.proto) || 1, PROTOCOL_VERSION);
+  const peerV2 = (peer) => negotiated(peer) >= 2;
+  const extFor = (peer) => extensions || peerV2(peer); // tombstones, wipe and unpair are part of v2
 
   // ---------- local state helpers ----------
   const readMemory = () => readMemoryFile(memoryPath);
@@ -130,13 +140,14 @@ function createSyncService(opts) {
     for (const f of files) await ch.send(f);
     await ch.send({ t: 'end' });
   }
-  async function receiveFiles(ch, remote, local, base, peerName, summary) {
+  async function receiveFiles(ch, remote, local, base, peerName, summary, v2 = false) {
     for (;;) {
       const m = await ch.recv(30000);
       if (m.t === 'end') return;
       if (m.t !== 'file' || !remote[m.path]) throw new Error('unexpected message');
-      const res = notesSync.applyFile(notesDir, m.path, Buffer.from(m.data, 'base64'), remote[m.path], local, base,
-        { local: store.self.name, remote: peerName });
+      const names = { local: store.self.name, remote: peerName };
+      const res = v2 ? notesSync.applyFileV2(notesDir, m.path, Buffer.from(m.data, 'base64'), remote[m.path], local, names, versions)
+        : notesSync.applyFile(notesDir, m.path, Buffer.from(m.data, 'base64'), remote[m.path], local, base, names);
       if (res === 'updated') summary.notesUpdated++;
       else if (res === 'conflict') summary.conflicts++;
     }
@@ -174,13 +185,14 @@ function createSyncService(opts) {
       if (abs) await park(abs, 'notes/' + n.path);
     }
     tombs.resetKeepingTrash();
+    facts.facts.clear(); facts.tombs.clear(); facts.save(); versions.m = {}; versions.save();
     try { onWipe(); } catch { /* host hook */ }
   }
 
   // ---------- deletes: tombstones + Trash (extensions only) ----------
   const factKeys = (text) => parseMemory(text).entries.map(factKey);
   // Returns how many deletes were held back instead of announced.
-  function detectLocalDeletes() {
+  function detectLocalDeletes(v2 = false) {
     let held = 0;
     // A missing or unreadable notes folder never produces tombstones.
     if (isDir(notesDir)) {
@@ -190,6 +202,7 @@ function createSyncService(opts) {
       if (looksLikeMassDelete(gone.length, Object.keys(seen).length, Object.keys(cur).length === 0)) held += gone.length;
       else for (const p of gone) tombs.markNoteDeleted(p, seen[p]);
     }
+    if (v2) { held += facts.reconcile(readMemory(), looksLikeMassDelete).held; tombs.save(); return held; }
     const keys = new Set(factKeys(readMemory()));
     const seenFacts = tombs.s.seenFacts;
     const goneFacts = seenFacts.filter((k) => !keys.has(k) && !tombs.activeFact(k));
@@ -246,7 +259,7 @@ function createSyncService(opts) {
       tombs.s.seenNotes = seen;
     }
     if (p.useMem) tombs.s.seenFacts = factKeys(readMemory());
-    tombs.save();
+    tombs.save(); versions.save();
     store.touchPeer(peerId, { lastSync: new Date().toISOString() });
   }
 
@@ -308,6 +321,122 @@ function createSyncService(opts) {
     return summary;
   }
 
+  // ---------- protocol v2 session (both sides said protocolVersion 2) ----------
+  // offer {v:2, facts, other, manifest(+vv), settings, tombs, tombs_next} / reply {v:2, ..., want}. Tombstones come in
+  // pages of 500 (items {k:'n',p,d,r,h} / {k:'m',id,hlc}); a page with tombs_next is continued by tombs-req {cursor} -> tombs {tombs, next}.
+  const tombSnapshot = () => tombItems(tombs.exportTombs().notes, facts.exportTombs());
+  const validPage = (m) => Array.isArray(m.tombs) && m.tombs.length <= PAGE_SIZE && (m.next === null || m.next === undefined || typeof m.next === 'string');
+  // Answer the peer's tombs-req messages from our snapshot; counts them so a peer cannot loop forever.
+  async function serveTombPage(ch, m, snap, served) {
+    if (++served.n > MAX_PAGES || !cursorOk(m.cursor)) throw new Error('bad tombs-req');
+    const pg = tombPage(snap, m.cursor);
+    await ch.send({ t: 'tombs', tombs: pg.tombs, next: pg.next });
+  }
+  // Fetch the rest of the peer's tombstones after its first page.
+  async function pullTombs(ch, first, next) {
+    const items = Array.isArray(first) ? first.slice(0, PAGE_SIZE) : [];
+    let pages = 1;
+    while (next) {
+      if (!cursorOk(next) || ++pages > MAX_PAGES) throw new Error('bad tombstone paging');
+      await ch.send({ t: 'tombs-req', cursor: next });
+      const m = await ch.recv(30000);
+      if (m.t !== 'tombs' || !validPage(m)) throw new Error('bad tombs');
+      items.push(...m.tombs); next = m.next || null;
+    }
+    return items;
+  }
+  function applyTombItems(items) {
+    const { notes, memory } = splitItems(items);
+    tombs.mergeNoteChunks(notes);
+    return memory;
+  }
+  // A peer's tombstones that would delete a lot of our facts at once (over HELD_MAX, or half) are held, not applied: the person confirms.
+  function mergeFactsV2(localText, o, memTombs, summary) {
+    let r = facts.merge(localText, o.facts, o.other, memTombs);
+    if (r.removed.length && looksLikeMassDelete(r.removed.length, factKeys(localText).length, factKeys(r.text).length === 0)) {
+      if (summary) summary.deletesHeld += r.removed.length;
+      r = facts.merge(localText, o.facts, o.other, []); // every local fact stays
+    }
+    for (const f of r.removed) tombs.trashFact({ fact: f.fact, source: f.source, date: f.date });
+    return r.text;
+  }
+  const v2Body = (p, snap) => {
+    const pg = p.sens ? tombPage(snap, null) : { tombs: [], next: null };
+    return { v: 2, facts: p.sens ? facts.exportFacts() : [], other: p.sens ? facts.otherLines(readMemory()) : [], settings: localSettings(),
+      tombs: pg.tombs, tombs_next: pg.next };
+  };
+  const goodV2Body = (o) => o && Array.isArray(o.facts) && o.facts.length <= MAX_FACTS && Array.isArray(o.other) && Array.isArray(o.tombs) && o.tombs.length <= PAGE_SIZE
+    && (o.tombs_next === null || o.tombs_next === undefined || typeof o.tombs_next === 'string');
+
+  async function runInitiatorV2(ch, peer) {
+    const summary = newSummary();
+    const p = plan(peer);
+    if (p.sens) summary.deletesHeld += detectLocalDeletes(p.useMem);
+    const snap = p.sens ? tombSnapshot() : [];
+    const localMem = readMemory();
+    const local = p.sens && p.useNotes ? notesSync.buildManifestV2(notesDir, versions, store.self.id, store.getBase(peer.id)) : {};
+    await ch.send({ t: 'offer', ...v2Body(p, snap), manifest: local });
+    const served = { n: 0 };
+    let r;
+    for (;;) {
+      r = await ch.recv(30000);
+      if (r.t === 'tombs-req') { await serveTombPage(ch, r, snap, served); continue; }
+      break;
+    }
+    if (r.t === 'wipe' || r.t === 'unpair') { await applyControl(ch, peer, r.t); return { ...summary, ended: r.t }; }
+    if (r.t !== 'reply' || r.v !== 2 || !goodV2Body(r)) throw new Error('bad reply');
+    summary.settingsApplied = applySettingsFrom(r.settings);
+    let memTombs = [];
+    if (p.sens) memTombs = applyTombItems(await pullTombs(ch, r.tombs, r.tombs_next));
+    if (p.useNotes) summary.deletesHeld += applyNoteTombs();
+    // Re-read right before merging: a fact saved while we waited for the peer must survive.
+    if (p.useMem) summary.memoryChanged = writeMemory(mergeFactsV2(readMemory(), r, memTombs, summary));
+    const base = store.getBase(peer.id);
+    const remote = p.useNotes ? reconcileRemote(notesSync.cleanManifestV2(r.manifest)) : {};
+    const localNow = p.useNotes ? notesSync.buildManifestV2(notesDir, versions, store.self.id, base) : {};
+    if (p.useNotes) notesSync.mergeEqualVV(localNow, remote, versions);
+    await ch.send({ t: 'want', paths: p.useNotes ? notesSync.planWantsV2(localNow, remote) : [] });
+    await sendSnapshot(ch, snapshotFiles(p.useNotes ? r.want : []));
+    await receiveFiles(ch, remote, localNow, base, peer.name, summary, true);
+    finishBase(peer.id, p);
+    return summary;
+  }
+
+  async function runResponderV2(ch, peer, o) {
+    const summary = newSummary();
+    if (!goodV2Body(o) || !o.settings || typeof o.settings !== 'object') throw new Error('bad offer');
+    const p = plan(peer);
+    if (p.sens) summary.deletesHeld += detectLocalDeletes(p.useMem);
+    const snap = p.sens ? tombSnapshot() : [];
+    const mySettings = localSettings();
+    summary.settingsApplied = applySettingsFrom(o.settings);
+    let memTombs = [];
+    if (p.sens) memTombs = applyTombItems(await pullTombs(ch, o.tombs, o.tombs_next));
+    if (p.useNotes) summary.deletesHeld += applyNoteTombs();
+    const localMem = readMemory();
+    if (p.useMem) summary.memoryChanged = writeMemory(mergeFactsV2(readMemory(), o, memTombs, summary));
+    const base = store.getBase(peer.id);
+    const remote = p.useNotes ? reconcileRemote(notesSync.cleanManifestV2(o.manifest)) : {};
+    const local = p.useNotes ? notesSync.buildManifestV2(notesDir, versions, store.self.id, base) : {};
+    if (p.useNotes) notesSync.mergeEqualVV(local, remote, versions);
+    const reply = { t: 'reply', ...v2Body(p, snap), settings: mySettings, manifest: local, want: p.useNotes ? notesSync.planWantsV2(local, remote) : [] };
+    if (p.useMem) { reply.facts = facts.exportFacts(); reply.other = facts.otherLines(readMemory()); }
+    await ch.send(reply);
+    const served = { n: 0 };
+    let w;
+    for (;;) {
+      w = await ch.recv(30000);
+      if (w.t === 'tombs-req') { await serveTombPage(ch, w, snap, served); continue; }
+      break;
+    }
+    if (w.t !== 'want' || !Array.isArray(w.paths)) throw new Error('bad want');
+    const outgoing = snapshotFiles(p.useNotes ? w.paths : []);
+    await receiveFiles(ch, remote, local, base, peer.name, summary, true);
+    await sendSnapshot(ch, outgoing);
+    finishBase(peer.id, p);
+    return summary;
+  }
+
   // ---------- unpair / remote wipe (extensions only) ----------
   // 'wipe' is obeyed only by a satellite, only from the peer WE recorded as hub (never a role the peer claims),
   // and only after the person says yes on this device. 'unpair' just drops the pairing. Anything else is refused.
@@ -319,7 +448,7 @@ function createSyncService(opts) {
     } catch { return false; } finally { clearTimeout(timer); }
   }
   async function applyControl(ch, peer, kind) {
-    if (!extensions) throw new Error('unexpected message');
+    if (!extFor(peer)) throw new Error('unexpected message');
     const rec = store.getPeer(peer.id);
     if (kind === 'wipe') {
       const ok = role() === 'satellite' && !!rec && rec.role === 'hub' && await askPerson(() => confirmWipe({ peerName: rec.name }));
@@ -333,7 +462,7 @@ function createSyncService(opts) {
 
   // Try to deliver queued wipe/unpair notices (also happens whenever that peer next connects).
   function flushPendingWipes() {
-    if (!extensions) return Promise.resolve([]);
+    if (!extensions && protocolVersion < 2) return Promise.resolve([]);
     if (flushing) return flushing;
     flushing = (async () => {
       const done = [];
@@ -387,16 +516,22 @@ function createSyncService(opts) {
     if (!peer || peer.pending) throw new Error('unknown_peer');
     const h = addr.host || peer.host; const p = addr.port || peer.port;
     if (!h || !p) throw new Error('no_address');
-    const { conn, ch } = await openSession(peer, h, p);
+    // Unknown peer version: ask once (caps). A peer that cannot answer is treated as v1.
+    if (protocolVersion >= 2 && peer.proto === undefined) { try { await queryCapsAt(peer, h, p); } catch { /* v1 */ } }
+    const cur = store.getPeer(peerId);
+    const { conn, ch } = await openSession(cur, h, p);
     try {
-      const summary = await runInitiator(ch, peer);
+      let summary;
+      if (peerV2(cur)) {
+        try { summary = await runInitiatorV2(ch, cur); } catch (e) { store.touchPeer(peerId, { proto: undefined }); throw e; } // stale: ask again next time
+      } else summary = await runInitiator(ch, cur);
       if (store.getPeer(peerId)) store.touchPeer(peerId, { host: h, port: p });
       return summary;
     } finally { conn.close(); }
   }
 
   // ---------- capabilities (device-roles.md): caps / caps-r ----------
-  function capsReply() {
+  function capsReply(withVersion) {
     const game = !!gameMode();
     const features = ['memory', 'notes', 'settings'];
     const hasModel = !!provider;
@@ -405,9 +540,12 @@ function createSyncService(opts) {
     if (statsFeed) extra.push('stats_feed');
     if (probes.voice && probes.voice() === true) extra.push('voice');
     for (const f of extra) if (['voice', 'pc_manager', 'stats_feed'].includes(f) && !features.includes(f)) features.push(f);
-    return { t: 'caps-r', spec: 1, role: role(), app_version: String(appVersion).slice(0, 40),
+    const r = { t: 'caps-r', spec: 1, role: role(), app_version: String(appVersion).slice(0, 40),
       brain: { serving: hasModel && !game && !!appOpen(), models: [], busy: brainPeers.size > 0 },
       game_mode: game, features };
+    // Only answered to a peer that announced a version itself, so a v1 device sees exactly the v1 message.
+    if (withVersion) r.protocolVersion = protocolVersion;
+    return r;
   }
   // Ask a paired device what it can do. The answer is cached as the peer's capabilities; it never changes a role.
   async function queryCaps(peerId) {
@@ -415,16 +553,21 @@ function createSyncService(opts) {
     const peer = store.getPeer(peerId);
     if (!peer || peer.pending) throw new Error('unknown_peer');
     if (!peer.host || !peer.port) throw new Error('no_address');
-    const { conn, ch } = await openSession(peer, peer.host, peer.port);
+    return queryCapsAt(peer, peer.host, peer.port);
+  }
+  async function queryCapsAt(peer, h, p) {
+    const peerId = peer.id;
+    const { conn, ch } = await openSession(peer, h, p);
     try {
-      await ch.send({ t: 'caps' });
+      await ch.send(protocolVersion >= 2 ? { t: 'caps', protocolVersion } : { t: 'caps' });
       const r = await ch.recv(10000);
       if (r.t !== 'caps-r' || !Number.isSafeInteger(r.spec) || r.spec < 0 || r.spec > 1e6 || !r.brain || typeof r.brain.serving !== 'boolean') throw new Error('bad caps-r');
       const strings = (a, n) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, n) : []);
       const caps = { spec: r.spec, role: typeof r.role === 'string' ? r.role : '', appVersion: String(r.app_version || '').slice(0, 40),
         brainServing: r.brain.serving, models: strings(r.brain.models, 50), brainBusy: r.brain.busy === true,
-        gameMode: r.game_mode === true, features: cleanFeatures(r.features) };
-      store.touchPeer(peerId, { caps: caps.features });
+        gameMode: r.game_mode === true, features: cleanFeatures(r.features),
+        protocolVersion: Number.isInteger(r.protocolVersion) && r.protocolVersion >= 1 && r.protocolVersion <= 9 ? r.protocolVersion : 1 };
+      store.touchPeer(peerId, { caps: caps.features, proto: caps.protocolVersion });
       return caps;
     } finally { conn.close(); }
   }
@@ -443,7 +586,7 @@ function createSyncService(opts) {
   async function serveBrain(ch, peerId, first) {
     const busy = brainPeers.has(peerId);
     if (!busy) brainPeers.add(peerId);
-    try { await brain.serve(ch, first, { provider, appOpen, gameMode, busy }); } finally { if (!busy) brainPeers.delete(peerId); }
+    try { await brain.serve(ch, first, { provider, appOpen, gameMode, busy, v2: peerV2(store.getPeer(peerId)) }); } finally { if (!busy) brainPeers.delete(peerId); }
   }
 
   async function handleSync(conn, hello) {
@@ -461,15 +604,22 @@ function createSyncService(opts) {
     const ch = new C.SecureChannel(conn, keys.r2i, keys.i2r);
     const first = await ch.recv(30000);
     if (peer.pending) { // we unpaired this device: deliver the queued notice instead of syncing
-      if (!extensions) return;
+      if (!extFor(peer)) return;
       await ch.send({ t: peer.pending });
       const ack = await ch.recv(peer.pending === 'wipe' ? WIPE_ACK_MS : 5000);
       if (ack.t === 'ok' || ack.t === 'refused') store.removePeer(peer.id);
       return;
     }
     switch (first.t) {
-      case 'offer': await runResponder(ch, peer, first); break;
-      case 'caps': await ch.send(capsReply()); break;
+      case 'offer':
+        if (first.v === 2 && protocolVersion >= 2) { store.touchPeer(peer.id, { proto: 2 }); await runResponderV2(ch, store.getPeer(peer.id), first); } else await runResponder(ch, peer, first);
+        break;
+      case 'caps': {
+        const announced = Number.isInteger(first.protocolVersion) && first.protocolVersion >= 1 && first.protocolVersion <= 9 ? first.protocolVersion : 0;
+        if (announced) store.touchPeer(peer.id, { proto: announced });
+        await ch.send(capsReply(!!announced));
+        break;
+      }
       case 'brain-req': await serveBrain(ch, peer.id, first); break;
       case 'stats-sub': if (statsFeed) await statsFeed.serve(ch, peer, first); break;
       case 'wipe': case 'unpair': await applyControl(ch, peer, first.t); break;
@@ -497,6 +647,43 @@ function createSyncService(opts) {
   }
   const closePairing = () => { if (pairing) clearTimeout(pairing.t); pairing = null; };
 
+  // Pairing v2: BOTH sides commit to their key share before either reveals, so neither can pick its share after seeing the other's.
+  //   I -> R {pair-commit, v:2, c: H(label-I, eph_I, n_I)}   R -> I {pair-commit-r, v:2, c: H(label-R, eph_R, n_R)}
+  //   I -> R {pair-i, eph, n}  (reveal)                      R -> I {pair-r, eph, n}  (reveal)
+  // Each side checks the reveal against the commitment (mismatch: abort). A reveal that is already waiting before the receiver
+  // has sent its own commitment (responder) or its own reveal (initiator) arrived early: abort. Then the 6 digits are derived
+  // from the whole transcript and shown on BOTH devices; the person confirms on both (see below).
+  const pairCommit = (label, eph, n) => C.sha256(Buffer.from(label), eph, n);
+  const pendingFrames = (conn) => conn.queue.length > 0 || conn.buf.length > 0;
+  async function handlePairV2(conn, first, pw) {
+    const crypto = require('node:crypto');
+    const cI = unb64(first.c, 32);
+    if (pendingFrames(conn)) throw new Error('reveal arrived before the commitment');
+    const eph = C.newEphemeral(); const nR = crypto.randomBytes(16);
+    await conn.sendJSON({ t: 'pair-commit-r', v: 2, c: b64(pairCommit('hariai-pair2-R', eph.pub, nR)) });
+    const m = await conn.recvJSON(10000);
+    if (m.t !== 'pair-i') throw new Error('bad pair message');
+    const ephI = unb64(m.eph, 32); const nI = unb64(m.n, 16);
+    if (!C.safeEqual(pairCommit('hariai-pair2-I', ephI, nI), cI)) throw new Error('commitment mismatch');
+    await conn.sendJSON({ t: 'pair-r', eph: b64(eph.pub), n: b64(nR) });
+    const T = Buffer.concat([ephI, nI, eph.pub, nR]);
+    const secret = C.dh(eph.privateKey, ephI);
+    const keys = C.sessionKeys(secret, Buffer.alloc(0), Buffer.concat([Buffer.from('pair2'), T]));
+    await finishPairResponder(conn, new C.SecureChannel(conn, keys.r2i, keys.i2r), pw, C.sasFromTranscript(T, 2), C.hkdf(secret, T, 'hariai-pairkey/2'), 2);
+  }
+  async function finishPairResponder(conn, ch, pw, sas, pairKey, proto) {
+    closePairing(); // a real attempt reached the digits: one per window from here
+    pw.onCode(sas);
+    const msg = await ch.recv(pw.timeoutMs);
+    if (msg.t !== 'pair-ok' || !isId(msg.id) || msg.id === store.self.id) throw new Error('bad pair-ok');
+    const name = cleanName(msg.name);
+    const typedBack = await pw.approve({ peerName: name });
+    if (typeof typedBack !== 'string' || !typedBack) throw new Error('pairing declined');
+    if (!C.safeEqual(Buffer.from(typedBack.replace(/\s+/g, '')), Buffer.from(sas))) throw new Error('code mismatch: pairing aborted (possible interception)');
+    store.addPeer({ id: msg.id, name, pairKey: b64(pairKey), pairedAt: new Date().toISOString(), pending: null, role: recordedPeerRole(pw.peerRole), proto });
+    await ch.send({ t: 'pair-ok', id: store.self.id, name: store.self.name });
+  }
+
   async function handlePair(conn, first) {
     // The window survives strangers: it closes when a real attempt reaches the digits stage (or on timeout), not on a bad first message.
     // Each source gets a few tries a minute, and only one attempt runs at a time.
@@ -516,6 +703,7 @@ function createSyncService(opts) {
     return true;
   }
   async function handlePairAttempt(conn, first, pw) {
+    if (first.v === 2 && protocolVersion >= 2) return handlePairV2(conn, first, pw);
     const crypto = require('node:crypto');
     const commit = unb64(first.c, 32);
     const eph = C.newEphemeral(); const nR = crypto.randomBytes(16);
@@ -527,18 +715,7 @@ function createSyncService(opts) {
     const secret = C.dh(eph.privateKey, ephI);
     const keys = C.sessionKeys(secret, Buffer.alloc(0), Buffer.concat([Buffer.from('pair'), T]));
     const ch = new C.SecureChannel(conn, keys.r2i, keys.i2r);
-    const sas = C.sasFromTranscript(T);
-    closePairing(); // a real attempt reached the digits: one per window from here
-    pw.onCode(sas);
-    const msg = await ch.recv(pw.timeoutMs);
-    if (msg.t !== 'pair-ok' || !isId(msg.id) || msg.id === store.self.id) throw new Error('bad pair-ok');
-    const name = cleanName(msg.name);
-    const typedBack = await pw.approve({ peerName: name });
-    if (typeof typedBack !== 'string' || !typedBack) throw new Error('pairing declined');
-    if (!C.safeEqual(Buffer.from(typedBack.replace(/\s+/g, '')), Buffer.from(sas))) throw new Error('code mismatch: pairing aborted (possible interception)');
-    const pairKey = C.hkdf(secret, T, 'hariai-pairkey');
-    store.addPeer({ id: msg.id, name, pairKey: b64(pairKey), pairedAt: new Date().toISOString(), pending: null, role: recordedPeerRole(pw.peerRole) });
-    await ch.send({ t: 'pair-ok', id: store.self.id, name: store.self.name });
+    await finishPairResponder(conn, ch, pw, C.sasFromTranscript(T), C.hkdf(secret, T, 'hariai-pairkey'), undefined);
   }
 
   async function pairWith({ host: h, port: p, promptCode, onCode, timeoutMs = 120000, peerRole }) {
@@ -548,16 +725,31 @@ function createSyncService(opts) {
     const conn = await connect(h, p);
     try {
       const eph = C.newEphemeral(); const nI = crypto.randomBytes(16);
-      await conn.sendJSON({ t: 'pair-commit', c: b64(C.sha256(eph.pub, nI)) });
+      const v2 = protocolVersion >= 2;
+      await conn.sendJSON(v2 ? { t: 'pair-commit', v: 2, c: b64(pairCommit('hariai-pair2-I', eph.pub, nI)) } : { t: 'pair-commit', c: b64(C.sha256(eph.pub, nI)) });
       const r = await conn.recvJSON(10000);
-      if (r.t !== 'pair-r') throw new Error('bad pair reply');
-      const ephR = unb64(r.eph, 32); const nR = unb64(r.n, 16);
-      await conn.sendJSON({ t: 'pair-i', eph: b64(eph.pub), n: b64(nI) });
+      let ephR; let nR; let proto = 1;
+      if (v2 && r.t === 'pair-commit-r' && r.v === 2) {
+        // v2: the peer committed too. Nothing may be waiting before we reveal.
+        const cR = unb64(r.c, 32);
+        if (pendingFrames(conn)) throw new Error('reveal arrived before ours');
+        await conn.sendJSON({ t: 'pair-i', eph: b64(eph.pub), n: b64(nI) });
+        const rv = await conn.recvJSON(10000);
+        if (rv.t !== 'pair-r') throw new Error('bad pair message');
+        ephR = unb64(rv.eph, 32); nR = unb64(rv.n, 16);
+        if (!C.safeEqual(pairCommit('hariai-pair2-R', ephR, nR), cR)) throw new Error('commitment mismatch');
+        proto = 2;
+      } else {
+        // A v1 peer answers with its reveal at once (it does not commit). Allowed unless this device requires v2.
+        if (r.t !== 'pair-r' || requireV2Pairing) throw new Error('bad pair reply');
+        ephR = unb64(r.eph, 32); nR = unb64(r.n, 16);
+        await conn.sendJSON({ t: 'pair-i', eph: b64(eph.pub), n: b64(nI) });
+      }
       const T = Buffer.concat([eph.pub, nI, ephR, nR]);
       const secret = C.dh(eph.privateKey, ephR);
-      const keys = C.sessionKeys(secret, Buffer.alloc(0), Buffer.concat([Buffer.from('pair'), T]));
+      const keys = C.sessionKeys(secret, Buffer.alloc(0), Buffer.concat([Buffer.from(proto === 2 ? 'pair2' : 'pair'), T]));
       const ch = new C.SecureChannel(conn, keys.i2r, keys.r2i);
-      const sas = C.sasFromTranscript(T);
+      const sas = C.sasFromTranscript(T, proto);
       if (typeof onCode === 'function') onCode(sas); // show this device's digits too, so the other person can confirm them
       const typed = String(await promptCode());
       if (!C.safeEqual(Buffer.from(typed), Buffer.from(sas))) throw new Error('code mismatch: pairing aborted (possible interception)');
@@ -567,8 +759,8 @@ function createSyncService(opts) {
       await ch.send({ t: 'pair-ok', id: store.self.id, name: store.self.name });
       const done = await ch.recv(timeoutMs);
       if (done.t !== 'pair-ok' || !isId(done.id)) throw new Error('bad pair-ok');
-      const pairKey = C.hkdf(secret, T, 'hariai-pairkey');
-      store.addPeer({ id: done.id, name: cleanName(done.name), pairKey: b64(pairKey), host: h, port: p, pairedAt: new Date().toISOString(), pending: null, role: recordedPeerRole(peerRole) });
+      const pairKey = C.hkdf(secret, T, proto === 2 ? 'hariai-pairkey/2' : 'hariai-pairkey');
+      store.addPeer({ id: done.id, name: cleanName(done.name), pairKey: b64(pairKey), host: h, port: p, pairedAt: new Date().toISOString(), pending: null, role: recordedPeerRole(peerRole), proto: proto === 2 ? 2 : undefined });
       if (becomeSatellite) { store.data.role.auto = 'satellite'; store._save(); }
       return { id: done.id, name: cleanName(done.name) };
     } finally { conn.close(); }
@@ -593,6 +785,7 @@ function createSyncService(opts) {
 
   return {
     store,
+    _facts: facts, _tombs: tombs, // test hooks
     get deviceId() { return store.self.id; },
     get deviceName() { return store.self.name; },
     get port() { return server ? server.address().port : null; },
@@ -640,7 +833,7 @@ function createSyncService(opts) {
       const me = role();
       let localWipe = false;
       if (me === 'satellite' && peer.role === 'hub') { await wipeLocal(); localWipe = true; }
-      const notice = extensions ? (me === 'hub' && peer.role === 'satellite' ? 'wipe' : 'unpair') : null;
+      const notice = extFor(peer) ? (me === 'hub' && peer.role === 'satellite' ? 'wipe' : 'unpair') : null;
       let done = Promise.resolve([]);
       // A wipe stays queued even with no address (delivered when that device next connects); an unpair notice needs an address.
       if (notice === 'wipe' || (notice && peer.host && peer.port)) {
@@ -650,7 +843,13 @@ function createSyncService(opts) {
       return { removed: true, wipe: notice === 'wipe' ? 'queued' : (localWipe ? 'local' : null), done };
     },
     flushPendingWipes,
-    forgetAll() { closePairing(); store.forgetAll(); tombs.s = { notes: {}, memory: {}, seenNotes: {}, seenFacts: [], trashFacts: [] }; tombs.save(); },
+    // Queued wipe/unpair notices. A wipe for a device with no known address stays queued until it is delivered or the person
+    // cancels it here (Settings); nothing expires it.
+    pendingNotices: () => store.pendingList(),
+    cancelPending(id) { const p = store.data.peers[id]; if (!p || !p.pending) return false; store.removePeer(id); return true; },
+    get protocolVersion() { return protocolVersion; },
+    peerProtocol: (id) => { const p = store.getPeer(id); return p ? negotiated(p) : null; },
+    forgetAll() { closePairing(); facts.facts.clear(); facts.tombs.clear(); facts.save(); versions.m = {}; versions.save(); store.forgetAll(); tombs.s = { notes: {}, memory: {}, seenNotes: {}, seenFacts: [], trashFacts: [] }; tombs.save(); },
     // ---- roles, capabilities, deletes ----
     get role() { return role(); },
     get keyStorage() { return store.keyStorage; },
@@ -705,4 +904,4 @@ function createSyncService(opts) {
   };
 }
 
-module.exports = { createSyncService, DEFAULT_ALLOWLIST, isPrivateLan, looksLikeMassDelete };
+module.exports = { createSyncService, DEFAULT_ALLOWLIST, isPrivateLan, looksLikeMassDelete, WIPE_ACK_MS, PROTOCOL_VERSION };

@@ -63,7 +63,9 @@ function parseRequest(msg) {
 // Hub side. ctx: { provider, appOpen(), gameMode(), busy (bool, this peer already has a request running) }.
 async function serve(ch, msg, ctx) {
   const validId = typeof msg.id === 'string' && ID_RE.test(msg.id);
-  const id = validId ? msg.id : 'invalid';
+  // Protocol v2: a request with a bad or missing id is answered with an error whose id is null (there is no id to echo).
+  // Protocol v1 echoes the placeholder id "invalid".
+  const id = validId ? msg.id : (ctx.v2 ? null : 'invalid');
   const evt = (ev, extra = {}) => ({ t: 'brain-evt', id, ev, ...extra });
   const fail = (code, message) => ch.send(evt('error', { code, message: String(message).slice(0, 300) }));
   if (!validId) return fail('bad_request', 'The request id is not valid.');
@@ -120,6 +122,8 @@ async function request(ch, { messages, system, maxTokens = 1024, id = require('n
   let text = ''; let tokens = 0;
   for (;;) {
     const m = await ch.recv(60000);
+    // An error with a null id (the hub could not read our id) fails the oldest request still pending: this one.
+    if (m.t === 'brain-evt' && m.id === null && m.ev === 'error') { const e = new Error(`brain_refused:${m.code || 'bad_request'}`); e.reason = m.code || 'bad_request'; throw e; }
     if (m.t !== 'brain-evt' || m.id !== id) throw new Error('unexpected message');
     if (m.ev === 'start') continue;
     if (m.ev === 'delta') { const d = String(m.text || ''); text += d; tokens++; if (onToken) onToken(d); } else if (m.ev === 'stop') return { text, tokens, stopReason: m.stop_reason || 'end_turn' };

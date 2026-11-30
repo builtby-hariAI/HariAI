@@ -1,0 +1,513 @@
+{
+  "spec": 2,
+  "note": "Merge by fact id with HLC stamps. Stamp order is plain string order. Concurrent = neither version lists the other's stamp (own stamp or anc, at most 8 ancestors, newest first). Derived id for the losing concurrent version = base32(sha256(\"hariai-fact-conflict\\0\" + id + \"\\0\" + loserStamp)[0..16]) (RFC 4648, no padding, 26 chars).",
+  "idPattern": "^[A-Z2-7]{26}$",
+  "tombstoneTtlDays": 90,
+  "maxFacts": 5000,
+  "maxAncestors": 8,
+  "derivedId": {
+    "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "stamp": "001799999996000-0000-aaaaaaaa",
+    "expect": "E2HDWTUVLHAOIJFJOJHO4IVZ6M"
+  },
+  "cases": [
+    {
+      "name": "union by id",
+      "now": 1800000000000,
+      "local": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "remote": [
+        {
+          "id": "BBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "fact": "has a dog",
+          "source": "owner",
+          "date": "2026-11-02",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "localTombs": [],
+      "remoteTombs": [],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "- has a dog (source: owner, date: 2026-11-02)\n- likes tea (source: owner, date: 2026-11-01)\n",
+        "removed": [],
+        "conflicts": [],
+        "facts": [
+          {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "fact": "likes tea",
+            "source": "owner",
+            "date": "2026-11-01",
+            "hlc": "001799999995000-0000-aaaaaaaa"
+          },
+          {
+            "id": "BBBBBBBBBBBBBBBBBBBBBBBBBB",
+            "fact": "has a dog",
+            "source": "owner",
+            "date": "2026-11-02",
+            "hlc": "001799999995000-0000-aaaaaaaa"
+          }
+        ],
+        "tombs": []
+      }
+    },
+    {
+      "name": "an edit that descends from the local version wins (newer stamp, ancestor listed)",
+      "now": 1800000000000,
+      "local": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "remote": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes green tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999996000-0000-aaaaaaaa",
+          "anc": [
+            "001799999995000-0000-aaaaaaaa"
+          ]
+        }
+      ],
+      "localTombs": [],
+      "remoteTombs": [],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "- likes green tea (source: owner, date: 2026-11-01)\n",
+        "removed": [],
+        "conflicts": [],
+        "facts": [
+          {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "fact": "likes green tea",
+            "source": "owner",
+            "date": "2026-11-01",
+            "hlc": "001799999996000-0000-aaaaaaaa",
+            "anc": [
+              "001799999995000-0000-aaaaaaaa"
+            ]
+          }
+        ],
+        "tombs": []
+      }
+    },
+    {
+      "name": "an older version arriving late loses",
+      "now": 1800000000000,
+      "local": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes green tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999996000-0000-aaaaaaaa",
+          "anc": [
+            "001799999995000-0000-aaaaaaaa"
+          ]
+        }
+      ],
+      "remote": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "localTombs": [],
+      "remoteTombs": [],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "- likes green tea (source: owner, date: 2026-11-01)\n",
+        "removed": [],
+        "conflicts": [],
+        "facts": [
+          {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "fact": "likes green tea",
+            "source": "owner",
+            "date": "2026-11-01",
+            "hlc": "001799999996000-0000-aaaaaaaa",
+            "anc": [
+              "001799999995000-0000-aaaaaaaa"
+            ]
+          }
+        ],
+        "tombs": []
+      }
+    },
+    {
+      "name": "concurrent edits keep both: the newer keeps the id, the other gets the derived id",
+      "now": 1800000000000,
+      "local": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes strong tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999997000-0000-aaaaaaaa",
+          "anc": [
+            "001799999995000-0000-aaaaaaaa"
+          ]
+        }
+      ],
+      "remote": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes weak tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999996000-0000-aaaaaaaa",
+          "anc": [
+            "001799999995000-0000-aaaaaaaa"
+          ]
+        }
+      ],
+      "localTombs": [],
+      "remoteTombs": [],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "- likes strong tea (source: owner, date: 2026-11-01)\n- likes weak tea (source: owner, date: 2026-11-01)\n",
+        "removed": [],
+        "conflicts": [
+          "E2HDWTUVLHAOIJFJOJHO4IVZ6M"
+        ],
+        "facts": [
+          {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "fact": "likes strong tea",
+            "source": "owner",
+            "date": "2026-11-01",
+            "hlc": "001799999997000-0000-aaaaaaaa",
+            "anc": [
+              "001799999995000-0000-aaaaaaaa"
+            ]
+          },
+          {
+            "id": "E2HDWTUVLHAOIJFJOJHO4IVZ6M",
+            "fact": "likes weak tea",
+            "source": "owner",
+            "date": "2026-11-01",
+            "hlc": "001799999996000-0000-aaaaaaaa",
+            "anc": [
+              "001799999995000-0000-aaaaaaaa"
+            ]
+          }
+        ],
+        "tombs": []
+      }
+    },
+    {
+      "name": "a tombstone not older than the fact deletes it (and the fact is reported removed)",
+      "now": 1800000000000,
+      "local": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "remote": [],
+      "localTombs": [],
+      "remoteTombs": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "hlc": "001799999996000-0000-aaaaaaaa"
+        }
+      ],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "",
+        "removed": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAA"
+        ],
+        "conflicts": [],
+        "facts": [],
+        "tombs": [
+          {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "hlc": "001799999996000-0000-aaaaaaaa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a tombstone with an equal stamp deletes too",
+      "now": 1800000000000,
+      "local": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999996000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "remote": [],
+      "localTombs": [],
+      "remoteTombs": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "hlc": "001799999996000-0000-aaaaaaaa"
+        }
+      ],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "",
+        "removed": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAA"
+        ],
+        "conflicts": [],
+        "facts": [],
+        "tombs": [
+          {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "hlc": "001799999996000-0000-aaaaaaaa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an edit made after the delete wins and drops the tombstone",
+      "now": 1800000000000,
+      "local": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "remote": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes tea a lot",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999998000-0000-aaaaaaaa",
+          "anc": [
+            "001799999995000-0000-aaaaaaaa"
+          ]
+        }
+      ],
+      "localTombs": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "hlc": "001799999996000-0000-aaaaaaaa"
+        }
+      ],
+      "remoteTombs": [],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "- likes tea a lot (source: owner, date: 2026-11-01)\n",
+        "removed": [],
+        "conflicts": [],
+        "facts": [
+          {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "fact": "likes tea a lot",
+            "source": "owner",
+            "date": "2026-11-01",
+            "hlc": "001799999998000-0000-aaaaaaaa",
+            "anc": [
+              "001799999995000-0000-aaaaaaaa"
+            ]
+          }
+        ],
+        "tombs": []
+      }
+    },
+    {
+      "name": "same text under two ids: the smaller id stays",
+      "now": 1800000000000,
+      "local": [
+        {
+          "id": "BBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "fact": "likes tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "remote": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "Likes  Tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999996000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "localTombs": [],
+      "remoteTombs": [],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "- Likes  Tea (source: owner, date: 2026-11-01)\n",
+        "removed": [],
+        "conflicts": [],
+        "facts": [
+          {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "fact": "Likes  Tea",
+            "source": "owner",
+            "date": "2026-11-01",
+            "hlc": "001799999996000-0000-aaaaaaaa"
+          }
+        ],
+        "tombs": []
+      }
+    },
+    {
+      "name": "tombstones older than 90 days are dropped",
+      "now": 1800000000000,
+      "local": [],
+      "remote": [],
+      "localTombs": [
+        {
+          "id": "CCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "hlc": "001792137600000-0000-aaaaaaaa"
+        }
+      ],
+      "remoteTombs": [
+        {
+          "id": "BBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "hlc": "001792310400000-0000-aaaaaaaa"
+        }
+      ],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "",
+        "removed": [],
+        "conflicts": [],
+        "facts": [],
+        "tombs": [
+          {
+            "id": "BBBBBBBBBBBBBBBBBBBBBBBBBB",
+            "hlc": "001792310400000-0000-aaaaaaaa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid facts are ignored (bad id, newline, far-future stamp, unknown source)",
+      "now": 1800000000000,
+      "local": [],
+      "remote": [
+        {
+          "id": "short",
+          "fact": "x",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        },
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "a\nb",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        },
+        {
+          "id": "BBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "fact": "later",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001800172800000-0000-aaaaaaaa",
+          "anc": []
+        },
+        {
+          "id": "CCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "fact": "y",
+          "source": "root",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "localTombs": [],
+      "remoteTombs": [],
+      "localText": "",
+      "remoteOther": [],
+      "expect": {
+        "text": "",
+        "removed": [],
+        "conflicts": [],
+        "facts": [],
+        "tombs": []
+      }
+    },
+    {
+      "name": "header lines are unioned and sorted by UTF-8 bytes, then the facts",
+      "now": 1800000000000,
+      "local": [],
+      "remote": [
+        {
+          "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "fact": "likes tea",
+          "source": "owner",
+          "date": "2026-11-01",
+          "hlc": "001799999995000-0000-aaaaaaaa",
+          "anc": []
+        }
+      ],
+      "localTombs": [],
+      "remoteTombs": [],
+      "localText": "# b header\n",
+      "remoteOther": [
+        "# a header"
+      ],
+      "expect": {
+        "text": "# a header\n# b header\n\n- likes tea (source: owner, date: 2026-11-01)\n",
+        "removed": [],
+        "conflicts": [],
+        "facts": [
+          {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "fact": "likes tea",
+            "source": "owner",
+            "date": "2026-11-01",
+            "hlc": "001799999995000-0000-aaaaaaaa"
+          }
+        ],
+        "tombs": []
+      }
+    }
+  ]
+}

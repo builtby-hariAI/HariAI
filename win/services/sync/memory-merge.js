@@ -10,13 +10,16 @@
 const { parseMemory, formatEntry } = require('../local-api/memory');
 
 const RANK = { owner: 3, claude: 2, local: 1 };
-const key = (e) => e.fact.trim().replace(/\s+/g, ' ').toLowerCase();
+// Spec (memory-and-actions.md): only U+0020 and U+0009 are trimmed/collapsed (NBSP is an ordinary character), and every
+// "smaller"/"sorted" compares UTF-8 bytes (= code point order), never JavaScript's UTF-16 order.
+const key = (e) => e.fact.replace(/^[ \u0009]+|[ \u0009]+$/g, '').replace(/[ \u0009]+/g, ' ').toLowerCase();
+const cmp = (a, b) => Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 function better(a, b) {
   if (a.date !== b.date) return a.date > b.date ? a : b;
   if (RANK[a.source] !== RANK[b.source]) return RANK[a.source] > RANK[b.source] ? a : b;
-  return a.fact <= b.fact ? a : b;
+  return cmp(a.fact, b.fact) <= 0 ? a : b;
 }
 
 // Returns { text, removed: entries dropped by a tombstone, revived: keys whose tombstone lost }.
@@ -36,12 +39,12 @@ function mergeMemoryDetailed(localText, remoteText, tombs = {}) {
     else { byKey.delete(k); removed.push(e); }
   }
   const entries = [...byKey.values()].sort((a, b) =>
-    a.date !== b.date ? (a.date < b.date ? 1 : -1) : (a.fact < b.fact ? -1 : a.fact > b.fact ? 1 : 0));
-  const other = [...new Set([...L.other, ...R.other])].sort();
+    a.date !== b.date ? (a.date < b.date ? 1 : -1) : cmp(a.fact, b.fact));
+  const other = [...new Set([...L.other, ...R.other])].sort(cmp);
   const lines = [...other, ...(other.length ? [''] : []), ...entries.map(formatEntry)];
   return { text: lines.length ? lines.join('\n') + '\n' : '', removed, revived };
 }
 
 const mergeMemory = (l, r, tombs) => mergeMemoryDetailed(l, r, tombs).text;
 
-module.exports = { mergeMemory, mergeMemoryDetailed, factKey: key };
+module.exports = { mergeMemory, mergeMemoryDetailed, factKey: key, cmp };

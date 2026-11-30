@@ -126,4 +126,42 @@ Tombstones.prototype.resetKeepingTrash = function resetKeepingTrash() {
   this.save();
 };
 
-module.exports = { Tombstones, TTL_MS, MAX_PER_MESSAGE };
+// ---- protocol v2: tombstones travel in pages of at most PAGE_SIZE, joined by a cursor, so nothing is dropped ----
+// The list is notes first (by path, UTF-16 code-unit order) then memory (by fact id). A cursor is the decimal offset
+// of the next item in that list, taken from a snapshot made when the session started.
+const PAGE_SIZE = 500;
+const MAX_PAGES = 50;
+const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+function tombItems(notes, memoryTombs) {
+  return [
+    ...Object.keys(notes).sort(byCode).map((p) => ({ k: 'n', p, d: notes[p].d, r: notes[p].r || 0, h: notes[p].h || '' })),
+    ...memoryTombs.slice().sort((a, b) => byCode(a.id, b.id)).map((t) => ({ k: 'm', id: t.id, hlc: t.hlc })),
+  ];
+}
+const cursorOk = (c) => c === undefined || c === null || (typeof c === 'string' && /^\d{1,6}$/.test(c));
+function tombPage(items, cursor) {
+  const start = cursor ? Number(cursor) : 0;
+  const page = items.slice(start, start + PAGE_SIZE);
+  return { tombs: page, next: start + PAGE_SIZE < items.length ? String(start + PAGE_SIZE) : null };
+}
+// Split received items back into what each store takes. A page over PAGE_SIZE is refused by the caller.
+function splitItems(items) {
+  const notes = {}; const memory = [];
+  for (const it of items) {
+    if (!it || typeof it !== 'object') continue;
+    if (it.k === 'n' && typeof it.p === 'string') notes[it.p] = { d: it.d, r: it.r, h: it.h };
+    else if (it.k === 'm') memory.push({ id: it.id, hlc: it.hlc });
+  }
+  return { notes, memory };
+}
+// Apply collected note tombstones in chunks the per-message cap accepts.
+Tombstones.prototype.mergeNoteChunks = function mergeNoteChunks(notes) {
+  const keys = Object.keys(notes).sort(byCode);
+  for (let i = 0; i < keys.length; i += MAX_PER_MESSAGE) {
+    const part = {};
+    for (const k of keys.slice(i, i + MAX_PER_MESSAGE)) part[k] = notes[k];
+    this.mergeIn({ notes: part });
+  }
+};
+
+module.exports = { Tombstones, TTL_MS, MAX_PER_MESSAGE, PAGE_SIZE, MAX_PAGES, tombItems, tombPage, cursorOk, splitItems };

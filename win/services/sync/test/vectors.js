@@ -102,7 +102,7 @@ async function liveScenarios() {
     const dir = tmp(`vec-${name}-`);
     const notesDir = path.join(dir, 'notes'); fs.mkdirSync(notesDir);
     const memoryPath = path.join(dir, 'memory.md');
-    const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath, notesDir, host: '127.0.0.1', enabled: true,
+    const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath, notesDir, host: '127.0.0.1', enabled: true, protocolVersion: 1,
       settings: { allowlist: ['theme'], get: () => ({ theme: { value: 'dark', updatedAt: 1700000000000 } }), apply: () => {} }, ...extra });
     made.push(svc);
     return { svc, dir, notesDir, memoryPath };
@@ -166,7 +166,127 @@ function pairingFixture() {
   };
 }
 
-async function build() {
+
+// ---------------- protocol v2 vectors ----------------
+const { FactStore, derivedId } = require('../memory-v2');
+const { tombItems, tombPage, PAGE_SIZE, MAX_PAGES } = require('../tombstones');
+const notesSyncV = require('../notes-sync');
+
+const ID_A = 'AAAAAAAAAAAAAAAAAAAAAAAAAA'; const ID_B = 'BBBBBBBBBBBBBBBBBBBBBBBBBB'; const ID_C = 'CCCCCCCCCCCCCCCCCCCCCCCCCC';
+const st = (ms, c, node = 'aaaaaaaa') => hlc.fmt(NOW - ms, c, node);
+function memoryV2Cases() {
+  const fact = (id, text, stamp, anc = [], date = '2026-11-01', source = 'owner') => ({ id, fact: text, source, date, hlc: stamp, anc });
+  const run = (name, local, remote, tombsLocal, tombsRemote, localText = '', remoteOther = []) => {
+    const f = new FactStore(tmp('vec-fs-'), 'aaaaaaaa', () => NOW);
+    for (const x of local) f.facts.set(x.id, { ...x });
+    for (const t of tombsLocal) f.tombs.set(t.id, t.hlc);
+    const r = f.merge(localText, remote, remoteOther, tombsRemote);
+    return { name, now: NOW, local, remote, localTombs: tombsLocal, remoteTombs: tombsRemote, localText, remoteOther,
+      expect: { text: r.text, removed: r.removed.map((x) => x.id), conflicts: r.conflicts, facts: f.exportFacts(), tombs: f.exportTombs() } };
+  };
+  const t1 = st(5000, 0); const t2 = st(4000, 0); const t3 = st(3000, 0); const t4 = st(2000, 0);
+  return [
+    run('union by id', [fact(ID_A, 'likes tea', t1)], [fact(ID_B, 'has a dog', t1, [], '2026-11-02')], [], []),
+    run('an edit that descends from the local version wins (newer stamp, ancestor listed)', [fact(ID_A, 'likes tea', t1)], [fact(ID_A, 'likes green tea', t2, [t1])], [], []),
+    run('an older version arriving late loses', [fact(ID_A, 'likes green tea', t2, [t1])], [fact(ID_A, 'likes tea', t1)], [], []),
+    run('concurrent edits keep both: the newer keeps the id, the other gets the derived id', [fact(ID_A, 'likes strong tea', t3, [t1])], [fact(ID_A, 'likes weak tea', t2, [t1])], [], []),
+    run('a tombstone not older than the fact deletes it (and the fact is reported removed)', [fact(ID_A, 'likes tea', t1)], [], [], [{ id: ID_A, hlc: t2 }]),
+    run('a tombstone with an equal stamp deletes too', [fact(ID_A, 'likes tea', t2)], [], [], [{ id: ID_A, hlc: t2 }]),
+    run('an edit made after the delete wins and drops the tombstone', [fact(ID_A, 'likes tea', t1)], [fact(ID_A, 'likes tea a lot', t4, [t1])], [{ id: ID_A, hlc: t2 }], []),
+    run('same text under two ids: the smaller id stays', [fact(ID_B, 'likes tea', t1)], [fact(ID_A, 'Likes  Tea', t2)], [], []),
+    run('tombstones older than 90 days are dropped', [], [], [{ id: ID_C, hlc: hlc.fmt(NOW - 91 * 86400000, 0, 'aaaaaaaa') }], [{ id: ID_B, hlc: hlc.fmt(NOW - 89 * 86400000, 0, 'aaaaaaaa') }]),
+    run('invalid facts are ignored (bad id, newline, far-future stamp, unknown source)', [], [fact('short', 'x', t1), fact(ID_A, 'a\nb', t1), fact(ID_B, 'later', hlc.fmt(NOW + 2 * 86400000, 0, 'aaaaaaaa')), { ...fact(ID_C, 'y', t1), source: 'root' }], [], []),
+    run('header lines are unioned and sorted by UTF-8 bytes, then the facts', [], [fact(ID_A, 'likes tea', t1)], [], [], '# b header\n', ['# a header']),
+  ];
+}
+function tombPagingV2() {
+  const mk = (n, m) => tombItems(Object.fromEntries(Array.from({ length: n }, (_, i) => [`n${String(i).padStart(5, '0')}.md`, { d: 5, r: 0, h: '' }])),
+    Array.from({ length: m }, (_, i) => ({ id: derivedId(ID_A, String(i)), hlc: st(1000, 0) })));
+  const rows = [[0, 0], [1, 0], [250, 250], [700, 534], [1000, 0], [1001, 0]].map(([n, m]) => {
+    const items = mk(n, m); const pages = []; let cursor = null;
+    for (;;) { const pg = tombPage(items, cursor); pages.push({ cursor, count: pg.tombs.length, next: pg.next, first: pg.tombs[0] || null }); if (!pg.next) break; cursor = pg.next; }
+    return { notes: n, memory: m, total: items.length, pages };
+  });
+  return { pageSize: PAGE_SIZE, maxPages: MAX_PAGES, order: 'notes by path (UTF-16 code units in Node; compare UTF-8 bytes on Swift: identical for the ASCII paths here), then memory by id', cases: rows };
+}
+function notesV2Cases() {
+  const dir = tmp('vec-nv-'); const self = 'a'.repeat(32); const peer = 'b'.repeat(32);
+  const v = new notesSyncV.NoteVersions(path.join(dir, 'vv.json'));
+  const steps = [];
+  const cur = (rel, h, baseHash) => { const r = v.current(rel, h, self, baseHash); steps.push({ rel, h, baseHash: baseHash || null, vv: r }); };
+  cur('a.md', 'h1'); cur('a.md', 'h1'); cur('a.md', 'h2'); cur('b.md', 'h9', 'h9'); cur('c.md', 'h3', 'other');
+  const plan = [
+    ['peer has a new file', {}, { 'a.md': { h: 'x'.repeat(64), m: 1, s: 1, vv: { [peer]: 1 } } }],
+    ['same content: nothing to fetch', { 'a.md': { h: 'x'.repeat(64), m: 1, s: 1, vv: { [self]: 1 } } }, { 'a.md': { h: 'x'.repeat(64), m: 1, s: 1, vv: { [peer]: 1 } } }],
+    ['peer newer: fetch', { 'a.md': { h: 'x'.repeat(64), m: 1, s: 1, vv: { [self]: 1 } } }, { 'a.md': { h: 'y'.repeat(64), m: 2, s: 1, vv: { [self]: 1, [peer]: 1 } } }],
+    ['we are newer: the peer fetches', { 'a.md': { h: 'x'.repeat(64), m: 1, s: 1, vv: { [self]: 2 } } }, { 'a.md': { h: 'y'.repeat(64), m: 2, s: 1, vv: { [self]: 1 } } }],
+    ['concurrent: fetch, then a conflict copy', { 'a.md': { h: 'x'.repeat(64), m: 1, s: 1, vv: { [self]: 1 } } }, { 'a.md': { h: 'y'.repeat(64), m: 2, s: 1, vv: { [peer]: 1 } } }],
+  ].map(([name, local, remote]) => ({ name, local, remote, want: notesSyncV.planWantsV2(local, remote) }));
+  return { selfId: self, peerId: peer, current: steps, plan,
+    conflictName: notesSyncV.conflictName('dir/a.md', 'My Phone!', Date.UTC(2026, 10, 30, 12, 34, 56)),
+    conflictRule: 'name (conflict <device name, [^A-Za-z0-9_-] -> _, max 30> <UTC YYYYMMDD-HHMMSS of the losing version\'s mtime>).<ext>; the loser by mtime (then larger hash) is the one renamed; the winner keeps the path with the merged vector; the copy takes the loser\'s vector.' };
+}
+// Real v2 sessions: the key set of every message, in send order (values are random or clock based, shapes are not).
+async function liveShapesV2() {
+  const orig = C.SecureChannel.prototype.send; const origPlain = C.Conn.prototype.sendJSON;
+  let rec = null;
+  C.SecureChannel.prototype.send = function send(o) { if (rec) rec.push(o); return orig.call(this, o); };
+  C.Conn.prototype.sendJSON = function sendJSON(o) { if (rec) rec.push(o); return origPlain.call(this, o); };
+  const made = [];
+  const device = (name, extra = {}) => {
+    const dir = tmp(`vec2-${name}-`); const notesDir = path.join(dir, 'notes'); fs.mkdirSync(notesDir);
+    const memoryPath = path.join(dir, 'memory.md');
+    const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath, notesDir, host: '127.0.0.1', enabled: true, now: () => NOW,
+      settings: { allowlist: ['theme'], get: () => ({ theme: { value: 'dark', updatedAt: 1700000000000 } }), apply: () => {} }, ...extra });
+    made.push(svc); return { svc, dir, notesDir, memoryPath };
+  };
+  const keys = (m) => Object.keys(m).sort().join(',');
+  const out = {};
+  try {
+    const H = device('H', { provider: createMockProvider({ reply: () => 'one two' }) }); const S = device('S');
+    await H.svc.start();
+    let setCode; const codeP = new Promise((r) => (setCode = r)); let setInit; const initP = new Promise((r) => (setInit = r));
+    H.svc.openPairing({ onCode: setCode, approve: async () => initP });
+    rec = [];
+    await S.svc.pairWith({ host: '127.0.0.1', port: H.svc.port, onCode: setInit, promptCode: () => codeP });
+    out.pairing_v2 = rec.map((m) => ({ t: m.t, keys: keys(m) })); rec = null;
+    fs.writeFileSync(H.memoryPath, '- likes tea (source: owner, date: 2026-11-01)\n');
+    fs.writeFileSync(path.join(H.notesDir, 'a.md'), 'hello');
+    rec = []; await S.svc.syncWith(H.svc.deviceId); out.sync_v2 = rec.map((m) => ({ t: m.t, keys: keys(m) })); rec = null;
+    rec = []; await S.svc.queryCaps(H.svc.deviceId); out.caps_v2 = rec.map((m) => ({ t: m.t, keys: keys(m), ...(m.t === 'caps-r' ? { protocolVersion: m.protocolVersion } : {}) })); rec = null;
+    fs.rmSync(path.join(H.notesDir, 'a.md'));
+    rec = []; await S.svc.syncWith(H.svc.deviceId); await S.svc.syncWith(H.svc.deviceId);
+    out.sync_v2_tombstone = rec.filter((m) => m.tombs && m.tombs.length).map((m) => ({ t: m.t, keys: keys(m), tombKinds: [...new Set(m.tombs.map((x) => x.k + ':' + Object.keys(x).sort().join('')))] })); rec = null;
+  } finally {
+    C.SecureChannel.prototype.send = orig; C.Conn.prototype.sendJSON = origPlain;
+    for (const s of made) await s.stop();
+  }
+  return out;
+}
+const brainNullId = () => {
+  const sent = [];
+  const ch = { send: async (m) => { sent.push(m); }, recv: async () => { throw new Error('closed'); } };
+  const ctx = { provider: createMockProvider(), appOpen: () => true, gameMode: () => false, busy: false };
+  const cases = [{ name: 'missing id', req: { t: 'brain-req', messages: [{ role: 'user', content: 'hi' }], max_tokens: 5 } }, { name: 'id with a space', req: { t: 'brain-req', id: 'a b', messages: [{ role: 'user', content: 'hi' }], max_tokens: 5 } }, { name: 'id is not a string', req: { t: 'brain-req', id: 7, messages: [{ role: 'user', content: 'hi' }], max_tokens: 5 } }];
+  return (async () => {
+    const rows = [];
+    for (const c of cases) { sent.length = 0; await brain.serve(ch, c.req, { ...ctx, v2: true }); rows.push({ ...c, v2Reply: sent[0] }); sent.length = 0; await brain.serve(ch, c.req, ctx); rows[rows.length - 1].v1Reply = sent[0]; }
+    return rows;
+  })();
+};
+async function buildV2() {
+  return {
+    'memory-v2.json': { spec: 2, note: 'Merge by fact id with HLC stamps. Stamp order is plain string order. Concurrent = neither version lists the other\'s stamp (own stamp or anc, at most 8 ancestors, newest first). Derived id for the losing concurrent version = base32(sha256("hariai-fact-conflict\\0" + id + "\\0" + loserStamp)[0..16]) (RFC 4648, no padding, 26 chars).',
+      idPattern: '^[A-Z2-7]{26}$', tombstoneTtlDays: 90, maxFacts: 5000, maxAncestors: 8,
+      derivedId: { id: ID_A, stamp: st(4000, 0), expect: derivedId(ID_A, st(4000, 0)) }, cases: memoryV2Cases() },
+    'tombstones-v2.json': { spec: 2, note: 'Tombstones are paged: at most pageSize items per message, tombs_next/cursor (decimal offset) to continue with tombs-req/tombs.', ...tombPagingV2() },
+    'notes-v2.json': { spec: 2, ...notesV2Cases() },
+    'wire-v2.json': { spec: 2, note: 'Key sets of real v2 messages in send order. protocolVersion is announced in caps (request and answer); v2 is used only when both say 2.',
+      scenarios: await liveShapesV2(), brainNullId: await brainNullId(), wipeAckMs: 120000, confirmMs: 110000 },
+  };
+}
+
+async function buildV1() {
   const hubNames = ['macbook', 'mac'];
   const roleRows = [];
   for (const setting of ['auto', 'hub', 'satellite']) for (const auto of ['hub', 'satellite']) for (const name of ['Hari-MacBook', 'pixel-phone']) {
@@ -196,11 +316,13 @@ async function build() {
     'memory-merge.json': { spec: 1, cases: memoryCases() },
     'brain.json': { spec: 1, errorCodes: ['game_mode', 'not_open', 'no_model', 'model_unavailable', 'busy', 'bad_request', 'too_large', 'internal'], parseRequest: brainCases() },
     'pairing.json': { spec: 1, ...pairingFixture() },
-    'ordering.json': { spec: 1, note: 'Hybrid logical clock and version vectors. NOT on the wire yet (spec 1 is last-writer-wins); adopt on both sides at once.', hlc: stamps, versionVectors: vv },
+    'ordering.json': { spec: 1, note: 'Hybrid logical clock and version vectors. spec 1 is last-writer-wins and does not use them; protocol v2 puts stamps on memory facts and vectors on note manifests (see memory-v2.json, notes-v2.json).', hlc: stamps, versionVectors: vv },
     'wire.json': { spec: 1, note: 'Messages recorded from real Node sessions, in send order, before encryption. extensions=false is exactly spec 1.',
       forbiddenKeys: { offer: ['role', 'caps', 'sens'], reply: ['role', 'caps', 'sens'], 'pair-ok': ['role'] },
       scenarios: await liveScenarios() },
   };
 }
+
+async function build() { return { ...(await buildV1()), ...(await buildV2()) }; }
 
 module.exports = { build };

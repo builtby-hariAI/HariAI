@@ -58,3 +58,18 @@ test('recorded wire frames have exactly the spec-1 shapes (extensions add only t
   assert.equal(stop.stop_reason, 'end_turn');
   assert.deepEqual(S.wipe.map((f) => f.t), ['wipe', 'ok']);
 });
+
+test('recorded v2 wire shapes: version in caps, two-sided pairing commit, tombstone pages, null-id brain error', async () => {
+  const { 'wire-v2.json': w } = await build();
+  const S = w.scenarios;
+  assert.deepEqual(S.pairing_v2.map((m) => m.t), ['pair-commit', 'pair-commit-r', 'pair-i', 'pair-r', 'pair-ok', 'pair-ok']);
+  assert.deepEqual(S.pairing_v2.slice(0, 4).map((m) => m.keys), ['c,t,v', 'c,t,v', 'eph,n,t', 'eph,n,t']);
+  const offer = S.sync_v2.find((m) => m.t === 'offer'); const reply = S.sync_v2.find((m) => m.t === 'reply');
+  assert.equal(offer.keys, 'facts,manifest,other,settings,t,tombs,tombs_next,v');
+  assert.equal(reply.keys, 'facts,manifest,other,settings,t,tombs,tombs_next,v,want');
+  assert.equal(S.caps_v2.find((m) => m.t === 'caps').keys, 'protocolVersion,t');
+  assert.equal(S.caps_v2.find((m) => m.t === 'caps-r').protocolVersion, 2);
+  assert.ok(S.sync_v2_tombstone.some((m) => m.tombKinds.includes('n:dhkpr')), 'note tombstone items carry k,p,d,r,h');
+  for (const r of w.brainNullId) { assert.equal(r.v2Reply.id, null); assert.equal(r.v2Reply.code, 'bad_request'); assert.equal(r.v1Reply.id, 'invalid'); }
+  assert.equal(w.wipeAckMs, 120000);
+});

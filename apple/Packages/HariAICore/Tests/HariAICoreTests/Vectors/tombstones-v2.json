@@ -1,0 +1,175 @@
+{
+  "spec": 2,
+  "note": "Tombstones are paged: at most pageSize items per message, tombs_next/cursor (decimal offset) to continue with tombs-req/tombs.",
+  "pageSize": 500,
+  "maxPages": 50,
+  "order": "notes by path (UTF-16 code units in Node; compare UTF-8 bytes on Swift: identical for the ASCII paths here), then memory by id",
+  "cases": [
+    {
+      "notes": 0,
+      "memory": 0,
+      "total": 0,
+      "pages": [
+        {
+          "cursor": null,
+          "count": 0,
+          "next": null,
+          "first": null
+        }
+      ]
+    },
+    {
+      "notes": 1,
+      "memory": 0,
+      "total": 1,
+      "pages": [
+        {
+          "cursor": null,
+          "count": 1,
+          "next": null,
+          "first": {
+            "k": "n",
+            "p": "n00000.md",
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        }
+      ]
+    },
+    {
+      "notes": 250,
+      "memory": 250,
+      "total": 500,
+      "pages": [
+        {
+          "cursor": null,
+          "count": 500,
+          "next": null,
+          "first": {
+            "k": "n",
+            "p": "n00000.md",
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        }
+      ]
+    },
+    {
+      "notes": 700,
+      "memory": 534,
+      "total": 1234,
+      "pages": [
+        {
+          "cursor": null,
+          "count": 500,
+          "next": "500",
+          "first": {
+            "k": "n",
+            "p": "n00000.md",
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        },
+        {
+          "cursor": "500",
+          "count": 500,
+          "next": "1000",
+          "first": {
+            "k": "n",
+            "p": "n00500.md",
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        },
+        {
+          "cursor": "1000",
+          "count": 234,
+          "next": null,
+          "first": {
+            "k": "m",
+            "id": "MFOOA7J2QAEULWS5YCKXF22T7I",
+            "hlc": "001799999999000-0000-aaaaaaaa"
+          }
+        }
+      ]
+    },
+    {
+      "notes": 1000,
+      "memory": 0,
+      "total": 1000,
+      "pages": [
+        {
+          "cursor": null,
+          "count": 500,
+          "next": "500",
+          "first": {
+            "k": "n",
+            "p": "n00000.md",
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        },
+        {
+          "cursor": "500",
+          "count": 500,
+          "next": null,
+          "first": {
+            "k": "n",
+            "p": "n00500.md",
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        }
+      ]
+    },
+    {
+      "notes": 1001,
+      "memory": 0,
+      "total": 1001,
+      "pages": [
+        {
+          "cursor": null,
+          "count": 500,
+          "next": "500",
+          "first": {
+            "k": "n",
+            "p": "n00000.md",
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        },
+        {
+          "cursor": "500",
+          "count": 500,
+          "next": "1000",
+          "first": {
+            "k": "n",
+            "p": "n00500.md",
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        },
+        {
+          "cursor": "1000",
+          "count": 1,
+          "next": null,
+          "first": {
+            "k": "n",
+            "p": "n01000.md",
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        }
+      ]
+    }
+  ]
+}

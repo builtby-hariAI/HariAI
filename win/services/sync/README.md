@@ -30,3 +30,7 @@ Tests: `node --test services/sync/test/sync.test.js services/sync/test/tailscale
 - `keychain.js`: DPAPI on Windows (or Electron safeStorage), macOS Keychain, else owner-only file.
 - `hlc.js`: hybrid logical clock and version vectors, vectors only (not on the wire yet).
 - Vectors for Swift: `node services/sync/tools/gen-vectors.js` writes `apple/Packages/HariAICore/Tests/HariAICoreTests/Vectors/*.json`; `test/cross-language.test.js` fails when they drift.
+
+## Protocol v2 (feat/sync-protocol-v2)
+
+Spec text: `docs/proposals/sync-protocol-v2.md`. `protocolVersion` is advertised in caps; v2 is used only when both sides say 2, otherwise v1 (unchanged). v2 adds two-sided commit pairing, stable-id + HLC memory facts (`memory-v2.js`, sidecar `facts.json`), per-note version vectors (`notes-sync.js`, sidecar `notes-vv.json`), tombstone paging (cursor), queued wipes that stay pending until delivered or cancelled (`pendingNotices()`, `cancelPending(id)`), a 120 s wipe ack, and null-id brain errors. Memory merge follows the kit spec string rules (UTF-8 byte order, only space/tab collapse).

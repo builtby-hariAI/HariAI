@@ -84,7 +84,7 @@ class Store {
   // Peers with a queued wipe/unpair notice are hidden: they are no longer paired, we only keep the key to deliver it.
   listPeers() {
     return Object.values(this.data.peers).filter((p) => !p.pending).map((p) => ({ id: p.id, name: p.name, host: p.host || null, port: p.port || null,
-      pairedAt: p.pairedAt, lastSync: p.lastSync || null, role: p.role || null, capabilities: p.caps || [] }));
+      pairedAt: p.pairedAt, lastSync: p.lastSync || null, role: p.role || null, capabilities: p.caps || [], protocolVersion: p.proto || 1 }));
   }
   // Returns the peer record with its pair key resolved (from the keychain or the file).
   getPeer(id) {
@@ -97,7 +97,12 @@ class Store {
     if (pairKey) { if (this.keychain && this._toKeychain(p.id, pairKey)) delete cur.pairKey; else cur.pairKey = pairKey; }
     this.data.peers[p.id] = cur; this._save();
   }
-  setPending(id, kind) { if (this.data.peers[id]) { this.data.peers[id].pending = kind; this._save(); } }
+  setPending(id, kind) {
+    const p = this.data.peers[id];
+    if (p) { p.pending = kind; if (!p.pendingSince) p.pendingSince = new Date().toISOString(); this._save(); }
+  }
+  // Queued wipe/unpair notices, for the Settings list. A wipe stays here until it is delivered or the person cancels it.
+  pendingList() { return this.pending().map((p) => ({ id: p.id, name: p.name, kind: p.pending, since: p.pendingSince || null, hasAddress: !!(p.host && p.port) })); }
   pending() { return Object.keys(this.data.peers).filter((id) => this.data.peers[id].pending).map((id) => this.getPeer(id)); }
   touchPeer(id, patch) { if (this.data.peers[id]) { Object.assign(this.data.peers[id], patch); this._save(); } }
   // Unpair + forget: removes the key and the sync base state for that peer.

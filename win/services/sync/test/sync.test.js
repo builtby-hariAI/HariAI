@@ -18,7 +18,7 @@ function device(name, { enabled = true, settings = {} } = {}) {
   const notesDir = path.join(dir, 'notes'); fs.mkdirSync(notesDir);
   const memoryPath = path.join(dir, 'memory.md');
   const state = { ...settings };
-  const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath, notesDir, host: '127.0.0.1', enabled,
+  const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath, notesDir, host: '127.0.0.1', enabled, protocolVersion: 1,
     settings: { allowlist: ['theme', 'accent', 'apiToken'], get: () => state, apply: (p) => Object.assign(state, p) } });
   return { svc, dir, notesDir, memoryPath, state };
 }
