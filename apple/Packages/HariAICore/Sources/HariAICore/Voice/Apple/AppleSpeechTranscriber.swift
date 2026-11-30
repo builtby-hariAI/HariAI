@@ -1,0 +1,265 @@
+// Built by Hari - MIT License
+#if canImport(Speech) && canImport(AVFoundation)
+import Foundation
+import AVFoundation
+import Speech
+
+public enum VoicePermissionError: Error, Equatable, Sendable {
+    case microphoneDenied, speechDenied, noRecogniser
+    public var message: String {
+        switch self {
+        case .microphoneDenied: return "Microphone access is off. Turn it on in System Settings, Privacy, Microphone."
+        case .speechDenied: return "Speech Recognition access is off. Turn it on in System Settings, Privacy, Speech Recognition."
+        case .noRecogniser: return "On-device speech recognition is not available for this language."
+        }
+    }
+}
+
+public enum VoicePermissions {
+    /// Shows the microphone and speech prompts the first time. Throws if the owner said no.
+    public static func ensure() async throws {
+        let speech: SFSpeechRecognizerAuthorizationStatus = await withCheckedContinuation { c in
+            SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) }
+        }
+        guard speech == .authorized else { throw VoicePermissionError.speechDenied }
+        guard await requestMic() else { throw VoicePermissionError.microphoneDenied }
+    }
+
+    private static func requestMic() async -> Bool {
+        #if os(macOS)
+        return await AVCaptureDevice.requestAccess(for: .audio)
+        #else
+        return await withCheckedContinuation { c in
+            AVAudioSession.sharedInstance().requestRecordPermission { c.resume(returning: $0) }
+        }
+        #endif
+    }
+}
+
+/// One listening run: audio buffers go in, final text comes out.
+protocol RecognitionRun: AnyObject, Sendable {
+    func append(_ buffer: AVAudioPCMBuffer)
+    func finish() async -> String
+    func cancel()
+}
+
+/// Speech to text on the device. macOS/iOS 26 use SpeechAnalyzer; older systems (and any SpeechAnalyzer failure)
+/// use SFSpeechRecognizer with on-device recognition forced on, so audio never leaves the machine.
+/// Nothing heavy is kept while idle: SpeechAnalyzer objects live for one run, and the SFSpeechRecognizer is released after 2 minutes.
+public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendable {
+    private let locale: Locale
+    private let lock = NSLock()
+    private var engine: AVAudioEngine?
+    private var run: RecognitionRun?
+    private var legacyHeld = false
+    private var meter = LevelMeter()
+    private let legacy: IdleReleasingResource<SFSpeechRecognizer>
+
+    public init(locale: Locale = Locale(identifier: "en-GB"), idleReleaseSeconds: TimeInterval = 120) {
+        self.locale = locale
+        self.legacy = IdleReleasingResource<SFSpeechRecognizer>(idleAfter: idleReleaseSeconds, make: {
+            guard let r = SFSpeechRecognizer(locale: locale), r.supportsOnDeviceRecognition else { throw VoicePermissionError.noRecogniser }
+            return r
+        })
+        legacy.startWatchdog()
+    }
+
+    public var isModernAvailable: Bool {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, iOS 26.0, *) { return true }
+        #endif
+        return false
+    }
+
+    public func start(onPartial: @escaping @Sendable (String) -> Void, onLevel: @escaping @Sendable (Float) -> Void) async throws {
+        await cancel()
+        try await VoicePermissions.ensure()
+        let newRun = try await makeRun(onPartial: onPartial)
+
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
+        try session.setActive(true)
+        #endif
+        let engine = AVAudioEngine()
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        meter.reset()
+        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+            newRun.append(buffer)
+            guard let self, let ch = buffer.floatChannelData else { return }
+            let samples = Array(UnsafeBufferPointer(start: ch[0], count: Int(buffer.frameLength)))
+            self.lock.lock(); let level = self.meter.process(samples); self.lock.unlock()
+            onLevel(level)
+        }
+        do { engine.prepare(); try engine.start() } catch { input.removeTap(onBus: 0); newRun.cancel(); releaseLegacy(); throw error }
+        lock.lock(); self.engine = engine; self.run = newRun; lock.unlock()
+    }
+
+    public func finish() async -> String {
+        let (e, r) = takeActive()
+        e?.inputNode.removeTap(onBus: 0); e?.stop()
+        guard let r else { return "" }
+        let text = await r.finish()
+        releaseLegacy()
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public func cancel() async {
+        let (e, r) = takeActive()
+        e?.inputNode.removeTap(onBus: 0); e?.stop()
+        r?.cancel()
+        releaseLegacy()
+    }
+
+    private func takeActive() -> (AVAudioEngine?, RecognitionRun?) {
+        lock.lock(); defer { lock.unlock() }
+        let r = (engine, run); engine = nil; run = nil
+        return r
+    }
+
+    private func releaseLegacy() {
+        lock.lock(); let held = legacyHeld; legacyHeld = false; lock.unlock()
+        if held { legacy.relinquish() }
+    }
+
+    private func makeRun(onPartial: @escaping @Sendable (String) -> Void) async throws -> RecognitionRun {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, iOS 26.0, *) {
+            if let modern = try? await ModernRecognitionRun.make(locale: locale, onPartial: onPartial) { return modern }
+        }
+        #endif
+        let recogniser = try legacy.acquire()
+        lock.lock(); legacyHeld = true; lock.unlock()
+        return LegacyRecognitionRun(recogniser: recogniser, onPartial: onPartial)
+    }
+}
+
+/// SFSpeechRecognizer, on-device only (macOS 13+, iOS 16+).
+final class LegacyRecognitionRun: RecognitionRun, @unchecked Sendable {
+    private let request = SFSpeechAudioBufferRecognitionRequest()
+    private var task: SFSpeechRecognitionTask?
+    private let lock = NSLock()
+    private var latest = ""
+    private var finished = false
+    private var waiter: CheckedContinuation<String, Never>?
+
+    init(recogniser: SFSpeechRecognizer, onPartial: @escaping @Sendable (String) -> Void) {
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        task = recogniser.recognitionTask(with: request) { [weak self] result, error in
+            guard let self else { return }
+            if let r = result {
+                let text = r.bestTranscription.formattedString
+                self.lock.lock(); self.latest = text; self.lock.unlock()
+                onPartial(text)
+                if r.isFinal { self.complete() }
+            }
+            if error != nil { self.complete() }
+        }
+    }
+
+    func append(_ buffer: AVAudioPCMBuffer) { request.append(buffer) }
+
+    func finish() async -> String {
+        request.endAudio()
+        // Do not wait forever for the final result.
+        Task { [weak self] in try? await Task.sleep(nanoseconds: 3_000_000_000); self?.complete() }
+        return await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in
+            lock.lock()
+            if finished { let t = latest; lock.unlock(); c.resume(returning: t) } else { waiter = c; lock.unlock() }
+        }
+    }
+
+    func cancel() { task?.cancel(); complete() }
+
+    private func complete() {
+        lock.lock()
+        guard !finished else { lock.unlock(); return }
+        finished = true
+        let w = waiter; waiter = nil; let t = latest
+        lock.unlock()
+        w?.resume(returning: t)
+    }
+}
+
+#if compiler(>=6.2)
+/// SpeechAnalyzer + SpeechTranscriber (macOS 26, iOS 26). Built against the Xcode 26 SDK only.
+@available(macOS 26.0, iOS 26.0, *)
+final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
+    private let analyzer: SpeechAnalyzer
+    private let input: AsyncStream<AnalyzerInput>.Continuation
+    private let format: AVAudioFormat
+    private var converter: AVAudioConverter?
+    private var results: Task<Void, Never>?
+    private let lock = NSLock()
+    private var finalText = ""
+    private var volatileText = ""
+
+    private init(analyzer: SpeechAnalyzer, input: AsyncStream<AnalyzerInput>.Continuation, format: AVAudioFormat) {
+        self.analyzer = analyzer; self.input = input; self.format = format
+    }
+
+    static func make(locale: Locale, onPartial: @escaping @Sendable (String) -> Void) async throws -> ModernRecognitionRun {
+        guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { throw VoicePermissionError.noRecogniser }
+        let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            try await request.downloadAndInstall()   // one-time model download, then fully on device
+        }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw VoicePermissionError.noRecogniser }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
+        let run = ModernRecognitionRun(analyzer: analyzer, input: continuation, format: format)
+        try await analyzer.start(inputSequence: stream)
+        run.results = Task { [run] in
+            do {
+                for try await r in transcriber.results {
+                    let text = String(r.text.characters)
+                    run.lock.lock()
+                    if r.isFinal { run.finalText += (run.finalText.isEmpty ? "" : " ") + text; run.volatileText = "" } else { run.volatileText = text }
+                    let all = run.finalText + (run.volatileText.isEmpty ? "" : (run.finalText.isEmpty ? "" : " ") + run.volatileText)
+                    run.lock.unlock()
+                    onPartial(all)
+                }
+            } catch {}
+        }
+        return run
+    }
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        guard let converted = convert(buffer) else { return }
+        input.yield(AnalyzerInput(buffer: converted))
+    }
+
+    private func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        if buffer.format == format { return buffer }
+        if converter == nil { converter = AVAudioConverter(from: buffer.format, to: format) }
+        guard let converter else { return nil }
+        let ratio = format.sampleRate / buffer.format.sampleRate
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
+        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
+        var supplied = false
+        var err: NSError?
+        converter.convert(to: out, error: &err) { _, status in
+            if supplied { status.pointee = .noDataNow; return nil }
+            supplied = true; status.pointee = .haveData; return buffer
+        }
+        return err == nil ? out : nil
+    }
+
+    func finish() async -> String {
+        input.finish()
+        try? await analyzer.finalizeAndFinishThroughEndOfInput()
+        await results?.value
+        lock.lock(); defer { lock.unlock() }
+        return finalText + (volatileText.isEmpty ? "" : (finalText.isEmpty ? "" : " ") + volatileText)
+    }
+
+    func cancel() {
+        input.finish()
+        results?.cancel()
+        Task { await analyzer.cancelAndFinishNow() }
+    }
+}
+#endif
+#endif
