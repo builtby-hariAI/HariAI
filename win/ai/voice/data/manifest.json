@@ -1,0 +1,24 @@
+{
+  "_note": "Official URLs + SHA-256. Whisper models: Hugging Face ggerganov/whisper.cpp (sha256 = LFS oid). Binaries: ggml-org/whisper.cpp GitHub release tag b5907 (digests from the GitHub API). URLs verified with HEAD on 2026-11-30.",
+  "whisper": {
+    "release": "b5907",
+    "binaries": {
+      "win-x64": { "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip", "sha256": "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b", "size": 9168428, "exe": "whisper-cli.exe" },
+      "win-x64-cuda": { "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip", "sha256": "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039", "size": 735571214, "exe": "whisper-cli.exe" },
+      "win-arm64": { "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cpu-arm64.zip", "sha256": "4e522946827dcbc517d3cd7ee8d6cfe760e8143076924ac8513622694aa3ccfd", "size": 4379517, "exe": "whisper-cli.exe" },
+      "mac-universal": { "bundled": true, "exe": "whisper-cli", "note": "Upstream ships no macOS CLI binary (only an xcframework). Build the b5907 tag with -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON for arm64 and x86_64, lipo into one binary, ship in app resources." }
+    },
+    "models": {
+      "tiny.en": { "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin", "sha256": "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f", "size": 77704715 },
+      "base.en": { "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin", "sha256": "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002", "size": 147964211 },
+      "small.en": { "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin", "sha256": "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d", "size": 487614201 },
+      "large-v3-turbo-q5_0": { "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin", "sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", "size": 574041195 }
+    },
+    "defaultModel": "base.en"
+  },
+  "kokoro": {
+    "model": { "id": "onnx-community/Kokoro-82M-v1.0-ONNX", "file": "onnx/model_q8f16.onnx", "dtype": "q8f16", "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_q8f16.onnx", "sha256": "04c658aec1b6008857c2ad10f8c589d4180d0ec427e7e6118ceb487e215c3cd0", "size": 86033585 },
+    "voicesUrl": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/{id}.bin",
+    "defaultVoice": "af_heart"
+  }
+}

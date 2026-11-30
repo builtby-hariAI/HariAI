@@ -1,0 +1,70 @@
+// Built by Hari - MIT License
+'use strict';
+const { execFile } = require('node:child_process');
+const { walkFind, RUNNABLE, SAFE_APP_NAME } = require('./common');
+
+const run = (file, args, env) => new Promise((resolve, reject) => {
+  execFile(file, args, { windowsHide: true, timeout: 20000, env: { ...process.env, ...env }, cwd: process.env.SystemRoot || undefined },
+    (err, stdout) => (err ? reject(err) : resolve(String(stdout).trim())));
+});
+const ps = (script, env) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], env);
+
+const TRASH_SCRIPT = `
+Add-Type -AssemblyName Microsoft.VisualBasic
+$p = $env:HARI_P
+if (Test-Path -LiteralPath $p -PathType Container) {
+  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
+} else {
+  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
+}`;
+
+const RESTORE_SCRIPT = `
+$t = $env:HARI_P
+$sh = New-Object -ComObject Shell.Application
+$bin = $sh.NameSpace(10)
+$leaf = Split-Path $t -Leaf
+$dir = Split-Path $t -Parent
+$match = @($bin.Items() | Where-Object {
+  ($bin.GetDetailsOf($_, 1) -eq $dir) -and (($_.Name -eq $leaf) -or ([IO.Path]::GetFileNameWithoutExtension($leaf) -eq $_.Name))
+})
+if ($match.Count -eq 0) { throw 'not in Recycle Bin' }
+$item = $match[-1]
+$verb = $item.Verbs() | Where-Object { ($_.Name -replace '&','') -match 'Restore|Undelete' } | Select-Object -First 1
+if (-not $verb) { throw 'no restore verb' }
+$verb.DoIt()
+Start-Sleep -Milliseconds 400
+if (-not (Test-Path -LiteralPath $t)) { throw 'restore failed' }`;
+
+const FRONT_SCRIPT = `
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class HariFg { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid); }
+'@
+$pid2 = 0
+[void][HariFg]::GetWindowThreadProcessId([HariFg]::GetForegroundWindow(), [ref]$pid2)
+(Get-Process -Id $pid2).ProcessName`;
+
+/** Windows adapter. All methods are overridable for tests. */
+function createWinPlatform(overrides = {}) {
+  return {
+    id: 'win',
+    async openApp(name) {
+      if (!SAFE_APP_NAME.test(name) || RUNNABLE.test(name) && !/\.exe$/i.test(name)) throw new Error('unsafe app name');
+      await run('cmd.exe', ['/d', '/s', '/c', 'start', '""', name]);
+      return { undo: null }; // cannot know if it was already running
+    },
+    async openFile(p) {
+      if (RUNNABLE.test(p)) throw new Error('refusing to launch executable/script files');
+      await run('explorer.exe', [p]).catch(() => { /* explorer returns 1 on success */ });
+    },
+    async frontmostApp() { return ps(FRONT_SCRIPT); },
+    async findFiles(o) { return walkFind(o); },
+    trash: {
+      async moveToTrash(p) { await ps(TRASH_SCRIPT, { HARI_P: p }); return { handle: null }; },
+      async restore(p) { await ps(RESTORE_SCRIPT, { HARI_P: p }); },
+    },
+    ...overrides,
+  };
+}
+module.exports = { createWinPlatform };

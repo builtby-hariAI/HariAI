@@ -1,0 +1,12 @@
+{
+  "name": "@hariai/win",
+  "version": "0.1.0",
+  "description": "HariAI for Windows (Electron + Node). Built by Hari - MIT License",
+  "license": "MIT",
+  "author": "Built by Hari",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test ai/core/test/agent.test.js ai/core/test/memory-picker.test.js ai/voice/test/engine.test.js ai/voice/test/lifecycle.test.js ai/voice/test/models.test.js ai/voice/test/ptt.test.js ai/voice/test/stt.test.js ai/voice/test/tts.test.js services/local-api/test/api.test.js services/sync/test/sync.test.js services/sync/test/tailscale.test.js ui/test/locale.test.js"
+  }
+}

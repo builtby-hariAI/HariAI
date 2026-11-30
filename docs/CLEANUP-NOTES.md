@@ -1,7 +1,7 @@
 # Cleanup notes
 
-Result of a read-through of every `.ps1`, `.py`, `.js`, `.html`, `.cmd`, `.vbs` in `app/`, `installer/`,
-`health-shortcut/` and `vault/`. Line numbers are for the tree after this cleanup branch. Tests: `tests\Run-Tests.ps1`.
+Result of a read-through of every `.ps1`, `.py`, `.js`, `.html`, `.cmd`, `.vbs` in `legacy/app/`, `legacy/installer/`,
+`legacy/health-shortcut/` and `legacy/vault/`. Line numbers are for the tree after this cleanup branch. Tests: `tests\Run-Tests.ps1`.
 
 ## Fixed in this pass
 
