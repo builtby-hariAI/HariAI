@@ -36,9 +36,14 @@ public protocol HubHost: Sendable {
     func gameModeState(target: String) async throws -> HubGameModeState
     func setGameMode(target: String, active: Bool) async throws
     func openApp(target: String, app: String) async throws
+    /// One line per `stats`, `game_mode` and `open_app` call (home-brain.md, same as the Node hub): the app appends it to
+    /// actions.log. `action` is `system_stats`, `game_mode` or `open_app`; `target` is the target id, `on`/`off`, or the
+    /// app name; `result` is `ok`, `error` or `denied`. Prompts and chat are never logged.
+    func audit(action: String, target: String, result: String, deviceID: String) async
 }
 
 extension HubHost {
+    public func audit(action: String, target: String, result: String, deviceID: String) async {}
     public func features() async -> [String] { ["brain"] }
     public func controlTargets() async -> [HubTarget] { [] }
     public func stats(target: String) async throws -> JSONValue { throw HubControlError.unsupported }
@@ -121,6 +126,7 @@ public actor HubCore {
 
     private var chatLimiter: HubRateLimiter
     private var pairLimiter: HubRateLimiter
+    private var pairGlobalLimiter: HubRateLimiter
     private var controlLimiter: HubRateLimiter
     private var pairing: (code: String, expires: Int, tries: Int)?
     private var streams = 0
@@ -134,6 +140,7 @@ public actor HubCore {
         self.host = host; self.model = model; self.devices = devices; self.config = config; self.clock = clock
         chatLimiter = HubRateLimiter(max: config.chatPerMinute)
         pairLimiter = HubRateLimiter(max: config.pairPerMinute)
+        pairGlobalLimiter = HubRateLimiter(max: config.pairPerMinute * 5)   // behind tailscale serve all phones share an address
         controlLimiter = HubRateLimiter(max: config.controlPerMinute)
         hosts = Set(config.allowedHosts.map { $0.lowercased() })
     }
@@ -218,9 +225,7 @@ public actor HubCore {
         if req.path == "/api/pair" && req.method == "POST" {
             if !config.legacyCodePairing { return .error(404, .notFound) }
             // Behind `tailscale serve` every phone shares one address, so pairing attempts are also counted globally.
-            let a = pairLimiter.take("all", nowMs: clock())
-            let b = pairLimiter.take(HubAddress.stripV6(req.remoteAddress), nowMs: clock())
-            if !a.ok || !b.ok { return .error(429, .rateLimited) }
+            if !pairAllowed(req) { return .error(429, .rateLimited) }
             let body: JSONValue
             switch Self.parseBody(req) { case .success(let v): body = v; case .failure(let e): return .error(400, e) }
             if let d = tryPair(code: body["code"]?.string, name: body["name"]?.string) {
@@ -252,10 +257,15 @@ public actor HubCore {
 
     // MARK: commit-then-reveal pairing
 
+    /// The per-address bucket is checked first; the global bucket is charged only for requests that passed it, so one noisy
+    /// device cannot use up everybody's pairing allowance.
+    private func pairAllowed(_ req: HubRequest) -> Bool {
+        guard pairLimiter.take(HubAddress.stripV6(req.remoteAddress), nowMs: clock()).ok else { return false }
+        return pairGlobalLimiter.take("all", nowMs: clock()).ok
+    }
+
     private func safePair(_ req: HubRequest, tailnetPeer: Bool) async -> HubResponse {
-        let a = pairLimiter.take("all", nowMs: clock())
-        let b = pairLimiter.take(HubAddress.stripV6(req.remoteAddress), nowMs: clock())
-        if !a.ok || !b.ok { return .error(429, .rateLimited) }
+        if !pairAllowed(req) { return .error(429, .rateLimited) }
         let body: JSONValue
         switch Self.parseBody(req) { case .success(let v): body = v; case .failure(let e): return .error(e == .tooLarge ? 413 : 400, e) }
         func b64(_ k: String) -> Data? { body[k]?.string.flatMap { Data(base64Encoded: $0) } }
@@ -361,6 +371,8 @@ public actor HubCore {
 
     // MARK: hub control (spec proposal)
 
+    private static func auditResult(_ e: Error) -> String { (e as? HubControlError) == .refused ? "denied" : "error" }
+
     private func control(_ req: HubRequest, _ dev: HubDevice) async -> HubResponse {
         let lim = controlLimiter.take(dev.id, nowMs: clock())
         if !lim.ok { return .error(429, .rateLimited, headers: ["retry-after": String((lim.retryAfterMs + 999) / 1000)]) }
@@ -381,7 +393,10 @@ public actor HubCore {
             case ("GET", "stats"):
                 let id = req.query["target"] ?? "hub"
                 guard HubValidation.isSimpleName(id) else { return .error(400, .badRequest) }
-                let s = try await host.stats(target: id)
+                let s: JSONValue
+                do { s = try await host.stats(target: id) }
+                catch { await host.audit(action: "system_stats", target: id, result: Self.auditResult(error), deviceID: dev.id); throw error }
+                await host.audit(action: "system_stats", target: id, result: "ok", deviceID: dev.id)
                 return .json(200, .object(["target": .string(id), "stats": s]))
             case ("GET", "game_mode"):
                 let id = req.query["target"] ?? "hub"
@@ -393,16 +408,26 @@ public actor HubCore {
             case ("POST", "game_mode"):
                 guard let id = body["target"]?.string ?? Optional("hub"), HubValidation.isSimpleName(id),
                       let active = body["active"]?.bool else { return .error(400, .badRequest) }
-                try await host.setGameMode(target: id, active: active)
+                do { try await host.setGameMode(target: id, active: active) }
+                catch { await host.audit(action: "game_mode", target: active ? "on" : "off", result: Self.auditResult(error), deviceID: dev.id); throw error }
+                await host.audit(action: "game_mode", target: active ? "on" : "off", result: "ok", deviceID: dev.id)
                 return .json(200, .object(["ok": .bool(true), "target": .string(id), "active": .bool(active)]))
             case ("POST", "open_app"):
                 guard let id = body["target"]?.string, HubValidation.isSimpleName(id),
                       let app = body["app"]?.string, HubValidation.isSimpleName(app) else { return .error(400, .badRequest) }
                 // Only apps the target itself lists may be started; the phone cannot name arbitrary programs.
                 let targets = await host.controlTargets()
-                guard let t = targets.first(where: { $0.id == id }) else { return .error(404, .unknownTarget) }
-                guard t.apps.contains(app) else { return .error(403, .appNotAllowed) }
-                try await host.openApp(target: id, app: app)
+                guard let t = targets.first(where: { $0.id == id }) else {
+                    await host.audit(action: "open_app", target: app, result: "error", deviceID: dev.id)
+                    return .error(404, .unknownTarget)
+                }
+                guard t.apps.contains(app) else {
+                    await host.audit(action: "open_app", target: app, result: "denied", deviceID: dev.id)
+                    return .error(403, .appNotAllowed)
+                }
+                do { try await host.openApp(target: id, app: app) }
+                catch { await host.audit(action: "open_app", target: app, result: Self.auditResult(error), deviceID: dev.id); throw error }
+                await host.audit(action: "open_app", target: app, result: "ok", deviceID: dev.id)
                 return .json(200, .object(["ok": .bool(true), "target": .string(id), "app": .string(app)]))
             default:
                 return .error(404, .notFound)

@@ -7,6 +7,8 @@ import XCTest
 actor HostState {
     var open = true, game = false, pcGame = false
     var opened: [String] = []
+    var audits: [String] = []
+    func recordAudit(_ s: String) { audits.append(s) }
     func set(open: Bool? = nil, game: Bool? = nil) { if let open { self.open = open }; if let game { self.game = game } }
     func record(_ s: String) { opened.append(s) }
     func setPC(_ b: Bool) { pcGame = b }
@@ -35,6 +37,7 @@ struct HubFakeHost: HubHost {
         await state.setPC(active)
     }
     func openApp(target: String, app: String) async throws { await state.record("\(target):\(app)") }
+    func audit(action: String, target: String, result: String, deviceID: String) async { await state.recordAudit("\(action)|\(target)|\(result)") }
 }
 
 struct FakeHubModel: HubModel {
@@ -339,6 +342,53 @@ final class HubTests: XCTestCase {
         let other = SyncCrypto.Ephemeral()
         r = await drain(await core.handle(HubRequest(method: "POST", path: "/api/pair/reveal", body: obj(["sid": .string(sid), "eph": .string(other.pub.base64EncodedString()), "n": .string(nI.base64EncodedString())]))))
         XCTAssertEqual(r.status, 403)
+    }
+
+    func testControlActionsAreAudited() async {
+        var cfg = HubConfig(); cfg.legacyCodePairing = true
+        let (core, host) = makeCore(config: cfg)
+        let token = await pairLegacy(core)
+        func call(_ m: String, _ p: String, _ body: [String: JSONValue] = [:], _ q: [String: String] = [:]) async -> Int {
+            await drain(await core.handle(authed(m, p, token: token, body: m == "POST" ? obj(body) : Data(), query: q))).status
+        }
+        _ = await call("GET", "/api/control/stats", [:], ["target": "pc"])
+        _ = await call("GET", "/api/control/stats", [:], ["target": "nope"])
+        _ = await call("POST", "/api/control/game_mode", ["target": .string("pc"), "active": .bool(true)])
+        _ = await call("POST", "/api/control/open_app", ["target": .string("pc"), "app": .string("pc-manager")])
+        _ = await call("POST", "/api/control/open_app", ["target": .string("pc"), "app": .string("calc")])   // not on the list
+        _ = await call("GET", "/api/control/targets")                                                          // read-only: not audited
+        let audits = await host.state.audits
+        XCTAssertEqual(audits, ["system_stats|pc|ok", "system_stats|nope|error", "game_mode|on|ok", "open_app|pc-manager|ok", "open_app|calc|denied"])
+    }
+
+    func testBadCommitFromAStrangerDoesNotBurnThePairingWindow() async {
+        let (core, _) = makeCore()
+        await core.openPairing(onCode: { _ in }, approve: { _ in nil })
+        // a stranger sends garbage (wrong length) first
+        var r = await drain(await core.handle(HubRequest(method: "POST", path: "/api/pair/commit", body: obj(["c": .string("AAAA")]), remoteAddress: "100.100.9.9")))
+        XCTAssertEqual(r.status, 403)
+        // the person at the keyboard still gets their attempt
+        let eph = SyncCrypto.Ephemeral(), nI = SyncCrypto.randomBytes(16)
+        let good = obj(["c": .string(SyncCrypto.sha256(eph.pub, nI).base64EncodedString())])
+        r = await drain(await core.handle(HubRequest(method: "POST", path: "/api/pair/commit", body: good, remoteAddress: "100.100.1.2")))
+        XCTAssertEqual(r.status, 200)
+    }
+
+    func testOneNoisyAddressDoesNotUseUpTheGlobalPairingBudget() async {
+        var cfg = HubConfig(); cfg.pairPerMinute = 3
+        let (core, _) = makeCore(config: cfg)
+        let junk = obj(["c": .string("AAAA")])
+        var statuses: [Int] = []
+        for _ in 0..<8 { statuses.append(await drain(await core.handle(HubRequest(method: "POST", path: "/api/pair/commit", body: junk, remoteAddress: "100.100.9.9"))).status) }
+        XCTAssertEqual(statuses.filter { $0 == 429 }.count, 5, "the noisy address is limited after 3")
+        // another address still has its own budget (the global bucket was only charged 3 times, not 8)
+        let r = await drain(await core.handle(HubRequest(method: "POST", path: "/api/pair/commit", body: junk, remoteAddress: "100.100.1.2")))
+        XCTAssertNotEqual(r.status, 429)
+    }
+
+    func testZeroRateLimitDoesNotTrap() {
+        var l = HubRateLimiter(max: 0)
+        XCTAssertFalse(l.take("a", nowMs: 1000).ok)
     }
 
     func testTailnetPeerMustMatchPairedNode() async {

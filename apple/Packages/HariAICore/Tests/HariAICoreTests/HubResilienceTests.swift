@@ -44,6 +44,15 @@ final class HubResilienceTests: XCTestCase {
         XCTAssertEqual(b.next(), 1)
     }
 
+    func testRequestReadDeadlineIsFifteenSecondsAndFlagWorks() {
+        XCTAssertEqual(HubTimeouts.requestRead, 15)
+        XCTAssertLessThan(HubTimeouts.requestRead, HubTimeouts.readIdle)
+        let f = HubFlag()
+        XCTAssertFalse(f.isSet)
+        f.set()
+        XCTAssertTrue(f.isSet)
+    }
+
     func testStatusLines() {
         XCTAssertTrue(HubListenerStatus.ready(["100.64.0.1"]).line.contains("100.64.0.1"))
         XCTAssertTrue(HubListenerStatus.restarting(attempt: 2, inSeconds: 2).line.contains("Trying again"))

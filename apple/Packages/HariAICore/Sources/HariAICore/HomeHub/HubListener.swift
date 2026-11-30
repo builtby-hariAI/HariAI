@@ -24,6 +24,7 @@ public final class HubListener: @unchecked Sendable {
     private var backoff = HubRestartBackoff()
     private var stopped = true
     private var restartTask: Task<Void, Never>?
+    private var startInFlight = false
     /// Called on every status change (ready, restarting, failed, stopped) so Settings can show it.
     public var onStatus: (@Sendable (HubListenerStatus) -> Void)?
 
@@ -40,8 +41,11 @@ public final class HubListener: @unchecked Sendable {
 
     /// Throws `SyncError.tailscaleNotRunning` when Tailscale is off: the hub then simply does not start.
     public func start() async throws {
-        if !listeners.isEmpty { return }
-        lock.lock(); stopped = false; lock.unlock()
+        lock.lock()
+        if !listeners.isEmpty || startInFlight { lock.unlock(); return }     // two concurrent start() calls must not double-bind
+        startInFlight = true; stopped = false
+        lock.unlock()
+        defer { lock.lock(); startInFlight = false; lock.unlock() }
         try await startListeners()
     }
 
@@ -145,10 +149,12 @@ public final class HubListener: @unchecked Sendable {
         // Too many open connections (in total or from one address): close at once, answer nothing.
         guard limiter.acquire(remote) else { conn.cancel(); return }
         let idle = HubIdleWatch()
+        let requestRead = HubFlag()
         let limiter = self.limiter
         let work = Task { [core] in
             defer { conn.cancel(); limiter.release(remote) }
             guard let req = await Self.readRequest(conn, remote: remote, idle: idle) else { return }
+            requestRead.set()
             idle.setLimit(HubTimeouts.streamIdle)
             switch req {
             case .failure(let reject):
@@ -175,6 +181,11 @@ public final class HubListener: @unchecked Sendable {
         }
         conn.start(queue: queue)
         // A slow or silent client must not hold a connection open: 30 s idle while reading, 120 s without a streamed line, 10 min total.
+        // Slow-loris: the 15 s read deadline is enforced by a timer that closes the socket, because a receive that never
+        // returns would never get to check a deadline inside the read loop.
+        queue.asyncAfter(deadline: .now() + HubTimeouts.requestRead) {
+            if !requestRead.isSet { work.cancel(); conn.cancel() }
+        }
         func watch() {
             queue.asyncAfter(deadline: .now() + 5) {
                 if idle.expired() { work.cancel(); conn.cancel(); return }

@@ -15,11 +15,11 @@ public final class SecureChannelStatsSession: StatsSession, @unchecked Sendable 
     private let conn: FramedConnection
     public init(channel: SecureChannel, conn: FramedConnection) { self.channel = channel; self.conn = conn }
     public func send(_ v: JSONValue) async throws { try await channel.send(v) }
-    public func recv() async throws -> JSONValue {
-        while true {
-            do { return try await channel.recv(timeout: 3600) } catch SyncError.timeout { continue }
-        }
-    }
+    /// One long wait, no retry loop. A PC without PC Manager sends nothing for a long time, and that is normal: the
+    /// watchdog turns the silence into stale and offline. The timeout closes the connection (NWFramedConnection does
+    /// that itself, MemoryConnection stores it as the permanent error), so retrying would only spin on a dead link.
+    /// 7 days is long enough to count as "never", short enough to avoid overflow in the nanosecond conversion.
+    public func recv() async throws -> JSONValue { try await channel.recv(timeout: 7 * 24 * 3600) }
     public func close() async { conn.close() }
 }
 
@@ -78,8 +78,10 @@ public actor PeerStatsSubscriber {
         var watchdog: Task<Void, Never>?
         if let tick = tick {
             watchdog = Task { [weak self] in
+                let seconds = tick.isNaN ? 1 : min(max(tick, 0.05), 3600)    // never a trap for 0, negative or NaN
                 while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: UInt64(tick * 1_000_000_000))
+                    try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                    if Task.isCancelled { break }
                     await self?.evaluate()
                 }
             }
@@ -162,7 +164,12 @@ public actor StatsManager {
         await deviceDisconnected(id, drop: false)
         let sub = PeerStatsSubscriber(deviceID: id, session: session, store: store, mode: mode, clock: clock)
         subs[id] = sub
-        do { try await sub.start() } catch { subs[id] = nil; store.update(id) { $0.link = .offline }; return }
+        do { try await sub.start() } catch {
+            await session.close()                                  // do not leak the connection
+            if subs[id] === sub { subs[id] = nil; store.update(id) { $0.link = .offline } }   // never clobber a newer subscriber
+            return
+        }
+        guard subs[id] === sub else { await sub.stop(); return }   // a newer deviceConnected replaced us while we were starting
         tasks[id] = Task { await sub.run(tick: tick) }
     }
 

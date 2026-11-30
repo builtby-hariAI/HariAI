@@ -60,7 +60,11 @@ actor HubPairing {
     func close() { window = nil; sessions.removeAll() }
 
     func commit(_ c: Data, now: Int) -> (sid: String, eph: Data, n: Data)? {
-        guard let w = window, now <= w.expires, c.count == 32 else { window = nil; return nil }
+        // A stranger's bad or late commit must not burn the window the person at the keyboard just opened:
+        // only an expired window closes itself, and only a well-formed commit uses up the single attempt.
+        guard let w = window else { return nil }
+        if now > w.expires { window = nil; return nil }
+        guard c.count == 32 else { return nil }
         window = nil   // one attempt per window
         let eph = SyncCrypto.Ephemeral(), nR = SyncCrypto.randomBytes(16)
         let sid = SyncCrypto.hex(SyncCrypto.randomBytes(8))

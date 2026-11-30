@@ -2,6 +2,15 @@
 import XCTest
 @testable import HariAICore
 
+final class FailingStatsSession: StatsSession, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _closed = false
+    var isClosed: Bool { lock.lock(); defer { lock.unlock() }; return _closed }
+    func send(_ v: JSONValue) async throws { throw SyncError.closed }
+    func recv() async throws -> JSONValue { throw SyncError.closed }
+    func close() async { lock.lock(); _closed = true; lock.unlock() }
+}
+
 final class FakeStatsSession: StatsSession, @unchecked Sendable {
     private let lock = NSLock()
     private var sentLog: [JSONValue] = []

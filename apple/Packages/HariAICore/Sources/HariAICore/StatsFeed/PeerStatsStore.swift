@@ -43,24 +43,27 @@ public final class PeerStatsStore: @unchecked Sendable {
     public var devices: [String: DeviceStats] { lock.lock(); defer { lock.unlock() }; return map }
     public func device(_ id: String) -> DeviceStats? { lock.lock(); defer { lock.unlock() }; return map[id] }
 
+    /// Mutates under the lock; announces the change (main queue for SwiftUI) only when something really changed.
     func update(_ id: String, _ f: (inout DeviceStats) -> Void) {
-        #if canImport(Combine)
-        objectWillChange.send()
-        #endif
         lock.lock()
         var d = map[id] ?? DeviceStats(deviceID: id)
-        let before = d
+        let before = map[id]
         f(&d)
         map[id] = d
         lock.unlock()
-        if d != before { onChange?() }
+        if before != d { announce() }
     }
 
     func remove(_ id: String) {
+        lock.lock(); let had = map.removeValue(forKey: id) != nil; lock.unlock()
+        if had { announce() }
+    }
+
+    private func announce() {
         #if canImport(Combine)
-        objectWillChange.send()
+        let publisher = objectWillChange
+        if Thread.isMainThread { publisher.send() } else { DispatchQueue.main.async { publisher.send() } }
         #endif
-        lock.lock(); map[id] = nil; lock.unlock()
         onChange?()
     }
 }

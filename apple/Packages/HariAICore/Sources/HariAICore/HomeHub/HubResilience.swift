@@ -4,11 +4,22 @@ import Foundation
 /// Portable pieces of the hub listener's hardening, so they are tested on Windows. HubListener (Network.framework, Mac only) uses them.
 public enum HubTimeouts {
     /// A client that sends nothing for this long while we read its request is dropped.
+    /// The whole request (head and body) must arrive within this long, however slowly the bytes trickle in.
+    public static let requestRead: TimeInterval = 15
     public static let readIdle: TimeInterval = 30
     /// While streaming an answer, no line for this long (the model is silent or the phone is gone) ends the connection.
     public static let streamIdle: TimeInterval = 120
     /// Hard cap for one connection, whatever happens.
     public static let hardCap: TimeInterval = 600
+}
+
+/// A thread-safe one-way flag ("the request has been read").
+public final class HubFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var on = false
+    public init() {}
+    public func set() { lock.lock(); on = true; lock.unlock() }
+    public var isSet: Bool { lock.lock(); defer { lock.unlock() }; return on }
 }
 
 public enum HubConnectionLimits {
