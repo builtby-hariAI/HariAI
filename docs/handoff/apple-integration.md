@@ -1,7 +1,7 @@
 <!-- Built by Hari - MIT License -->
 # Apple integration: what the Mac compiles and checks
 
-Branch `feat/apple-integration` = `feat/apple-core` + `fix/apple-review` + `feat/apple-nearby-face` + `feat/apple-voice-timers` + `feat/ios-app` + `feat/apple-home-hub`, plus the glue below. Per-branch detail stays in `review-fixes.md`, `nearby-face.md`, `voice-timers.md`, `ios-app.md`, `home-hub.md`, `windows-precompile.md`. Windows results are in the commit message and the section at the end.
+Branch `feat/apple-integration` = `feat/apple-core` + `fix/apple-review` + `feat/apple-nearby-face` + `feat/apple-voice-timers` + `feat/ios-app` + `feat/apple-home-hub` + `feat/apple-stats-consumer` + `feat/apple-setup-profile` + `feat/apple-dock-model`, plus the glue below. Also read `stats-consumer.md`, `setup-profile-swift.md`, `dock-model.md`. Per-branch detail stays in `review-fixes.md`, `nearby-face.md`, `voice-timers.md`, `ios-app.md`, `home-hub.md`, `windows-precompile.md`. Windows results are in the commit message and the section at the end.
 
 ## Glue added in this branch (never compiled with SwiftUI/Apple frameworks)
 - `HariAICore/Face/VoiceFaceLink.swift` (portable, tested): Voice -> Face. Mic level drives the face while listening, speaker level while speaking, 0 otherwise; Game Mode pause shows `sleep`.
@@ -9,6 +9,11 @@ Branch `feat/apple-integration` = `feat/apple-core` + `fix/apple-review` + `feat
 - `apple/App/AppModel.swift`: builds `TimerScheduler` (file `timers.json`), `EventKitReminderStore`, `VoiceSession`, `TimerWakeObserver`, `HariNotificationPresenter`; `faceLevel`, `faceStyle`, `talkDown/talkUp/talkCancel`; spoken questions use the same router and tools as chat. Kept the Mac's a8638be `setRole` fix.
 - `apple/App/FaceView.swift` is now a thin wrapper over `HariFace` (the placeholder and its own `FaceState` enum are gone; `FaceState` is HariAICore's, with `.sleep`). `RootView`, `ChatView` (hold-to-talk), `iOS/ChatScreen` (mic button, `hariai://talk` starts listening), `IOSRootView` updated.
 - `project.yml` + `HariAI-Mac.entitlements`: Reminders usage strings and `com.apple.security.personal-information.reminders`.
+
+- iOS `HTTPHubControl` now speaks the hub API: `/api/control/{targets,stats?target=,game_mode,open_app}`, bodies `{target,active}` and `{target,app}`, stats `{target,stats}` (tests in `HTTPHubControlTests`). Name clashes with Core fixed (`SendProgress`, `HubControlFailure`, `SendError`, `CaptureReminderError`).
+- App lock: if the passcode is removed later, the lock switches itself off with a visible warning instead of locking the owner out.
+- Hub hardening (`HomeHub/HubResilience.swift`, used by `HubListener`, Mac only): at most 16 open connections (6 per address), 30 s read idle, 120 s stream idle, 10 min hard cap, and a listener that fails after ready restarts with 1/2/4/8/16/30 s backoff and reports status via `onStatus`. Check on the Mac: kill and restore Wi-Fi/Tailscale, status line follows.
+- Dock: `Dock/DockAdapters.swift` maps real `VoicePhase`, `HariTimer`, `ReminderItem`, `StatsLink`/`DeviceStats` onto the dock inputs (tested). Providers over actors and MediaRemote/PCMSensors stay in the app.
 
 ## Not wired yet (the Mac does this)
 - Home hub: `HubHost` implementation, `HubCore` + `HubListener` start/stop from Settings "Devices" (see `home-hub.md` step 2). Add the hub token to pairing and replace `NoTokenSource` in `IOSServices.swift`.
