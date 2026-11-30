@@ -28,8 +28,8 @@ async function pair(A, B, o = {}) {
   await A.svc.start();
   let setCode; const codeP = new Promise((r) => (setCode = r));
   let setInit; const initP = new Promise((r) => (setInit = r));
-  A.svc.openPairing({ onCode: setCode, approve: async () => initP });
-  return B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: () => codeP, ...o });
+  A.svc.openPairing({ peerRole: 'satellite', onCode: setCode, approve: async () => initP });
+  return B.svc.pairWith({ peerRole: 'hub', host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: () => codeP, ...o });
 }
 const stop = (...ds) => Promise.all(ds.map((d) => d.svc.stop()));
 const mem = (d) => fs.readFileSync(d.memoryPath, 'utf8');
@@ -86,8 +86,8 @@ test('pairing v2: both sides commit before either reveals; both show the same di
   const codes = [];
   const plain = await recordPlain(async () => {
     await A.svc.start();
-    A.svc.openPairing({ onCode: (c) => codes.push(c), approve: async () => codes[1] });
-    await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: (c) => codes.push(c), promptCode: async () => codes[0] });
+    A.svc.openPairing({ peerRole: 'satellite', onCode: (c) => codes.push(c), approve: async () => codes[1] });
+    await B.svc.pairWith({ peerRole: 'hub', host: '127.0.0.1', port: A.svc.port, onCode: (c) => codes.push(c), promptCode: async () => codes[0] });
   });
   assert.deepEqual(plain.map((m) => m.t), ['pair-commit', 'pair-commit-r', 'pair-i', 'pair-r']);
   assert.ok(!('eph' in plain[0]) && !('eph' in plain[1]), 'commitments carry no key share');
@@ -102,7 +102,7 @@ test('pairing v2: both sides commit before either reveals; both show the same di
 test('pairing v2 rejects a reveal that does not match its commitment, and one that arrives early', async () => {
   // (1) responder side: a client that reveals a different share than it committed
   const R = device('R'); await R.svc.start();
-  R.svc.openPairing({ onCode: () => {}, approve: async () => '000000' });
+  R.svc.openPairing({ peerRole: 'satellite', onCode: () => {}, approve: async () => '000000' });
   let sock = net.connect({ host: '127.0.0.1', port: R.svc.port }); await new Promise((r) => sock.once('connect', r));
   let conn = new C.Conn(sock);
   await conn.sendJSON({ t: 'pair-commit', v: 2, c: Buffer.alloc(32, 7).toString('base64') });
@@ -111,7 +111,7 @@ test('pairing v2 rejects a reveal that does not match its commitment, and one th
   await assert.rejects(conn.recv(2000));
   assert.equal(R.svc.listPeers().length, 0);
   // (2) responder side: the reveal is sent before the responder committed (pipelined)
-  R.svc.openPairing({ onCode: () => {}, approve: async () => '000000' });
+  R.svc.openPairing({ peerRole: 'satellite', onCode: () => {}, approve: async () => '000000' });
   sock = net.connect({ host: '127.0.0.1', port: R.svc.port }); await new Promise((r) => sock.once('connect', r));
   conn = new C.Conn(sock);
   const e = C.newEphemeral(); const n = Buffer.alloc(16, 2);
@@ -120,7 +120,7 @@ test('pairing v2 rejects a reveal that does not match its commitment, and one th
   await conn.sendJSON({ t: 'pair-i', eph: e.pub.toString('base64'), n: n.toString('base64') });
   await assert.rejects(conn.recv(2000));
   // (3) responder side: a reveal as the very first message is not a pairing at all
-  R.svc.openPairing({ onCode: () => {}, approve: async () => '000000' });
+  R.svc.openPairing({ peerRole: 'satellite', onCode: () => {}, approve: async () => '000000' });
   sock = net.connect({ host: '127.0.0.1', port: R.svc.port }); await new Promise((r) => sock.once('connect', r));
   conn = new C.Conn(sock);
   await conn.sendJSON({ t: 'pair-i', eph: e.pub.toString('base64'), n: n.toString('base64') });
@@ -138,7 +138,7 @@ test('pairing v2 rejects a reveal that does not match its commitment, and one th
   });
   await new Promise((r) => fake.listen(0, '127.0.0.1', r));
   const I = device('I');
-  await assert.rejects(I.svc.pairWith({ host: '127.0.0.1', port: fake.address().port, promptCode: async () => '000000' }), /commitment mismatch/);
+  await assert.rejects(I.svc.pairWith({ peerRole: 'hub', host: '127.0.0.1', port: fake.address().port, promptCode: async () => '000000' }), /commitment mismatch/);
   // (5) initiator side: the responder's reveal is already waiting before the initiator reveals
   const fake2 = net.createServer(async (s) => {
     const fc = new C.Conn(s);
@@ -151,7 +151,7 @@ test('pairing v2 rejects a reveal that does not match its commitment, and one th
     } catch { /* closed */ } finally { setTimeout(() => s.destroy(), 300); }
   });
   await new Promise((r) => fake2.listen(0, '127.0.0.1', r));
-  await assert.rejects(I.svc.pairWith({ host: '127.0.0.1', port: fake2.address().port, promptCode: async () => '000000' }), /before ours|bad pair/);
+  await assert.rejects(I.svc.pairWith({ peerRole: 'hub', host: '127.0.0.1', port: fake2.address().port, promptCode: async () => '000000' }), /before ours|bad pair/);
   assert.equal(I.svc.listPeers().length, 0);
   fake.close(); fake2.close();
   await stop(R, I);

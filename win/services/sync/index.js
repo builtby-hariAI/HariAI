@@ -796,6 +796,7 @@ function createSyncService(opts) {
     disable() { isEnabled = false; closePairing(); return this.stop(); },
     async start() {
       requireEnabled();
+      if (server) return server.address().port; // already listening: never a second, unclosable listener
       let bindHost = explicitHost;
       boundTailscale = false; boundLan = false;
       if (!bindHost) {

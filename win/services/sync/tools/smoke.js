@@ -39,7 +39,7 @@ const tryConnect = (host, port) => new Promise((resolve) => {
   console.log(`Check with:  netstat -ano | findstr :${port}`);
   console.log(`\nTo pair from another device on your tailnet: open HariAI > Settings > Devices, choose "Pair", enter ${st.self.ip} and port ${port}.`);
   console.log('A 6-digit code appears here; type it on the other device, then answer y below.');
-  svc.openPairing({
+  svc.openPairing({ peerRole: 'satellite',
     timeoutMs: SECONDS * 1000,
     onCode: (code) => console.log(`\nPairing code: ${code}`),
     approve: ({ peerName }) => new Promise((resolve) => {

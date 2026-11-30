@@ -111,8 +111,8 @@ async function liveScenarios() {
     await A.svc.start();
     let setCode; const codeP = new Promise((r) => (setCode = r));
     let setInit; const initP = new Promise((r) => (setInit = r));
-    A.svc.openPairing({ onCode: setCode, approve: async () => initP });
-    await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: () => codeP });
+    A.svc.openPairing({ peerRole: 'satellite', onCode: setCode, approve: async () => initP });
+    await B.svc.pairWith({ peerRole: 'hub', host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: () => codeP });
   };
   const seed = (d) => {
     fs.writeFileSync(d.memoryPath, '- likes tea (source: owner, date: 2026-11-01)\n');
@@ -246,9 +246,9 @@ async function liveShapesV2() {
     const H = device('H', { provider: createMockProvider({ reply: () => 'one two' }) }); const S = device('S');
     await H.svc.start();
     let setCode; const codeP = new Promise((r) => (setCode = r)); let setInit; const initP = new Promise((r) => (setInit = r));
-    H.svc.openPairing({ onCode: setCode, approve: async () => initP });
+    H.svc.openPairing({ peerRole: 'satellite', onCode: setCode, approve: async () => initP });
     rec = [];
-    await S.svc.pairWith({ host: '127.0.0.1', port: H.svc.port, onCode: setInit, promptCode: () => codeP });
+    await S.svc.pairWith({ peerRole: 'hub', host: '127.0.0.1', port: H.svc.port, onCode: setInit, promptCode: () => codeP });
     out.pairing_v2 = rec.map((m) => ({ t: m.t, keys: keys(m) })); rec = null;
     fs.writeFileSync(H.memoryPath, '- likes tea (source: owner, date: 2026-11-01)\n');
     fs.writeFileSync(path.join(H.notesDir, 'a.md'), 'hello');
