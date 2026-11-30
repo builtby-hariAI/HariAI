@@ -1,0 +1,4 @@
+# Private by default: a generated profile must never be committed.
+personality.md
+personality.meta.json
+*.personality.md
