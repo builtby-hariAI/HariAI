@@ -1,0 +1,4559 @@
+{
+ "cases": [
+  {
+   "name": "valid connected",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "valid hub mac",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "valid friend hub",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "friend-pc",
+     "name": "Friend PC",
+     "kind": "pc"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "local",
+     "fallback": null,
+     "localModelEnabled": true,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "valid standalone",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "none",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "valid standalone local brain",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "local",
+     "fallback": null,
+     "localModelEnabled": true,
+     "localModel": "llama3",
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "not an object (string)",
+   "profile": "nope",
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "",
+      "code": "not_object",
+      "message": "profile must be an object"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "not an object (array)",
+   "profile": [],
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "",
+      "code": "not_object",
+      "message": "profile must be an object"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "not an object (null)",
+   "profile": null,
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "",
+      "code": "not_object",
+      "message": "profile must be an object"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "unknown top key",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    },
+    "extra": 1
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "extra",
+      "code": "unknown_key",
+      "message": "unknown key extra"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "bad version",
+   "profile": {
+    "version": 1,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "version",
+      "code": "bad_version",
+      "message": "expected version 2"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "missing version",
+   "profile": {
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "version",
+      "code": "bad_version",
+      "message": "expected version 2"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "device not object",
+   "profile": {
+    "version": 2,
+    "device": "x",
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "device",
+      "code": "bad_type",
+      "message": "device must be an object"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "device id empty",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "device.id",
+      "code": "bad_value",
+      "message": "device id must be a short string or null"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "device id too long",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "device.id",
+      "code": "bad_value",
+      "message": "device id must be a short string or null"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "device id 200 ok",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "device id number",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": 5,
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "device.id",
+      "code": "bad_value",
+      "message": "device id must be a short string or null"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "device kind bad",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "tablet"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "device.kind",
+      "code": "bad_value",
+      "message": "kind must be pc, mac, phone or null"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "device kind phone",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "phone"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "role bad",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "boss",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "role",
+      "code": "bad_role",
+      "message": "role must be one of hub, connected, standalone"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "role missing",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "role",
+      "code": "bad_role",
+      "message": "role must be one of hub, connected, standalone"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hub not object",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": "mac",
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub",
+      "code": "bad_type",
+      "message": "hub must be an object or null"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hub id missing",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "tailscaleName": "x"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub.id",
+      "code": "bad_value",
+      "message": "hub.id is required when a hub is set"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hub tailscaleName empty",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub.tailscaleName",
+      "code": "bad_value",
+      "message": "tailscaleName must be a string or null"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hub lanAddress weird",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "10.0.0.1 /x"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub.lanAddress",
+      "code": "bad_value",
+      "message": "lanAddress looks wrong"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hub lanAddress ipv6 ok",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "fe80::1"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hub lanAddress null ok",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": null
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "connected without hub",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub",
+      "code": "hub_required",
+      "message": "a connected device needs to know which device is the hub"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "standalone with hub",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "none",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub",
+      "code": "hub_not_allowed",
+      "message": "a standalone device has no hub"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hub pointing at other hub",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "hub",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub",
+      "code": "hub_is_other",
+      "message": "a hub device cannot point at a different hub"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hub pointing at itself",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "hub",
+    "hub": {
+     "id": "pc-1",
+     "tailscaleName": null,
+     "lanAddress": null
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hub with null ids both",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": null,
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "hub",
+    "hub": {
+     "id": "x"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub",
+      "code": "hub_is_other",
+      "message": "a hub device cannot point at a different hub"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "transports missing",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "transports",
+      "code": "bad_type",
+      "message": "transports needs boolean tailscale and lan"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "transports not boolean",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": "yes"
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "transports",
+      "code": "bad_type",
+      "message": "transports needs boolean tailscale and lan"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "no transport connected",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": false,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "transports",
+      "code": "no_transport",
+      "message": "at least one transport is needed to reach other devices"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "no transport standalone ok",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": false,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "none",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "sync not object",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": [],
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "sync",
+      "code": "bad_type",
+      "message": "sync must be an object"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "sync item missing",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "sync.notes",
+      "code": "bad_value",
+      "message": "notes must be true or false"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "sync item string",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": "yes",
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "sync.notes",
+      "code": "bad_value",
+      "message": "notes must be true or false"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "sync unknown item",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true,
+     "photos": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "sync.photos",
+      "code": "unknown_key",
+      "message": "unknown sync item"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "standalone with sync",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "none",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "sync",
+      "code": "sync_needs_peers",
+      "message": "a standalone device has nothing to sync with"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain not object",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": 3,
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain",
+      "code": "bad_type",
+      "message": "brain must be an object"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain primary bad",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "gpt",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.primary",
+      "code": "bad_value",
+      "message": "unknown brain"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain fallback none",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "none",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.fallback",
+      "code": "bad_value",
+      "message": "unknown fallback brain"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain fallback bad",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "zzz",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.fallback",
+      "code": "bad_value",
+      "message": "unknown fallback brain"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain fallback same",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "home",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.fallback",
+      "code": "same_as_primary",
+      "message": "fallback must differ from primary"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain localModelEnabled not bool",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": "no",
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.localModelEnabled",
+      "code": "bad_value",
+      "message": "must be true or false"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain localModel empty",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": "",
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.localModel",
+      "code": "bad_value",
+      "message": "localModel must be a model name or null"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain keyRef secret sk-",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": "sk-abc123"
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.keyRef",
+      "code": "secret_in_profile",
+      "message": "keyRef must be the name of a stored key, never the key itself"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain keyRef secret ghp_",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": "ghp_abc"
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.keyRef",
+      "code": "secret_in_profile",
+      "message": "keyRef must be the name of a stored key, never the key itself"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain keyRef secret xoxb-",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": "xoxb-1"
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.keyRef",
+      "code": "secret_in_profile",
+      "message": "keyRef must be the name of a stored key, never the key itself"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain keyRef secret AIza",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": "AIzaSy"
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.keyRef",
+      "code": "secret_in_profile",
+      "message": "keyRef must be the name of a stored key, never the key itself"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain keyRef private key",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": "x BEGIN RSA PRIVATE KEY x"
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.keyRef",
+      "code": "secret_in_profile",
+      "message": "keyRef must be the name of a stored key, never the key itself"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain keyRef normal name",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "own-key",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": "my-key"
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "brain keyRef sk in middle ok",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "own-key",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": "my-sk-key"
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "own-key without keyRef",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "own-key",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.keyRef",
+      "code": "key_ref_required",
+      "message": "own-key needs a keyRef (name of the key in the OS credential store)"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "own-key fallback without keyRef",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "own-key",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.keyRef",
+      "code": "key_ref_required",
+      "message": "own-key needs a keyRef (name of the key in the OS credential store)"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "local brain but models off",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "local",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.localModelEnabled",
+      "code": "local_not_enabled",
+      "message": "local brain chosen but local models are off"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "local fallback but models off",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "local",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.localModelEnabled",
+      "code": "local_not_enabled",
+      "message": "local brain chosen but local models are off"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "model without enable",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": "llama3",
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain.localModel",
+      "code": "model_without_enable",
+      "message": "a local model is set but local models are off"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "home brain standalone",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain",
+      "code": "home_needs_hub",
+      "message": "home brain needs a hub"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "home fallback standalone",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": "home",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "brain",
+      "code": "home_needs_hub",
+      "message": "home brain needs a hub"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "home on hub warns",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": [
+     {
+      "path": "brain.primary",
+      "code": "home_on_hub",
+      "message": "a hub is the home brain; its own fallback or local brain is used"
+     }
+    ]
+   }
+  },
+  {
+   "name": "gameMode bad",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "stop"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "gameMode.behavior",
+      "code": "bad_value",
+      "message": "gameMode.behavior must be one of pause, light, ignore"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "gameMode missing",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "gameMode.behavior",
+      "code": "bad_value",
+      "message": "gameMode.behavior must be one of pause, light, ignore"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "gameMode light",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "light"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "pcManager not bool",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": 1
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "pcManager.enabled",
+      "code": "bad_value",
+      "message": "must be true or false"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "privacy not object",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": null,
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "privacy",
+      "code": "bad_type",
+      "message": "privacy must be an object"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "logDays negative",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": -1,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "privacy.logDays",
+      "code": "bad_value",
+      "message": "logDays must be 0 to 365"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "logDays 365",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 365,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "logDays 366",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 366,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "privacy.logDays",
+      "code": "bad_value",
+      "message": "logDays must be 0 to 365"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "logDays fraction",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 1.5,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "privacy.logDays",
+      "code": "bad_value",
+      "message": "logDays must be 0 to 365"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "logDays string",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": "30",
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "privacy.logDays",
+      "code": "bad_value",
+      "message": "logDays must be 0 to 365"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "logDays zero",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 0,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "encryption not bool",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": "on"
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "privacy.encryption",
+      "code": "bad_value",
+      "message": "encryption must be true or false"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "encryption off with personality",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": false
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "privacy.encryption",
+      "code": "encryption_required",
+      "message": "personality and chat history may only sync with encryption on"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "encryption off chat history only",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": false
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": false
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "privacy.encryption",
+      "code": "encryption_required",
+      "message": "personality and chat history may only sync with encryption on"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "encryption off, no sensitive sync",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": false
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "updates bad channel",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "nightly",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "updates",
+      "code": "bad_value",
+      "message": "updates needs channel (stable|beta) and daily (boolean)"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "updates daily not bool",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": "daily"
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "updates",
+      "code": "bad_value",
+      "message": "updates needs channel (stable|beta) and daily (boolean)"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "updates missing",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    }
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "updates",
+      "code": "bad_value",
+      "message": "updates needs channel (stable|beta) and daily (boolean)"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "many errors",
+   "profile": {
+    "version": 2,
+    "device": 8,
+    "role": "x",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": 1,
+    "sync": 2,
+    "brain": 3,
+    "gameMode": 4,
+    "pcManager": 5,
+    "privacy": 6,
+    "updates": 7
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "device",
+      "code": "bad_type",
+      "message": "device must be an object"
+     },
+     {
+      "path": "role",
+      "code": "bad_role",
+      "message": "role must be one of hub, connected, standalone"
+     },
+     {
+      "path": "transports",
+      "code": "bad_type",
+      "message": "transports needs boolean tailscale and lan"
+     },
+     {
+      "path": "sync",
+      "code": "bad_type",
+      "message": "sync must be an object"
+     },
+     {
+      "path": "brain",
+      "code": "bad_type",
+      "message": "brain must be an object"
+     },
+     {
+      "path": "gameMode.behavior",
+      "code": "bad_value",
+      "message": "gameMode.behavior must be one of pause, light, ignore"
+     },
+     {
+      "path": "pcManager.enabled",
+      "code": "bad_value",
+      "message": "must be true or false"
+     },
+     {
+      "path": "privacy",
+      "code": "bad_type",
+      "message": "privacy must be an object"
+     },
+     {
+      "path": "updates",
+      "code": "bad_value",
+      "message": "updates needs channel (stable|beta) and daily (boolean)"
+     }
+    ],
+    "warnings": []
+   }
+  }
+ ]
+}

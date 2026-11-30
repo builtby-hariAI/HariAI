@@ -1,0 +1,8699 @@
+{
+ "cases": [
+  {
+   "name": "hari mac full",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "hari"
+    },
+    {
+     "op": "answer",
+     "value": "mac"
+    },
+    {
+     "op": "preview",
+     "opts": {
+      "deviceId": "mac-1"
+     }
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "mac-1",
+      "deviceName": "Mac mini"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hari",
+     "state": {
+      "answers": {
+       "preset": "hari"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "mac",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "mac"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "preview",
+     "opts": {
+      "deviceId": "mac-1"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "mac-1",
+        "name": null,
+        "kind": "mac"
+       },
+       "role": "hub",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "mac",
+       "review": true
+      },
+      "index": 2,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "mac-1",
+      "deviceName": "Mac mini"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "mac-1",
+        "name": "Mac mini",
+        "kind": "mac"
+       },
+       "role": "hub",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "hari pc full",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "hari"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "pc-1"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hari",
+     "state": {
+      "answers": {
+       "preset": "hari"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc",
+       "review": true
+      },
+      "index": 2,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "pc-1"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "pc-1",
+        "name": null,
+        "kind": "pc"
+       },
+       "role": "connected",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "home",
+        "fallback": "claude-cli",
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": false,
+       "errors": [
+        {
+         "path": "hub",
+         "code": "hub_required",
+         "message": "a connected device needs to know which device is the hub"
+        }
+       ],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "hari phone",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "hari"
+    },
+    {
+     "op": "answer",
+     "value": "phone"
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish"
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hari",
+     "state": {
+      "answers": {
+       "preset": "hari"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "phone",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "phone"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "phone",
+       "review": true
+      },
+      "index": 2,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": null,
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": null,
+        "name": null,
+        "kind": "pc"
+       },
+       "role": "connected",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "home",
+        "fallback": "claude-cli",
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": false,
+       "errors": [
+        {
+         "path": "hub",
+         "code": "hub_required",
+         "message": "a connected device needs to know which device is the hub"
+        }
+       ],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "friend full",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "friend"
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "f-1",
+      "deviceName": "Friend PC"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "friend",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "friend",
+       "review": true
+      },
+      "index": 1,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "f-1",
+      "deviceName": "Friend PC"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "f-1",
+        "name": "Friend PC",
+        "kind": "pc"
+       },
+       "role": "hub",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "local",
+        "fallback": null,
+        "localModelEnabled": true,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "custom connected",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": "connected"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "mac-1",
+      "tailscaleName": "mac-mini",
+      "lanAddress": "10.0.0.5"
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": false,
+      "personality": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModel": "llama3"
+     }
+    },
+    {
+     "op": "answer",
+     "value": "light"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 14,
+      "encryption": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "beta",
+      "daily": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "dev-1",
+      "deviceName": "My device"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "connected",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "mac-1",
+      "tailscaleName": "mac-mini",
+      "lanAddress": "10.0.0.5"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "mac-1",
+        "tailscaleName": "mac-mini",
+        "lanAddress": "10.0.0.5"
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 4,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "mac-1",
+        "tailscaleName": "mac-mini",
+        "lanAddress": "10.0.0.5"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 5,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "sync",
+      "index": 5,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": false,
+      "personality": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "mac-1",
+        "tailscaleName": "mac-mini",
+        "lanAddress": "10.0.0.5"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       }
+      },
+      "index": 6,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "brain",
+      "index": 6,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModel": "llama3"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "mac-1",
+        "tailscaleName": "mac-mini",
+        "lanAddress": "10.0.0.5"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       }
+      },
+      "index": 7,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "game-mode",
+      "index": 7,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "light",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "mac-1",
+        "tailscaleName": "mac-mini",
+        "lanAddress": "10.0.0.5"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light"
+      },
+      "index": 8,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "privacy",
+      "index": 8,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 14,
+      "encryption": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "mac-1",
+        "tailscaleName": "mac-mini",
+        "lanAddress": "10.0.0.5"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       }
+      },
+      "index": 9,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "updates",
+      "index": 9,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "beta",
+      "daily": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "mac-1",
+        "tailscaleName": "mac-mini",
+        "lanAddress": "10.0.0.5"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": false
+       }
+      },
+      "index": 10,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 10,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "mac-1",
+        "tailscaleName": "mac-mini",
+        "lanAddress": "10.0.0.5"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": false
+       },
+       "review": true
+      },
+      "index": 10,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 10,
+      "total": 11,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "dev-1",
+      "deviceName": "My device"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "dev-1",
+        "name": "My device",
+        "kind": "pc"
+       },
+       "role": "connected",
+       "hub": {
+        "id": "mac-1",
+        "tailscaleName": "mac-mini",
+        "lanAddress": "10.0.0.5"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": "llama3",
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "light"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": false
+       }
+      },
+      "validation": {
+       "ok": false,
+       "errors": [
+        {
+         "path": "brain.localModel",
+         "code": "model_without_enable",
+         "message": "a local model is set but local models are off"
+        }
+       ],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "custom hub",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": "hub"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": false,
+      "personality": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModel": "llama3"
+     }
+    },
+    {
+     "op": "answer",
+     "value": "light"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 14,
+      "encryption": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "beta",
+      "daily": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "dev-1",
+      "deviceName": "My device"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hub",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "sync",
+      "index": 4,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": false,
+      "personality": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       }
+      },
+      "index": 5,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "brain",
+      "index": 5,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModel": "llama3"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       }
+      },
+      "index": 6,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "game-mode",
+      "index": 6,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "light",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light"
+      },
+      "index": 7,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "privacy",
+      "index": 7,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 14,
+      "encryption": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       }
+      },
+      "index": 8,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "updates",
+      "index": 8,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "beta",
+      "daily": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": false
+       }
+      },
+      "index": 9,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 9,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": false
+       },
+       "review": true
+      },
+      "index": 9,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 9,
+      "total": 10,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "dev-1",
+      "deviceName": "My device"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "dev-1",
+        "name": "My device",
+        "kind": "pc"
+       },
+       "role": "hub",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": "llama3",
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "light"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": false
+       }
+      },
+      "validation": {
+       "ok": false,
+       "errors": [
+        {
+         "path": "brain.localModel",
+         "code": "model_without_enable",
+         "message": "a local model is set but local models are off"
+        }
+       ],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "custom standalone",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": "standalone"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "local",
+      "fallback": null,
+      "localModel": "llama3"
+     }
+    },
+    {
+     "op": "answer",
+     "value": "light"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 14,
+      "encryption": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "beta",
+      "daily": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "dev-1",
+      "deviceName": "My device"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "standalone",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "brain",
+      "index": 4,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "local",
+      "fallback": null,
+      "localModel": "llama3"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "local",
+        "fallback": null,
+        "localModel": "llama3"
+       }
+      },
+      "index": 5,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "game-mode",
+      "index": 5,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "light",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "local",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light"
+      },
+      "index": 6,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "privacy",
+      "index": 6,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 14,
+      "encryption": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "local",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       }
+      },
+      "index": 7,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "updates",
+      "index": 7,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "beta",
+      "daily": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "local",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": false
+       }
+      },
+      "index": 8,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 8,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "local",
+        "fallback": null,
+        "localModel": "llama3"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": false
+       },
+       "review": true
+      },
+      "index": 8,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 8,
+      "total": 9,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "dev-1",
+      "deviceName": "My device"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "dev-1",
+        "name": "My device",
+        "kind": "pc"
+       },
+       "role": "standalone",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "local",
+        "fallback": null,
+        "localModelEnabled": true,
+        "localModel": "llama3",
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "light"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 14,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": false
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "custom brain local fallback",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "mac"
+    },
+    {
+     "op": "answer",
+     "value": "standalone"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": false,
+      "lan": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "claude-cli",
+      "fallback": "local"
+     }
+    },
+    {
+     "op": "answer",
+     "value": "ignore"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 0,
+      "encryption": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "d"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "mac",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "standalone",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": false,
+      "lan": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone",
+       "transports": {
+        "tailscale": false,
+        "lan": true
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "brain",
+      "index": 4,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "claude-cli",
+      "fallback": "local"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone",
+       "transports": {
+        "tailscale": false,
+        "lan": true
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": "local"
+       }
+      },
+      "index": 5,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "game-mode",
+      "index": 5,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "ignore",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone",
+       "transports": {
+        "tailscale": false,
+        "lan": true
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": "local"
+       },
+       "game-mode": "ignore"
+      },
+      "index": 6,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "privacy",
+      "index": 6,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 0,
+      "encryption": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone",
+       "transports": {
+        "tailscale": false,
+        "lan": true
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": "local"
+       },
+       "game-mode": "ignore",
+       "privacy": {
+        "logDays": 0,
+        "encryption": false
+       }
+      },
+      "index": 7,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "updates",
+      "index": 7,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "stable",
+      "daily": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone",
+       "transports": {
+        "tailscale": false,
+        "lan": true
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": "local"
+       },
+       "game-mode": "ignore",
+       "privacy": {
+        "logDays": 0,
+        "encryption": false
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "index": 8,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 8,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone",
+       "transports": {
+        "tailscale": false,
+        "lan": true
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": "local"
+       },
+       "game-mode": "ignore",
+       "privacy": {
+        "logDays": 0,
+        "encryption": false
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       },
+       "review": true
+      },
+      "index": 8,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 8,
+      "total": 9,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "d"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "d",
+        "name": null,
+        "kind": "mac"
+       },
+       "role": "standalone",
+       "hub": null,
+       "transports": {
+        "tailscale": false,
+        "lan": true
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": "local",
+        "localModelEnabled": true,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "ignore"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 0,
+        "encryption": false
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "custom own-key without keyRef -> invalid",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": "standalone"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "own-key"
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pause"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 30,
+      "encryption": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish"
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "standalone",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "brain",
+      "index": 4,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "own-key"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "own-key"
+       }
+      },
+      "index": 5,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "game-mode",
+      "index": 5,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pause",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "own-key"
+       },
+       "game-mode": "pause"
+      },
+      "index": 6,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "privacy",
+      "index": 6,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "own-key"
+       },
+       "game-mode": "pause",
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       }
+      },
+      "index": 7,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "updates",
+      "index": 7,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "stable",
+      "daily": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "own-key"
+       },
+       "game-mode": "pause",
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "index": 8,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 8,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "brain": {
+        "primary": "own-key"
+       },
+       "game-mode": "pause",
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       },
+       "review": true
+      },
+      "index": 8,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 8,
+      "total": 9,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": null,
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": null,
+        "name": null,
+        "kind": "pc"
+       },
+       "role": "standalone",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "own-key",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": false,
+       "errors": [
+        {
+         "path": "brain.keyRef",
+         "code": "key_ref_required",
+         "message": "own-key needs a keyRef (name of the key in the OS credential store)"
+        }
+       ],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "custom connected, hub from wrong kind",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": "connected"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "h",
+      "lanAddress": null
+     }
+    },
+    {
+     "op": "preview"
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "connected",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "h",
+      "lanAddress": null
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "h",
+        "lanAddress": null
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 4,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "preview",
+     "opts": null,
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": null,
+        "name": null,
+        "kind": "pc"
+       },
+       "role": "connected",
+       "hub": {
+        "id": "h",
+        "tailscaleName": null,
+        "lanAddress": null
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "none",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "invalid answers rejected",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "nope"
+    },
+    {
+     "op": "answer",
+     "value": "hari"
+    },
+    {
+     "op": "answer",
+     "value": "tablet"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": false
+    },
+    {
+     "op": "answer",
+     "value": "x"
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "answer",
+     "value": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "nope",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "error": "pick hari, friend or custom",
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hari",
+     "state": {
+      "answers": {
+       "preset": "hari"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "tablet",
+     "state": {
+      "answers": {
+       "preset": "hari"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": "pick pc, mac or phone",
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": false,
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": "confirm to finish",
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "x",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": "confirm to finish",
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc",
+       "review": true
+      },
+      "index": 2,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc",
+       "review": true
+      },
+      "index": 2,
+      "done": true
+     },
+     "error": "already finished",
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "invalid custom answers",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "robot"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": "boss"
+    },
+    {
+     "op": "answer",
+     "value": "hub"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": false,
+      "lan": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "gpt"
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "none"
+     }
+    },
+    {
+     "op": "answer",
+     "value": "stop"
+    },
+    {
+     "op": "answer",
+     "value": "light"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 1.5,
+      "encryption": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 400,
+      "encryption": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 1,
+      "encryption": "y"
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "x",
+      "daily": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "beta",
+      "daily": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": false
+    },
+    {
+     "op": "answer",
+     "value": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "robot",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": "pick pc, mac or phone",
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "boss",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": "pick hub, connected or standalone",
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hub",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": false,
+      "lan": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": "turn on Tailscale or LAN",
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": "turn on Tailscale or LAN",
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "sync",
+      "index": 4,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": "choose yes or no for each item",
+     "current": {
+      "id": "sync",
+      "index": 4,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       }
+      },
+      "index": 5,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "brain",
+      "index": 5,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "gpt"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       }
+      },
+      "index": 5,
+      "done": false
+     },
+     "error": "pick a brain",
+     "current": {
+      "id": "brain",
+      "index": 5,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "primary": "none"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       }
+      },
+      "index": 6,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "game-mode",
+      "index": 6,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "stop",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       }
+      },
+      "index": 6,
+      "done": false
+     },
+     "error": "pick pause, light or ignore",
+     "current": {
+      "id": "game-mode",
+      "index": 6,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "light",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       },
+       "game-mode": "light"
+      },
+      "index": 7,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "privacy",
+      "index": 7,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 1.5,
+      "encryption": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       },
+       "game-mode": "light"
+      },
+      "index": 7,
+      "done": false
+     },
+     "error": "set log days and encryption",
+     "current": {
+      "id": "privacy",
+      "index": 7,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 400,
+      "encryption": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 400,
+        "encryption": true
+       }
+      },
+      "index": 8,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "updates",
+      "index": 8,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "logDays": 1,
+      "encryption": "y"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 400,
+        "encryption": true
+       }
+      },
+      "index": 8,
+      "done": false
+     },
+     "error": "pick a channel and daily on/off",
+     "current": {
+      "id": "updates",
+      "index": 8,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "x",
+      "daily": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 400,
+        "encryption": true
+       }
+      },
+      "index": 8,
+      "done": false
+     },
+     "error": "pick a channel and daily on/off",
+     "current": {
+      "id": "updates",
+      "index": 8,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "channel": "beta",
+      "daily": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 400,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": true
+       }
+      },
+      "index": 9,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 9,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": false,
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 400,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": true
+       }
+      },
+      "index": 9,
+      "done": false
+     },
+     "error": "confirm to finish",
+     "current": {
+      "id": "review",
+      "index": 9,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "none"
+       },
+       "game-mode": "light",
+       "privacy": {
+        "logDays": 400,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": true
+       },
+       "review": true
+      },
+      "index": 9,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 9,
+      "total": 10,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "invalid hub answers",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": "connected"
+    },
+    {
+     "op": "answer",
+     "value": null
+    },
+    {
+     "op": "answer",
+     "value": "mac"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": ""
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": 5
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "ok"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "connected",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": null,
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": "the hub needs an id",
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "mac",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": "the hub needs an id",
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": ""
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": "the hub needs an id",
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": 5
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": "the hub needs an id",
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "ok"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "ok"
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 4,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "back and forth",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "hari"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "answer",
+     "value": "friend"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "mac"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hari",
+     "state": {
+      "answers": {
+       "preset": "hari"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "hari"
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 3,
+      "done": false,
+      "canGoBack": false,
+      "answer": "hari",
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "hari"
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 3,
+      "done": false,
+      "canGoBack": false,
+      "answer": "hari",
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "friend",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "answer": "friend",
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "mac",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac"
+      },
+      "index": 1,
+      "done": false
+     },
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "answer": "mac",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac"
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 10,
+      "done": false,
+      "canGoBack": false,
+      "answer": "custom",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac"
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 10,
+      "done": false,
+      "canGoBack": false,
+      "answer": "custom",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac"
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 10,
+      "done": false,
+      "canGoBack": false,
+      "answer": "custom",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac"
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 10,
+      "done": false,
+      "canGoBack": false,
+      "answer": "custom",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "back at start",
+   "actions": [
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "answer",
+     "value": "friend"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "friend",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "answer": "friend",
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "answer": "friend",
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "change preset prunes answers",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": "standalone"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": true
+     }
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "answer",
+     "value": "hari"
+    },
+    {
+     "op": "answer",
+     "value": "mac"
+    },
+    {
+     "op": "preview",
+     "opts": {
+      "deviceId": "x"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "standalone",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "brain",
+      "index": 4,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       }
+      },
+      "index": 3,
+      "done": false
+     },
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "answer": {
+       "tailscale": true,
+       "lan": true
+      },
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       }
+      },
+      "index": 2,
+      "done": false
+     },
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "answer": "standalone",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       }
+      },
+      "index": 1,
+      "done": false
+     },
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "answer": "pc",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       }
+      },
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 9,
+      "done": false,
+      "canGoBack": false,
+      "answer": "custom",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hari",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "answer": "pc",
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "mac",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "mac"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "preview",
+     "opts": {
+      "deviceId": "x"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "x",
+        "name": null,
+        "kind": "mac"
+       },
+       "role": "hub",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "claude-cli",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "change role prunes hub and sync",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": "connected"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "h1"
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": true
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     }
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "answer",
+     "value": "standalone"
+    },
+    {
+     "op": "preview"
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "connected",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "h1"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "h1"
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 4,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "h1"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       }
+      },
+      "index": 5,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "sync",
+      "index": 5,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "memory": true,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "h1"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       },
+       "sync": {
+        "memory": true,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       }
+      },
+      "index": 6,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "brain",
+      "index": 6,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "h1"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       },
+       "sync": {
+        "memory": true,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       }
+      },
+      "index": 5,
+      "done": false
+     },
+     "current": {
+      "id": "sync",
+      "index": 5,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "answer": {
+       "memory": true,
+       "notes": false,
+       "settings": false,
+       "chatHistory": false,
+       "personality": false
+      },
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "h1"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       },
+       "sync": {
+        "memory": true,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "current": {
+      "id": "transports",
+      "index": 4,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "answer": {
+       "tailscale": true,
+       "lan": true
+      },
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "h1"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       },
+       "sync": {
+        "memory": true,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       }
+      },
+      "index": 3,
+      "done": false
+     },
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "answer": {
+       "id": "h1"
+      },
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "h1"
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       },
+       "sync": {
+        "memory": true,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       }
+      },
+      "index": 2,
+      "done": false
+     },
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "answer": "connected",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "standalone",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       }
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "answer": {
+       "tailscale": true,
+       "lan": true
+      },
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "preview",
+     "opts": null,
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": null,
+        "name": null,
+        "kind": "pc"
+       },
+       "role": "standalone",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "none",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "change role to hub keeps rest",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "answer",
+     "value": "mac"
+    },
+    {
+     "op": "answer",
+     "value": "standalone"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     }
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "answer",
+     "value": "hub"
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": true
+     }
+    },
+    {
+     "op": "preview",
+     "opts": {
+      "deviceId": "h"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "mac",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "standalone",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": false
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "brain",
+      "index": 4,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 3,
+      "done": false
+     },
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "answer": {
+       "tailscale": true,
+       "lan": false
+      },
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "standalone",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 2,
+      "done": false
+     },
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 9,
+      "done": false,
+      "canGoBack": true,
+      "answer": "standalone",
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hub",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       }
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 3,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "answer": {
+       "tailscale": true,
+       "lan": false
+      },
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "tailscale": true,
+      "lan": true
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "mac",
+       "role": "hub",
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "sync",
+      "index": 4,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "preview",
+     "opts": {
+      "deviceId": "h"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "h",
+        "name": null,
+        "kind": "mac"
+       },
+       "role": "hub",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": true
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "none",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "answer after done",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "friend"
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "answer",
+     "value": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "friend",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "friend",
+       "review": true
+      },
+      "index": 1,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "friend",
+       "review": true
+      },
+      "index": 1,
+      "done": true
+     },
+     "error": "already finished",
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "friend",
+       "review": true
+      },
+      "index": 1,
+      "done": false
+     },
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "friend",
+       "review": true
+      },
+      "index": 1,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "back from done then review again",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "friend"
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "z"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "friend",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "friend",
+       "review": true
+      },
+      "index": 1,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "friend",
+       "review": true
+      },
+      "index": 1,
+      "done": false
+     },
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "friend",
+       "review": true
+      },
+      "index": 1,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "z"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "z",
+        "name": null,
+        "kind": "pc"
+       },
+       "role": "hub",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "local",
+        "fallback": null,
+        "localModelEnabled": true,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "review needs true",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "friend"
+    },
+    {
+     "op": "answer",
+     "value": false
+    },
+    {
+     "op": "answer",
+     "value": "yes"
+    },
+    {
+     "op": "answer",
+     "value": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "friend",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": false,
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": "confirm to finish",
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "yes",
+     "state": {
+      "answers": {
+       "preset": "friend"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": "confirm to finish",
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "friend",
+       "review": true
+      },
+      "index": 1,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 1,
+      "total": 2,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "preview mid-way custom",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "custom"
+    },
+    {
+     "op": "preview"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "preview"
+    },
+    {
+     "op": "answer",
+     "value": "connected"
+    },
+    {
+     "op": "preview",
+     "opts": {
+      "deviceId": "q",
+      "deviceName": "Q"
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "hub-9",
+      "tailscaleName": "h9"
+     }
+    },
+    {
+     "op": "preview"
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "custom",
+     "state": {
+      "answers": {
+       "preset": "custom"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "preview",
+     "opts": null,
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": null,
+        "name": null,
+        "kind": null
+       },
+       "role": "standalone",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "none",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "role",
+      "index": 2,
+      "total": 10,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "preview",
+     "opts": null,
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": null,
+        "name": null,
+        "kind": "pc"
+       },
+       "role": "standalone",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "none",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    },
+    {
+     "op": "answer",
+     "value": "connected",
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected"
+      },
+      "index": 3,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "hub",
+      "index": 3,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "preview",
+     "opts": {
+      "deviceId": "q",
+      "deviceName": "Q"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "q",
+        "name": "Q",
+        "kind": "pc"
+       },
+       "role": "connected",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "none",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": false,
+       "errors": [
+        {
+         "path": "hub",
+         "code": "hub_required",
+         "message": "a connected device needs to know which device is the hub"
+        }
+       ],
+       "warnings": []
+      }
+     }
+    },
+    {
+     "op": "answer",
+     "value": {
+      "id": "hub-9",
+      "tailscaleName": "h9"
+     },
+     "state": {
+      "answers": {
+       "preset": "custom",
+       "device-kind": "pc",
+       "role": "connected",
+       "hub": {
+        "id": "hub-9",
+        "tailscaleName": "h9"
+       }
+      },
+      "index": 4,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "transports",
+      "index": 4,
+      "total": 11,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "role",
+       "hub",
+       "transports",
+       "sync",
+       "brain",
+       "game-mode",
+       "privacy",
+       "updates",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "preview",
+     "opts": null,
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": null,
+        "name": null,
+        "kind": "pc"
+       },
+       "role": "connected",
+       "hub": {
+        "id": "hub-9",
+        "tailscaleName": "h9",
+        "lanAddress": null
+       },
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": false,
+        "notes": false,
+        "settings": false,
+        "chatHistory": false,
+        "personality": false
+       },
+       "brain": {
+        "primary": "none",
+        "fallback": null,
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "stable",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": true,
+       "errors": [],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "hari mac to pc by back",
+   "actions": [
+    {
+     "op": "answer",
+     "value": "hari"
+    },
+    {
+     "op": "answer",
+     "value": "mac"
+    },
+    {
+     "op": "back"
+    },
+    {
+     "op": "answer",
+     "value": "pc"
+    },
+    {
+     "op": "answer",
+     "value": true
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "p"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "op": "start",
+     "state": {
+      "answers": {},
+      "index": 0,
+      "done": false
+     },
+     "current": {
+      "id": "preset",
+      "index": 0,
+      "total": 2,
+      "done": false,
+      "canGoBack": false,
+      "steps": [
+       "preset",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "hari",
+     "state": {
+      "answers": {
+       "preset": "hari"
+      },
+      "index": 1,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "mac",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "mac"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "back",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "mac"
+      },
+      "index": 1,
+      "done": false
+     },
+     "current": {
+      "id": "device-kind",
+      "index": 1,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "answer": "mac",
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": "pc",
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc"
+      },
+      "index": 2,
+      "done": false
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": false,
+      "canGoBack": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "answer",
+     "value": true,
+     "state": {
+      "answers": {
+       "preset": "hari",
+       "device-kind": "pc",
+       "review": true
+      },
+      "index": 2,
+      "done": true
+     },
+     "error": null,
+     "current": {
+      "id": "review",
+      "index": 2,
+      "total": 3,
+      "done": true,
+      "canGoBack": true,
+      "answer": true,
+      "steps": [
+       "preset",
+       "device-kind",
+       "review"
+      ]
+     }
+    },
+    {
+     "op": "finish",
+     "opts": {
+      "deviceId": "p"
+     },
+     "result": {
+      "profile": {
+       "version": 2,
+       "device": {
+        "id": "p",
+        "name": null,
+        "kind": "pc"
+       },
+       "role": "connected",
+       "hub": null,
+       "transports": {
+        "tailscale": true,
+        "lan": false
+       },
+       "sync": {
+        "memory": true,
+        "notes": true,
+        "settings": true,
+        "chatHistory": true,
+        "personality": true
+       },
+       "brain": {
+        "primary": "home",
+        "fallback": "claude-cli",
+        "localModelEnabled": false,
+        "localModel": null,
+        "keyRef": null
+       },
+       "gameMode": {
+        "behavior": "pause"
+       },
+       "pcManager": {
+        "enabled": true
+       },
+       "privacy": {
+        "logDays": 30,
+        "encryption": true
+       },
+       "updates": {
+        "channel": "beta",
+        "daily": true
+       }
+      },
+      "validation": {
+       "ok": false,
+       "errors": [
+        {
+         "path": "hub",
+         "code": "hub_required",
+         "message": "a connected device needs to know which device is the hub"
+        }
+       ],
+       "warnings": []
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
