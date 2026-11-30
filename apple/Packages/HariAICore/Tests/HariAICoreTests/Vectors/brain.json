@@ -1066,7 +1066,11 @@
           "role": "user",
           "contentBytes": 2
         },
-        "max_tokens": 1
+        "max_tokens": 1,
+        "systemGenerated": {
+          "char": "s",
+          "count": 100001
+        }
       },
       "expect": {
         "ok": false,

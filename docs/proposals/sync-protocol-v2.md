@@ -17,7 +17,7 @@ Conventions: every "smaller", "sorted", "larger" compares UTF-8 bytes (same as t
 
 Plaintext frames, then the encrypted channel for `pair-ok`:
 
-1. I -> R `{t:'pair-commit', v:2, c}` with `c = base64(sha256("hariai-pair2-I" || eph_I || n_I))`
+1. I -> R `{t:'pair-commit', v:2, c}` with `c = base64(sha256(eph_I || n_I))` (the v1 commitment, byte for byte, so a v1 responder can verify it)
 2. R -> I `{t:'pair-commit-r', v:2, c}` with `c = base64(sha256("hariai-pair2-R" || eph_R || n_R))`
 3. I -> R `{t:'pair-i', eph, n}` (reveal)
 4. R verifies the reveal against `c` from step 1, then R -> I `{t:'pair-r', eph, n}` (reveal)
@@ -27,7 +27,14 @@ Neither side reveals before it holds the other's commitment. Abort (close, no pa
 
 Transcript `T = eph_I || n_I || eph_R || n_R`. Keys: `sessionKeys(dh, empty salt, "pair2" || T)`. Digits: first 6 decimal digits of `sha256("hariai-sas/2" || T)` (uint32 big-endian mod 10^6, zero padded). Pair key: `hkdf(secret, salt=T, info="hariai-pairkey/2")`. Both devices show the same 6 digits, both people type the digits shown on the OTHER device, both sides compare and only then exchange `pair-ok {id, name}` (encrypted). Roles are recorded locally as in v1.
 
-Fallback: an initiator that sends `pair-commit` with `v:2` and gets `pair-r` (a v1 responder reveals at once) continues as v1 pairing, unless it is configured to require v2 (`requireV2Pairing`), then it aborts. A v1 initiator (no `v`) against a v2 responder gets v1 behaviour.
+Version negotiation for pairing (decided BEFORE any key is derived; the agreed version is bound into the keys, the SAS and the pair key through the labels `pair2`, `hariai-sas/2`, `hariai-pairkey/2`; a v1 run uses the v1 labels, so two devices that disagree on the version derive different digits and the pairing fails at the SAS):
+
+- The announcement is the `v:2` field of the FIRST frame. The initiator's commitment is the v1 hash, so no side has to restart: a pairing window allows one attempt, and a restart against a v1 responder would be impossible.
+- v2 responder + `pair-commit` with `v:2` -> `pair-commit-r` (v2 run).
+- v1 responder (ignores `v`) -> `pair-r` at once. A v2 initiator continues as v1 (it verifies nothing more than v1 does) unless `requireV2Pairing` is set, then it aborts.
+- v2 responder + `pair-commit` WITHOUT `v` (a v1 initiator, or a v2 initiator whose announcement was removed) -> v1 run, but the reveal is marked `{t:'pair-r', eph, n, max:2}`. v1 initiators ignore unknown fields. A v2 initiator that receives `pair-r` with `max:2` ABORTS ("downgrade refused") before it reveals: two v2 devices never end up in v1 by accident or by a middlebox that drops `v`.
+- Honest limit: frames before the SAS are not authenticated, so an active attacker who strips BOTH `v` and `max` forces a v1 run. That run still ends in the v1 SAS, which it cannot match (no better than v1 itself); `requireV2Pairing` removes even that.
+- After pairing, the agreed version is stored as the peer's `proto` (2 only for a v2 run). Later sessions are authenticated by the pair key and negotiate with `caps` as in section 1.
 
 ## 3. Memory v2
 
