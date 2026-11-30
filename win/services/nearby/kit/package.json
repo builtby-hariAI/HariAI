@@ -1,0 +1,16 @@
+{
+  "name": "@builtbyhari/nearby",
+  "version": "0.1.0",
+  "description": "Nearby share for apps Built by Hari: LocalSend protocol v2 (own implementation) plus a Taildrop adapter. Node built-ins only.",
+  "author": "Built by Hari",
+  "license": "MIT",
+  "//": "Built by Hari - MIT License",
+  "private": true,
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/protocol.test.js test/safe-name.test.js test/server.test.js test/transfer.test.js test/tailscale.test.js test/interfaces.test.js"
+  }
+}
