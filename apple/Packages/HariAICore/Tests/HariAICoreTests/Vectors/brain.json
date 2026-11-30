@@ -1,0 +1,1077 @@
+{
+  "spec": 1,
+  "errorCodes": [
+    "game_mode",
+    "not_open",
+    "no_model",
+    "model_unavailable",
+    "busy",
+    "bad_request",
+    "too_large",
+    "internal"
+  ],
+  "parseRequest": [
+    {
+      "name": "minimal request",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ],
+        "max_tokens": 10
+      },
+      "expect": {
+        "ok": true,
+        "req": {
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "maxTokens": 10,
+          "stream": true
+        }
+      }
+    },
+    {
+      "name": "string content and text blocks join",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              },
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 1,
+        "system": "s",
+        "stream": false
+      },
+      "expect": {
+        "ok": true,
+        "req": {
+          "system": "s",
+          "messages": [
+            {
+              "role": "user",
+              "content": "ab"
+            }
+          ],
+          "maxTokens": 1,
+          "stream": false
+        }
+      }
+    },
+    {
+      "name": "system role is not allowed in messages",
+      "input": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "x"
+          }
+        ],
+        "max_tokens": 1
+      },
+      "expect": {
+        "ok": false,
+        "code": "bad_request"
+      }
+    },
+    {
+      "name": "non-text block rejected",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "image"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 1
+      },
+      "expect": {
+        "ok": false,
+        "code": "bad_request"
+      }
+    },
+    {
+      "name": "empty messages",
+      "input": {
+        "messages": [],
+        "max_tokens": 1
+      },
+      "expect": {
+        "ok": false,
+        "code": "bad_request"
+      }
+    },
+    {
+      "name": "201 messages is too_large",
+      "input": {
+        "messagesGenerated": {
+          "count": 201,
+          "role": "user",
+          "content": "a"
+        },
+        "max_tokens": 1
+      },
+      "expect": {
+        "ok": false,
+        "code": "too_large"
+      }
+    },
+    {
+      "name": "200 messages is fine",
+      "input": {
+        "messagesGenerated": {
+          "count": 200,
+          "role": "user",
+          "content": "a"
+        },
+        "max_tokens": 1
+      },
+      "expect": {
+        "ok": true,
+        "req": {
+          "messages": [
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            },
+            {
+              "role": "user",
+              "content": "a"
+            }
+          ],
+          "maxTokens": 1,
+          "stream": true
+        }
+      }
+    },
+    {
+      "name": "two 700 KiB messages exceed 1 MiB",
+      "input": {
+        "messagesGenerated": {
+          "count": 2,
+          "role": "user",
+          "contentBytes": 716800
+        },
+        "max_tokens": 1
+      },
+      "expect": {
+        "ok": false,
+        "code": "too_large"
+      }
+    },
+    {
+      "name": "max_tokens 0",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ],
+        "max_tokens": 0
+      },
+      "expect": {
+        "ok": false,
+        "code": "bad_request"
+      }
+    },
+    {
+      "name": "max_tokens 32768 ok",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ],
+        "max_tokens": 32768
+      },
+      "expect": {
+        "ok": true,
+        "req": {
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "maxTokens": 32768,
+          "stream": true
+        }
+      }
+    },
+    {
+      "name": "max_tokens 32769",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ],
+        "max_tokens": 32769
+      },
+      "expect": {
+        "ok": false,
+        "code": "bad_request"
+      }
+    },
+    {
+      "name": "max_tokens fractional",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ],
+        "max_tokens": 1.5
+      },
+      "expect": {
+        "ok": false,
+        "code": "bad_request"
+      }
+    },
+    {
+      "name": "max_tokens missing",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "bad_request"
+      }
+    },
+    {
+      "name": "system too long",
+      "input": {
+        "messagesGenerated": {
+          "count": 1,
+          "role": "user",
+          "contentBytes": 2
+        },
+        "max_tokens": 1
+      },
+      "expect": {
+        "ok": false,
+        "code": "bad_request"
+      }
+    }
+  ]
+}

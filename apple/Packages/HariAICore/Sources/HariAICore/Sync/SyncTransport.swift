@@ -116,6 +116,9 @@ public final class MemoryConnection: FramedConnection, @unchecked Sendable {
 
     public init() {}
 
+    /// A frame that already arrived and has not been read (pairing v2 refuses a reveal that is waiting too early).
+    public var hasPendingFrames: Bool { lock.lock(); defer { lock.unlock() }; return !queue.isEmpty }
+
     public static func pair() -> (MemoryConnection, MemoryConnection) {
         let a = MemoryConnection(), b = MemoryConnection()
         a.peer = b; b.peer = a

@@ -193,7 +193,7 @@ final class SyncEndToEndTests: XCTestCase {
 
     override func setUp() { net = Net(); gameMode.set(false) }
 
-    private func device(_ name: String, hubNames: [String] = [], provider: Brain? = nil, extensions: Bool = false,
+    private func device(_ name: String, hubNames: [String] = [], provider: Brain? = nil, extensions: Bool = false, protocolVersion: Int = 1,
                         confirmWipe: Bool = true) -> Device {
         let root = tempDir("dev-\(name)")
         let memory = MemoryStore(url: root.appendingPathComponent("memory.md"))
@@ -204,7 +204,7 @@ final class SyncEndToEndTests: XCTestCase {
         let trasher = FakeTrasher()
         let config = SyncService.Config(memory: memory, notes: notes, settings: SettingsStoreSyncAdapter(store: settings), hubNames: hubNames,
                                         provider: provider, gameMode: { flag.get() ?? false },
-                                        extensions: extensions, trasher: trasher, confirmWipe: { confirmWipe })
+                                        extensions: extensions, trasher: trasher, confirmWipe: { confirmWipe }, protocolVersion: protocolVersion)
         let svc = SyncService(store: store, config: config, enabled: true, connector: net.connector())
         net.services[name] = svc
         return Device(name: name, service: svc, memory: memory, notes: notes, store: store, settings: settings, root: root, trasher: trasher)

@@ -1,0 +1,80 @@
+{
+  "spec": 1,
+  "cases": [
+    { "name": "union, newest first",
+      "local": "- Likes tea (source: owner, date: 2026-11-01)\n",
+      "remote": "- Has a dog called Biscuit (source: claude, date: 2026-11-02)\n",
+      "merged": "- Has a dog called Biscuit (source: claude, date: 2026-11-02)\n- Likes tea (source: owner, date: 2026-11-01)\n" },
+    { "name": "same fact, newer date wins (case and spaces ignored, winner text kept)",
+      "local": "- Likes Tea (source: local, date: 2026-11-01)\n",
+      "remote": "- likes  tea (source: claude, date: 2026-11-05)\n",
+      "merged": "- likes  tea (source: claude, date: 2026-11-05)\n" },
+    { "name": "same fact, same date: owner beats claude beats local",
+      "local": "- Wakes at 6 (source: claude, date: 2026-11-03)\n",
+      "remote": "- Wakes at 6 (source: owner, date: 2026-11-03)\n",
+      "merged": "- Wakes at 6 (source: owner, date: 2026-11-03)\n" },
+    { "name": "other lines come first, then a blank line, then entries; CRLF accepted",
+      "local": "# Memory\r\n- X (source: owner, date: 2026-01-01)\r\n",
+      "remote": "",
+      "merged": "# Memory\n\n- X (source: owner, date: 2026-01-01)\n" },
+    { "name": "both empty",
+      "local": "", "remote": "", "merged": "" },
+    { "name": "same date: sorted by fact text",
+      "local": "- B (source: owner, date: 2026-02-01)\n- A (source: owner, date: 2026-02-01)\n",
+      "remote": "- C (source: local, date: 2026-03-01)\n",
+      "merged": "- C (source: local, date: 2026-03-01)\n- A (source: owner, date: 2026-02-01)\n- B (source: owner, date: 2026-02-01)\n" },
+    { "real_pending": true, "name": "order is UTF-8 byte order (= code point order), NOT UTF-16: U+FF5E sorts before U+1F600",
+      "local": "- \ud83d\ude00 (source: owner, date: 2026-02-01)\n",
+      "remote": "- \uff5e (source: owner, date: 2026-02-01)\n",
+      "merged": "- \uff5e (source: owner, date: 2026-02-01)\n- \ud83d\ude00 (source: owner, date: 2026-02-01)\n" },
+    { "real_pending": true, "name": "other lines are sorted by UTF-8 bytes too",
+      "local": "# \ud83d\ude00 b\n",
+      "remote": "# \uff5e a\n",
+      "merged": "# \uff5e a\n# \ud83d\ude00 b\n\n" },
+    { "real_pending": true, "name": "a tab counts as a space for 'same fact' (only U+0020 and U+0009 collapse); owner wins on equal date",
+      "local": "- a\tb  c (source: local, date: 2026-02-01)\n",
+      "remote": "- A B C (source: owner, date: 2026-02-01)\n",
+      "merged": "- A B C (source: owner, date: 2026-02-01)\n" },
+    { "real_pending": true, "name": "NBSP is NOT a space: these are two different facts",
+      "local": "- a\u00a0b (source: owner, date: 2026-02-01)\n",
+      "remote": "- a b (source: owner, date: 2026-02-01)\n",
+      "merged": "- a b (source: owner, date: 2026-02-01)\n- a\u00a0b (source: owner, date: 2026-02-01)\n" },
+    { "real_pending": true, "name": "same fact, same date, same source: the smaller text (UTF-8 bytes) wins",
+      "local": "- Tea (source: owner, date: 2026-02-01)\n",
+      "remote": "- tea (source: owner, date: 2026-02-01)\n",
+      "merged": "- Tea (source: owner, date: 2026-02-01)\n" }
+  ],
+  "parse": {
+    "valid": [
+      { "line": "- Likes tea (source: owner, date: 2026-11-01)", "entry": { "fact": "Likes tea", "source": "owner", "date": "2026-11-01" } },
+      { "line": "- Uses (brackets) in a fact (source: local, date: 2026-11-02)", "entry": { "fact": "Uses (brackets) in a fact", "source": "local", "date": "2026-11-02" } }
+    ],
+    "accepted_entries": [
+      { "fact": "call 123456789012", "source": "owner", "date": "2026-11-01", "why": "12 digits is not a card number" },
+      { "fact": "date is 2026-02-30", "source": "owner", "date": "2026-02-30", "why": "date is shape-checked only (YYYY-MM-DD), not a calendar check" },
+      { "fact": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀", "source": "owner", "date": "2026-11-01", "why": "500 code points (1000 UTF-16 units) is allowed" }
+    ],
+    "invalid_lines": [
+      "Likes tea (source: owner, date: 2026-11-01)",
+      "- Likes tea (source: robot, date: 2026-11-01)",
+      "- Likes tea (source: owner, date: 01-11-2026)",
+      "- Likes tea"
+    ],
+    "rejected_entries": [
+      { "entry": { "fact": "", "source": "owner", "date": "2026-11-01" }, "reason": "fact is required" },
+      { "entry": { "fact": "password: hunter2", "source": "owner", "date": "2026-11-01" }, "reason": "fact looks like a secret; memory never stores those" },
+      { "entry": { "fact": "card 4111111111111111", "source": "owner", "date": "2026-11-01" }, "reason": "fact looks like a secret; memory never stores those" },
+      { "entry": { "fact": "two\nlines", "source": "owner", "date": "2026-11-01" }, "reason": "fact must be one line, max 500 chars" },
+      { "entry": { "fact": "ok", "source": "friend", "date": "2026-11-01" }, "reason": "source must be claude, local or owner" },
+      { "entry": { "fact": "ok", "source": "owner", "date": "yesterday" }, "reason": "date must be YYYY-MM-DD" },
+      { "entry": { "fact": "ref abc1234567890123456", "source": "owner", "date": "2026-11-01" }, "reason": "fact looks like a secret; memory never stores those" },
+      { "entry": { "fact": "card 4111 1111 1111 1111", "source": "owner", "date": "2026-11-01" }, "reason": "fact looks like a secret; memory never stores those" },
+      { "entry": { "fact": "card 4111-1111-1111-1111", "source": "owner", "date": "2026-11-01" }, "reason": "fact looks like a secret; memory never stores those" },
+      { "entry": { "fact": "number 12345678901234567890", "source": "owner", "date": "2026-11-01" }, "reason": "fact looks like a secret; memory never stores those" },
+      { "entry": { "fact": "TOKEN = abc", "source": "owner", "date": "2026-11-01" }, "reason": "fact looks like a secret; memory never stores those" },
+      { "entry": { "fact": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀", "source": "owner", "date": "2026-11-01" }, "reason": "fact must be one line, max 500 chars" },
+      { "entry": { "fact": "ok", "source": "constructor", "date": "2026-11-01" }, "reason": "source must be claude, local or owner" },
+      { "entry": { "fact": "\u00a0", "source": "owner", "date": "2026-11-01" }, "reason": null }
+    ]
+  }
+}

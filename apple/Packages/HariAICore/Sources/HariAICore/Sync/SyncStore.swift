@@ -17,6 +17,10 @@ public enum Roles {
 
     /// Sensitive data never flows satellite to satellite.
     public static func sensitiveAllowed(me: DeviceRole, peer: DeviceRole) -> Bool { !(me == .satellite && peer == .satellite) }
+
+    /// The pure rule as the Node side states it (an unknown peer role passes it). `SyncService.plan` is stricter on purpose:
+    /// it sends nothing sensitive to a peer whose role was never recorded.
+    public static func sensitiveAllowed(me: DeviceRole, peer: DeviceRole?) -> Bool { !(me == .satellite && peer == .satellite) }
 }
 
 /// Device names are cleaned the same way on every platform: ASCII word characters, space, dot and dash, 40 characters
@@ -41,6 +45,19 @@ public struct PeerRecord: Codable, Equatable, Sendable {
     public var caps: [String]
     /// "wipe" or "unpair" while a notice is waiting to be delivered (spec addition, only with `Config.extensions`).
     public var pending: String?
+    /// The peer's protocol version as we learned it (a v2 pairing, a caps exchange, or a received v2 offer). nil = unknown = v1.
+    public var proto: Int?
+    /// When the pending notice was queued (ISO 8601), for the "waiting to be wiped" list.
+    public var pendingSince: String?
+}
+
+/// A wipe or unpair notice that has not been delivered yet (protocol v2: a wipe stays queued until delivered or cancelled).
+public struct PendingNotice: Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var kind: String
+    public var since: String?
+    public var hasAddress: Bool
 }
 
 /// A fact deleted from memory.md, kept in Trash for 90 days.
@@ -150,7 +167,20 @@ public final class SyncStore: @unchecked Sendable {
     /// The peer's role is a LOCAL record, set when the user pairs (or changes it here). It is never read from a message.
     public func setPeerRole(_ id: String, _ role: DeviceRole?) { updatePeer(id) { $0.role = role } }
 
-    public func setPending(_ id: String, _ kind: String) { updatePeer(id) { $0.pending = kind } }
+    public func setPending(_ id: String, _ kind: String) {
+        updatePeer(id) { $0.pending = kind; if $0.pendingSince == nil { $0.pendingSince = TimeStamp.now() } }
+    }
+
+    /// Queued wipe/unpair notices, for the Settings list. A wipe stays here until it is delivered or the person cancels it.
+    public func pendingList() -> [PendingNotice] {
+        pendingPeers().sorted { $0.name < $1.name }.compactMap { p in
+            p.pending.map { PendingNotice(id: p.id, name: p.name, kind: $0, since: p.pendingSince, hasAddress: p.host != nil && p.port != nil) }
+        }
+    }
+
+    /// Where this store keeps its files (the protocol v2 sidecars live next to them).
+    public var directory: URL { dir }
+    public func nowMs() -> Double { now() }
 
     public func removePeer(_ id: String) {
         locked {
@@ -204,6 +234,9 @@ public final class SyncStore: @unchecked Sendable {
 
     public func revoke(notes p: String) { locked { if var t = _state.notes[p] { t.r = max(now(), t.d + 1); _state.notes[p] = t } } }
     public func revoke(fact k: String) { locked { if var t = _state.memory[k] { t.r = max(now(), t.d + 1); _state.memory[k] = t } } }
+
+    /// The note tombstones (pruned), for the paged v2 list.
+    public func noteTombstones() -> [String: Tombstone] { locked { pruneTombstones(); return _state.notes } }
 
     public func exportTombs() -> JSONValue {
         locked {

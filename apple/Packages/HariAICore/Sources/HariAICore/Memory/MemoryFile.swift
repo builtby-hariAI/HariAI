@@ -48,8 +48,9 @@ public enum MemoryFormat {
     public static func parse(_ text: String) -> ParsedMemory {
         var entries: [MemoryEntry] = []
         var other: [String] = []
-        for raw in text.components(separatedBy: "\n") {
-            var line = raw
+        // Split by Character: "\r\n" is ONE Character in Swift, and components(separatedBy: "\n") does not split it on every platform.
+        for raw in text.split(maxSplits: Int.max, omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" }) {
+            var line = String(raw)
             if line.hasSuffix("\r") { line.removeLast() }
             let ns = line as NSString
             let range = NSRange(location: 0, length: ns.length)
@@ -77,16 +78,23 @@ public enum MemoryFormat {
         return nil
     }
 
-    /// Case- and space-insensitive key, the same as the Node side.
+    /// Same-fact key (kit spec memory-and-actions.md): trim and collapse ONLY U+0020 and U+0009 (a no-break space is an ordinary
+    /// character), then Unicode default lower-casing. Works on scalars, so a space followed by a combining mark is not glued.
     public static func factKey(_ fact: String) -> String {
-        fact.trimmingCharacters(in: .whitespacesAndNewlines)
-            .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ").lowercased()
+        var out = String.UnicodeScalarView()
+        var pendingSpace = false
+        for u in fact.unicodeScalars {
+            if u == " " || u == "\u{9}" { pendingSpace = !out.isEmpty; continue }
+            if pendingSpace { out.append(" "); pendingSpace = false }
+            out.append(u)
+        }
+        return String(out).lowercased()
     }
 
     private static func better(_ a: MemoryEntry, _ b: MemoryEntry) -> MemoryEntry {
         if a.date != b.date { return a.date > b.date ? a : b }
         if a.source.rank != b.source.rank { return a.source.rank > b.source.rank ? a : b }
-        return (a.fact == b.fact || a.fact.jsLess(than: b.fact)) ? a : b
+        return (a.fact == b.fact || a.fact.byteLess(than: b.fact)) ? a : b
     }
 
     /// Union by fact; newer date wins, tie goes owner > claude > local. Deterministic output (non-entry lines first,
@@ -95,25 +103,26 @@ public enum MemoryFormat {
     public static func merge(local: String, remote: String, tombs: [String: Tombstone] = [:]) -> MemoryMergeResult {
         let l = parse(local), r = parse(remote)
         var byKey: [String: MemoryEntry] = [:]
+        var order: [String] = []   // first-seen order, so `removed` and `revived` come out in the same order as the Node side
         for e in l.entries + r.entries {
             let k = factKey(e.fact)
-            if let cur = byKey[k] { byKey[k] = better(cur, e) } else { byKey[k] = e }
+            if let cur = byKey[k] { byKey[k] = better(cur, e) } else { byKey[k] = e; order.append(k) }
         }
         var removed: [MemoryEntry] = []
         var revived: [String] = []
-        for (k, e) in byKey {
-            guard let t = tombs[k], t.d > t.r else { continue }
+        for k in order {
+            guard let e = byKey[k], let t = tombs[k], t.d > t.r else { continue }
             if e.date > TimeStamp.utcDay(ms: t.d) { revived.append(k) } else { byKey[k] = nil; removed.append(e) }
         }
         let entries = byKey.values.sorted { a, b in
             if a.date != b.date { return a.date > b.date }
-            return a.fact.jsLess(than: b.fact)
+            return a.fact.byteLess(than: b.fact)
         }
-        let other = Array(Set(l.other + r.other)).sorted { $0.jsLess(than: $1) }
+        let other = Array(Set(l.other + r.other)).sorted { $0.byteLess(than: $1) }
         var lines = other
         if !other.isEmpty { lines.append("") }
         lines += entries.map(format)
-        return MemoryMergeResult(text: lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n", removed: removed, revived: revived.sorted())
+        return MemoryMergeResult(text: lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n", removed: removed, revived: revived)
     }
 }
 

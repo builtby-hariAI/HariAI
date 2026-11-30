@@ -19,6 +19,7 @@ let package = Package(
         .testTarget(name: "HariAICoreTests",
                     dependencies: ["HariAICore",
                                    .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.windows, .linux, .android]))],
-                    path: "Tests/HariAICoreTests"),
+                    path: "Tests/HariAICoreTests",
+                    exclude: ["Vectors"]),   // JSON vectors are read from the source tree by the tests (#filePath), not bundled
     ]
 )
