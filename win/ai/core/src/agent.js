@@ -1,0 +1,42 @@
+// Built by Hari - MIT License
+'use strict';
+const MAX_ROUNDS = 5;
+
+/**
+ * Agent loop. Yields {type:'token'|'tool_start'|'tool_end'|'done'|'error'}.
+ * After maxRounds tool rounds the model is asked once more with no tools, to wrap up.
+ * @param {{brain, toolbox, messages:object[], system?:string, maxRounds?:number, signal?:AbortSignal}} o
+ */
+async function* runAgent({ brain, toolbox, messages, system, maxRounds = MAX_ROUNDS, signal }) {
+  const convo = [...(system ? [{ role: 'system', content: system }] : []), ...messages];
+  let text = '';
+  let rounds = 0;
+  try {
+    for (let round = 0; round <= maxRounds; round++) {
+      if (toolbox.isPaused()) { yield { type: 'error', code: 'game_mode', message: 'Paused: Game Mode is on.' }; return; }
+      const last = round === maxRounds;
+      let content = '';
+      let calls = [];
+      for await (const ev of brain.chat({ messages: convo, tools: last ? [] : toolbox.definitions(), signal })) {
+        if (ev.type === 'token') { content += ev.text; yield ev; }
+        else if (ev.type === 'tool_calls' && !last) calls = ev.calls;
+      }
+      text = content;
+      if (!calls.length) break;
+      rounds++;
+      convo.push({ role: 'assistant', content, tool_calls: calls.map((c) => ({ function: { name: c.name, arguments: c.arguments } })) });
+      for (let i = 0; i < calls.length; i++) {
+        const c = calls[i];
+        const id = `r${round}c${i}`;
+        yield { type: 'tool_start', id, name: c.name, args: c.arguments };
+        const r = await toolbox.call(c.name, c.arguments);
+        yield { type: 'tool_end', id, name: c.name, ok: r.ok, result: r.ok ? r.result : r.error };
+        convo.push({ role: 'tool', tool_name: c.name, content: JSON.stringify(r.ok ? r.result : { error: r.error }) });
+      }
+    }
+    yield { type: 'done', text, rounds };
+  } catch (e) {
+    yield { type: 'error', code: 'brain', message: String(e.message || e) };
+  }
+}
+module.exports = { runAgent, MAX_ROUNDS };

@@ -4,9 +4,9 @@ hariai-config.json
 
 # --- runtime state, logs, user data
 state/
-!app/AILife/Life-Importers/state/
-app/AILife/Life-Importers/state/*
-!app/AILife/Life-Importers/state/.gitkeep
+!legacy/app/AILife/Life-Importers/state/
+legacy/app/AILife/Life-Importers/state/*
+!legacy/app/AILife/Life-Importers/state/.gitkeep
 logs/
 *.log
 *.log.*
@@ -60,9 +60,9 @@ Outputs/
 voice-samples/
 
 # --- third-party Obsidian plugin (installed from Obsidian's Community plugins, not bundled)
-vault/.obsidian/plugins/smart-second-brain/
+legacy/vault/.obsidian/plugins/smart-second-brain/
 .obsidian/plugins/smart-second-brain/
-vault/.obsidian/workspace*.json
+legacy/vault/.obsidian/workspace*.json
 
 # --- OS / editor
 Thumbs.db
@@ -71,4 +71,4 @@ desktop.ini
 .vscode/
 
 # local name list for tests\Scan-Secrets.ps1 (personal names to keep out of the repo)
-tests/name-list.txt
+legacy/tests/name-list.txt

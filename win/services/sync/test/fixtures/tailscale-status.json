@@ -1,0 +1,12 @@
+{
+  "Version": "1.80.0",
+  "BackendState": "Running",
+  "Self": { "ID": "n1", "HostName": "desk-pc", "DNSName": "desk-pc.tailnet-example.ts.net.", "OS": "windows", "UserID": 1001, "TailscaleIPs": ["100.101.102.103", "fd7a:115c:a1e0::1"], "Online": true },
+  "Peer": {
+    "k1": { "HostName": "macbook", "DNSName": "macbook.tailnet-example.ts.net.", "OS": "macOS", "UserID": 1001, "TailscaleIPs": ["100.101.102.104", "fd7a:115c:a1e0::2"], "Online": true },
+    "k2": { "HostName": "old-phone", "DNSName": "old-phone.tailnet-example.ts.net.", "OS": "iOS", "UserID": 1001, "TailscaleIPs": ["100.101.102.105"], "Online": false },
+    "k3": { "HostName": "friend-laptop", "DNSName": "friend-laptop.tailnet-example.ts.net.", "OS": "linux", "UserID": 2002, "TailscaleIPs": ["100.101.102.106"], "Online": true },
+    "k4": { "HostName": "no-ip", "DNSName": "no-ip.tailnet-example.ts.net.", "OS": "linux", "UserID": 1001, "TailscaleIPs": ["10.0.0.5"], "Online": true }
+  },
+  "User": { "1001": { "ID": 1001, "LoginName": "owner@example.com" }, "2002": { "ID": 2002, "LoginName": "friend@example.com" } }
+}

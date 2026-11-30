@@ -1,0 +1,89 @@
+{
+  "_built_by": "Built by Hari - MIT License",
+  "_note": "Tags checked against ollama.com tag pages on 2026-11-30. memGB is approximate memory needed (weights + context overhead). Entries with verified:false must be re-checked before use.",
+  "families": {
+    "standard": {
+      "label": "Standard",
+      "blurb": "Normal safety behaviour. Recommended for most people.",
+      "namespace": ""
+    },
+    "uncensored": {
+      "label": "Uncensored",
+      "blurb": "Abliterated community build: fewer refusals, no safety tuning. You are responsible for what you ask it.",
+      "namespace": "huihui_ai/"
+    }
+  },
+  "tiers": [
+    {
+      "id": "tiny",
+      "label": "Tiny (older or low-RAM PCs)",
+      "memGB": 3,
+      "params": "1.7B",
+      "standard": {
+        "tag": "qwen3:1.7b",
+        "verified": true
+      },
+      "uncensored": {
+        "tag": "huihui_ai/qwen3-abliterated:1.7b",
+        "verified": true
+      }
+    },
+    {
+      "id": "small",
+      "label": "Small (8 GB RAM, no big GPU)",
+      "memGB": 5,
+      "params": "4B",
+      "standard": {
+        "tag": "qwen3:4b",
+        "verified": true
+      },
+      "uncensored": {
+        "tag": "huihui_ai/qwen3-abliterated:4b",
+        "verified": true
+      }
+    },
+    {
+      "id": "medium",
+      "label": "Medium (8 GB GPU or 16 GB RAM)",
+      "memGB": 8,
+      "params": "8B",
+      "standard": {
+        "tag": "qwen3:8b",
+        "verified": true
+      },
+      "uncensored": {
+        "tag": "huihui_ai/qwen3-abliterated:8b",
+        "verified": true
+      }
+    },
+    {
+      "id": "large",
+      "label": "Large (12-16 GB GPU)",
+      "memGB": 12,
+      "params": "14B",
+      "standard": {
+        "tag": "qwen3:14b",
+        "verified": true
+      },
+      "uncensored": {
+        "tag": "huihui_ai/qwen3-abliterated:14b",
+        "verified": true
+      }
+    },
+    {
+      "id": "xl",
+      "label": "XL (24 GB GPU or 32 GB unified)",
+      "memGB": 24,
+      "params": "32B",
+      "standard": {
+        "tag": "qwen3:32b",
+        "verified": true
+      },
+      "uncensored": {
+        "tag": "huihui_ai/qwen3-abliterated:32b",
+        "verified": true
+      }
+    }
+  ],
+  "alternates": []
+}

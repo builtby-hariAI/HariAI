@@ -1,0 +1,58 @@
+// Built by Hari - MIT License
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { dateNow } = require('./util');
+
+const LINE = /^- (.+) \(source: (claude|local|owner), date: (\d{4}-\d{2}-\d{2})\)$/;
+const SECRET = /(password|passwd|passcode|api[ _-]?key|secret|token|private key|\bssn\b|card number|cvv|\bsk-[a-z0-9]{10,}|\b(?:\d[ -]?){13,19}\b)/i;
+
+const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+/** "my dog is Rex" -> subject "my dog"; "wifi: home" -> "wifi". Null when no clear subject. */
+function subjectOf(fact) {
+  const m = fact.match(/^(.{2,60}?)(?:\s+(?:is|are|was|lives in|works at|likes|prefers)\s+|\s*[:=]\s*)(.+)$/i);
+  return m ? norm(m[1]) : null;
+}
+const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
+
+/** memory.md per CONVENTIONS.md. Newest first. */
+class Memory {
+  constructor(file) { this.file = file; }
+
+  list() {
+    if (!fs.existsSync(this.file)) return [];
+    return fs.readFileSync(this.file, 'utf8').split('\n').map((l) => l.match(LINE)).filter(Boolean)
+      .map((m) => ({ fact: m[1], source: m[2], date: m[3] }));
+  }
+
+  /**
+   * @param {string} fact
+   * @param {'claude'|'local'|'owner'} source
+   * @returns {{status:'added'|'duplicate'|'rejected', line?:string, conflictsWith?:string[], reason?:string, undo?:object}}
+   */
+  add(fact, source = 'local', now = new Date()) {
+    fact = String(fact).replace(/\s+/g, ' ').trim();
+    if (!fact) return { status: 'rejected', reason: 'empty' };
+    if (fact.length > 300) return { status: 'rejected', reason: 'too long' };
+    if (SECRET.test(fact)) return { status: 'rejected', reason: 'looks like a secret or identifier; not stored' };
+    if (!['claude', 'local', 'owner'].includes(source)) source = 'local';
+    const existing = this.list();
+    if (existing.some((e) => norm(e.fact) === norm(fact))) return { status: 'duplicate' };
+    const subj = subjectOf(fact);
+    const conflictsWith = subj ? existing.filter((e) => subjectOf(e.fact) === subj).map((e) => e.fact) : [];
+    const line = `- ${fact} (source: ${source}, date: ${dateNow(now)})`;
+    const old = fs.existsSync(this.file) ? fs.readFileSync(this.file, 'utf8') : '';
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, line + '\n' + old);
+    return { status: 'added', line, conflictsWith, undo: { kind: 'memory_line', file: this.file, hash: hash(line) } };
+  }
+
+  /** Remove the top line if it is still the line we added. */
+  undoAdd(u) {
+    const lines = fs.readFileSync(u.file, 'utf8').split('\n');
+    if (hash(lines[0]) !== u.hash) throw new Error('memory changed since');
+    fs.writeFileSync(u.file, lines.slice(1).join('\n'));
+  }
+}
+module.exports = { Memory, LINE };

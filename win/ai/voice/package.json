@@ -1,0 +1,11 @@
+{
+  "name": "@hariai/voice",
+  "version": "0.1.0",
+  "description": "HariAI voice engine: push-to-talk, whisper.cpp STT, Kokoro TTS, OS-speech fallback.",
+  "author": "Built by Hari",
+  "license": "MIT",
+  "main": "src/index.js",
+  "private": true,
+  "scripts": { "test": "node --test \"test/*.test.js\"" },
+  "engines": { "node": ">=18" }
+}
