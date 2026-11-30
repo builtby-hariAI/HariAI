@@ -1,0 +1,28 @@
+// Built by Hari - MIT License
+// Known-answer vectors generated from services/sync/crypto.js and memory-merge.js (Node), so Swift must match byte for byte.
+enum SyncVectors {
+    static let privA = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+    static let pubA = "07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c"
+    static let privB = "65666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384"
+    static let pubB = "5714769d116bf76436ae74bc793d2c30ad1903c59ac5273805c7e2698b410c36"
+    static let secret = "c9ea6a3f79a000b60b076d4afc990b272f3f0b5aaa3f0b8713c209273e363863"
+    static let pairT = "07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c0708090a0b0c0d0e0f101112131415165714769d116bf76436ae74bc793d2c30ad1903c59ac5273805c7e2698b410c3628292a2b2c2d2e2f3031323334353637"
+    static let pairI2R = "c402063b6ab6f901507292d1e6885df7f00dc54020d296531787ff1f2a8b1718"
+    static let pairR2I = "9212271c957133385e62202c1e92141868f6376f3cdef404df933c0183bb3855"
+    static let sas = "296435"
+    static let pairKey = "f824db3c3b57c71c1e215250568fee733bd0e10c4ba6817e13da281b8c86ed64"
+    static let macR = "8e7dc3d5b43a82ea9fae98d93f2f45cff026bcd571ebe665ed47ab41eb4fc7ea"
+    static let macI = "b1dd49731f661dd7d3715964bcecb1d9d5af25eabe2800287325a7d1a2cda357"
+    static let syncT = "aabbccddeeff0011223344556677889907a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c0708090a0b0c0d0e0f101112131415165714769d116bf76436ae74bc793d2c30ad1903c59ac5273805c7e2698b410c3628292a2b2c2d2e2f3031323334353637"
+    static let syncId = "aabbccddeeff00112233445566778899"
+    static let syncI2R = "5276726e3daefccbe0feae4556b0dd16e72511da46e8edb1367d56dfc5e4b610"
+    static let syncR2I = "e830470d7344c2cb1c60ebfe15f15879d0dc658159c2d0f673d1d170fe399a02"
+    static let frame0 = "ca516342f2336435d10d9d5781ab9e17f3809eb35cbe18b69e358453d345bb433aef53"
+    static let frame0json = "{\"t\":\"offer\",\"n\":1}"
+    static let frame1 = "b17cd7ea49c5959257dcabc039916ab5c5118947ec33d060517476809c47dec5c954abbd4b053b3d5f24148a72"
+    static let frame1json = "{\"t\":\"want\",\"paths\":[\"a.md\"]}"
+    static let sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    static let memL = "# notes header\n- likes tea (source: owner, date: 2026-11-01)\n- Walks daily (source: local, date: 2026-11-05)\n- same fact (source: claude, date: 2026-11-10)\n"
+    static let memR = "- Likes  TEA (source: claude, date: 2026-11-20)\n- Same fact (source: owner, date: 2026-11-10)\n- new one (source: local, date: 2026-11-21)\n- gone (source: owner, date: 2026-10-01)\n"
+    static let memMerged = "# notes header\n\n- new one (source: local, date: 2026-11-21)\n- Likes  TEA (source: claude, date: 2026-11-20)\n- Same fact (source: owner, date: 2026-11-10)\n- Walks daily (source: local, date: 2026-11-05)\n"
+}
