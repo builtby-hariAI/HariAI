@@ -93,14 +93,16 @@ public actor TimerScheduler {
     private let notifier: TimerBackupNotifier
     private let persistence: TimerPersistence
     private let makeID: @Sendable () -> String
+    private let autoPoll: Bool
     private var loop: Task<Void, Never>?
     private var onRing: (@Sendable (HariTimer) -> Void)?
 
     public init(clock: @escaping @Sendable () -> Date = { Date() }, alarm: TimerAlarm = NoTimerAlarm(),
                 notifier: TimerBackupNotifier = NoTimerNotifier(), persistence: TimerPersistence = MemoryTimerPersistence(),
-                makeID: @escaping @Sendable () -> String = { String(UUID().uuidString.prefix(8)).lowercased() }) {
+                makeID: @escaping @Sendable () -> String = { String(UUID().uuidString.prefix(8)).lowercased() },
+                autoPoll: Bool = true) {
         self.clock = clock; self.alarm = alarm; self.notifier = notifier
-        self.persistence = persistence; self.makeID = makeID
+        self.persistence = persistence; self.makeID = makeID; self.autoPoll = autoPoll
     }
 
     /// Called whenever a timer starts ringing (the app can show a banner or speak).
@@ -202,7 +204,7 @@ public actor TimerScheduler {
     }
 
     private func ensureLoop() {
-        guard loop == nil, nextDue() != nil else { return }
+        guard autoPoll, loop == nil, nextDue() != nil else { return }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }

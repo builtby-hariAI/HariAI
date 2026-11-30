@@ -27,7 +27,7 @@ final class TimerTests: XCTestCase {
     private func make(_ clock: TestClock, _ rec: RecordingAlarm, _ p: TimerPersistence = MemoryTimerPersistence()) -> TimerScheduler {
         let ids = Ids()
         return TimerScheduler(clock: { clock.now }, alarm: rec, notifier: rec, persistence: p,
-                              makeID: { ids.n += 1; return "t\(ids.n)" })
+                              makeID: { ids.n += 1; return "t\(ids.n)" }, autoPoll: false)
     }
 
     func testRingsWhenDueAndStaysUntilDismissed() async throws {
