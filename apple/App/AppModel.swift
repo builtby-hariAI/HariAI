@@ -306,8 +306,12 @@ final class AppModel: ObservableObject {
     }
 
     func setRole(_ setting: RoleSetting) {
-        sync?.store.setRoleSetting(setting)
-        Task { await refreshPeers() }
+        let sync = sync
+        Task {
+            // SyncService is an actor, so its store is read with await from the main actor.
+            await sync?.store.setRoleSetting(setting)
+            await refreshPeers()
+        }
     }
 
     /// Show a code on this device so another device can join it.
