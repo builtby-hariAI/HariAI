@@ -34,5 +34,5 @@ function buildRoutes(s) {
     'chat:undo': (n) => s.undo(n),
   };
 }
-const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed'];
+const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'updates:changed'];
 module.exports = { buildRoutes, EVENTS };

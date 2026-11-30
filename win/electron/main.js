@@ -8,6 +8,8 @@ const { app, BrowserWindow, ipcMain, protocol, net, safeStorage, clipboard, shel
 const { SCHEME, HOST, resolveAppPath, contentType, CSP } = require('./protocol');
 const { createShell } = require('./shell');
 const { buildRoutes } = require('./routes');
+const updates = require('./update');
+const adopt = require('./adopt');
 
 const ROOT = path.join(__dirname, '..');
 const ORIGIN = `${SCHEME}://${HOST}/`;
@@ -34,6 +36,7 @@ function findOnPath(names) {
 function start() {
   let win = null;
   let hub = null;
+  let updater = null;
   const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
 
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -64,9 +67,17 @@ function start() {
       }),
       crypt: { available: () => safeStorage.isEncryptionAvailable(), encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) },
       ollamaHost: process.env.HARIAI_OLLAMA_HOST || undefined, // local addresses only (checked by the brain)
-      clipboard, openUrl: (u) => osShell.openExternal(u), appVersion: app.getVersion(), send,
+      clipboard, openUrl: (u) => osShell.openExternal(u), appVersion: app.getVersion(), send, getUpdater: () => updater,
       findClaude: () => findOnPath(process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude']),
     });
+
+    // Old Hari's Gift AI data left by PC Manager's migration: adopted once, encrypted with the Windows sign-in (DPAPI). Quiet when there is none.
+    adopt.run({ dataDir: app.getPath('userData'), crypt: { available: () => safeStorage.isEncryptionAvailable(), encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) } }).catch(() => {});
+
+    // Quiet updates: check on launch and daily, download in the background, install on the next launch, paused while Game Mode is on.
+    if (app.isPackaged || process.env.HARIAI_DEV === '1') {
+      updater = updates.start({ link: hub._link, settings: hub._settings, version: app.getVersion(), userData: app.getPath('userData'), onState: (s) => send('updates:changed', s) });
+    }
 
     const routes = buildRoutes(hub);
     for (const [ch, fn] of Object.entries(routes)) {
@@ -96,6 +107,7 @@ function start() {
   app.on('before-quit', (e) => {
     if (quitting || !hub) return;
     e.preventDefault(); quitting = true;
+    if (updater) updater.stop();
     hub.shutdown().catch(() => {}).finally(() => app.quit());
   });
   app.on('window-all-closed', () => app.quit());

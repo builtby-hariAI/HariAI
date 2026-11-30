@@ -1,0 +1,12 @@
+{
+  "name": "@builtby-hari/updater",
+  "version": "0.1.0",
+  "description": "Quiet auto-updater for GitHub Releases (Stable + Beta), Built by Hari",
+  "author": "Built by Hari",
+  "license": "MIT",
+  "main": "src/index.js",
+  "files": ["src"],
+  "scripts": { "test": "node --test \"test/*.test.js\"" },
+  "peerDependencies": { "electron-updater": "^6.0.0" },
+  "engines": { "node": ">=18" }
+}

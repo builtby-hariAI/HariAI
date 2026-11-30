@@ -1,0 +1,71 @@
+<!-- Built by Hari - MIT License -->
+# Updater, release and adoption: what the merge agent must add
+
+This branch (`feat/win-updater`) does not touch `win/package.json` or `win/locales/`. Add these when merging.
+
+## package.json (exact versions, no ranges: the pin matters, see `electron-builder.yml`)
+
+```json
+"dependencies":    { "electron-updater": "6.8.11" },
+"devDependencies": { "electron": "45.5.0", "electron-builder": "25.1.8" },
+"scripts": {
+  "dist:win:dir": "electron-builder --win --dir --publish never",
+  "dist:win": "electron-builder --win nsis portable --publish never"
+}
+```
+
+Append to the `test` script's file list:
+`electron/update/test/*.test.js electron/adopt/test/*.test.js vendor/hari-app-kit/packages/updater/test/updater.test.js`
+(`electron/test/*.test.js` is already there). Regenerate `package-lock.json` with `npm install`.
+`scripts/build.ps1` runs `npm ci`, so the lock file must match.
+Tested: electron 45.5.0 + electron-builder 25.1.8 + electron-updater 6.8.11 build NSIS + portable fine (unsigned).
+
+## locales/en.json
+
+Nothing is needed for updates: every `updates.*` key the kit UI uses already exists. Optional, if a "your old notes were
+imported" card is added later: `adopt.done` ("Your old Hari's Gift notes and memory were imported. They are stored encrypted.")
+and `adopt.waiting` ("Waiting for Windows secure storage before importing your old notes.").
+
+## What this branch added
+
+| Path | What |
+|---|---|
+| `vendor/hari-app-kit/updater/` | kit updater, copied unchanged (source commit in `SOURCE.md`) |
+| `electron/update/` | `index.js` wiring, `config.js` (owner `builtby-hariAI`, repo `HariAI`, daily), `logs.js` (30-day log clean) |
+| `electron/adopt/` | first-run adoption of old Hari's Gift AI data |
+| `electron/main.js`, `shell.js`, `preload.js`, `routes.js`, `ui/app.js` | wiring: updater start, `updates:changed` event, kit update badge in the header; Settings > channel (Stable/Beta) drives the updater |
+| `electron-builder.yml` | appId `com.builtbyhari.hariai`, NSIS per-user + portable, GitHub publish, files limited to what runs |
+| `scripts/` | kit `build.ps1 test.ps1 scan.ps1 ram-check.ps1 release.ps1` (vendored, set up for `win/`), fake-release test |
+
+## Behaviour (Hari's answers 30 Nov)
+
+- Checks on launch and every 24 h, downloads quietly, shows the kit "Update ready" badge, installs when the app is next closed (so the next launch is new).
+- Paused while Game Mode is on. Game Mode comes from PC Manager's local API through the existing `PcManagerLink` (polled every 15 s).
+  The updater asks Game Mode first and only then starts, so a launch during Game Mode makes no update request. No PC Manager = not paused.
+- Beta: Settings > Updates > channel (`settings.channel`). Packaged builds only (or `HARIAI_DEV=1`).
+- Dev switches, all refused unless `HARIAI_DEV=1`: `HARIAI_DEV_UPDATE_URL` (http, 127.0.0.1/localhost only), `HARIAI_DEV_FAKE_INSTALL=1`
+  (records the installer step instead of running it), `HARIAI_DEV_HANDOFF_DIR`. `HARIAI_NO_UPDATE_CHECK=1` = no network.
+
+## Release
+
+`scripts/release.ps1 -Kind beta|stable [-Version x.y.z]` from `win/`: test, scan, build, RAM gate (private working set under 200 MB), SHA-256 list,
+then prints the `gh release create --draft` plan. **Dry run by default**; only `-Publish` runs `gh`. Beta files are named `beta*.yml`.
+Local fake test: `scripts/update-fake-test.ps1 -OldUnpacked <0.1.0 win-unpacked> -NewDir <0.1.1 dist folder>` (never runs the real installer).
+
+## Adoption (old Hari's Gift AI data)
+
+PC Manager's first-launch migration (branch `feat/electron-shell`, `electron/firstrun/ai-handoff.js`) copies the old vault, importer state and voice settings to
+`<PC Manager userData>\HariAI-handoff\` with the marker `HARIAI-HANDOFF.json` (`kind: "hariai-handoff"`, `version: 1`). HariAI looks in
+`%APPDATA%\pc-manager\HariAI-handoff` and `%APPDATA%\PC Manager\HariAI-handoff` (the userData name is PC Manager's package name; adjust `candidateDirs` if that changes).
+
+- Imports `vault/` notes (`.md`/`.txt`, no dot-folders) and the facts in any `memory.md` (kit line format).
+- Stored **encrypted with Electron safeStorage (DPAPI)** in `<userData>/adopted/` (`vault/<hash>.enc` per note, `memory.enc`). With no secure storage nothing is written and it retries next launch. Originals are never changed.
+- State: `adoption.json` (counts only). Runs once.
+- **Open follow-up for the notes/memory layer:** `adopt.loadAdopted({dataDir, crypt})` returns `{notes, facts}` decrypted. `ai/core` `Notes`/`Memory` still read plain files, so
+  the imported data is stored safely but not yet searchable by the assistant. Wire a read of `loadAdopted` into the engine (in memory only, never written back as plain text).
+  Importer state and voice settings in the handoff are left alone (not needed yet).
+
+## Known
+
+- The packaged Setup is about 116 MB (Electron 45 baseline; PC Manager's 100 MB target is for PC Manager). Software rendering is the default (`electron/main.js`).
+- Unsigned for v1: Windows shows SmartScreen once on first install; updates still work.

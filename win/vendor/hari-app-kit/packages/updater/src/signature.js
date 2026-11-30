@@ -1,0 +1,104 @@
+// Built by Hari - MIT License
+'use strict';
+// Our own update signature (Ed25519). The release script signs the update manifest (latest*.yml / beta*.yml,
+// which carries the sha512 of the installer) with a private key that lives OUTSIDE the repo. The app embeds only
+// the public key and refuses an update whose manifest signature fails, BEFORE electron-updater downloads it.
+const crypto = require('node:crypto');
+const https = require('node:https');
+
+const MAX_MANIFEST = 256 * 1024;
+
+function publicKeyObject(key) {
+  if (key && typeof key === 'object' && key.type === 'public') return key;
+  const s = String(key || '').trim();
+  if (!s) throw new Error('no update public key');
+  if (s.includes('BEGIN PUBLIC KEY')) return crypto.createPublicKey(s);
+  // raw 32-byte key as base64 (what gen-update-key.js prints)
+  const raw = Buffer.from(s, 'base64');
+  if (raw.length !== 32) throw new Error('update public key must be PEM or 32 raw bytes in base64');
+  return crypto.createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]), format: 'der', type: 'spki' });
+}
+
+/** Sign manifest bytes. privateKeyPem: PKCS8 PEM. Returns base64. Used by scripts/sign-update.js (release time only). */
+function signManifest(manifest, privateKeyPem) {
+  return crypto.sign(null, Buffer.from(manifest), crypto.createPrivateKey(privateKeyPem)).toString('base64');
+}
+
+/** True only for a valid Ed25519 signature over exactly these bytes. Never throws. */
+function verifyManifest(manifest, signatureB64, publicKey) {
+  try {
+    const sig = Buffer.from(String(signatureB64).trim(), 'base64');
+    if (sig.length !== 64) return false;
+    return crypto.verify(null, Buffer.from(manifest), publicKeyObject(publicKey), sig);
+  } catch { return false; }
+}
+
+/** Version and every sha512 from an electron-builder manifest (no YAML library needed). */
+function parseManifest(text) {
+  const v = /^version:\s*['"]?([^\s'"]+)['"]?\s*$/m.exec(text);
+  const sha = [...text.matchAll(/^\s*-?\s*sha512:\s*['"]?([A-Za-z0-9+/=]+)['"]?\s*$/gm)].map((m) => m[1]);
+  return { version: v ? v[1] : null, sha512: sha };
+}
+
+/** Semver compare with pre-release (1.2.3-beta.4). Returns -1, 0, 1. */
+function compareVersions(a, b) {
+  const p = (x) => { const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(String(x)); if (!m) throw new Error('bad version ' + x); return { n: [+m[1], +m[2], +m[3]], pre: m[4] ? m[4].split('.') : [] }; };
+  const A = p(a); const B = p(b);
+  for (let i = 0; i < 3; i++) if (A.n[i] !== B.n[i]) return A.n[i] < B.n[i] ? -1 : 1;
+  if (!A.pre.length || !B.pre.length) return A.pre.length === B.pre.length ? 0 : A.pre.length ? -1 : 1;
+  for (let i = 0; i < Math.max(A.pre.length, B.pre.length); i++) {
+    const x = A.pre[i]; const y = B.pre[i];
+    if (x === undefined) return -1; if (y === undefined) return 1;
+    const xn = /^\d+$/.test(x); const yn = /^\d+$/.test(y);
+    if (xn && yn) { if (+x !== +y) return +x < +y ? -1 : 1; } else if (xn !== yn) return xn ? -1 : 1; else if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+/** Download a small text file over https from github.com (or its release CDN) only; follows <= 3 redirects. */
+function fetchText(url, hops = 0) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || !/(^|\.)(github\.com|githubusercontent\.com)$/.test(u.hostname)) return reject(new Error('manifest host not allowed'));
+    https.get(u, { headers: { 'User-Agent': 'hari-updater' }, timeout: 15000 }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && hops < 3) { res.resume(); return resolve(fetchText(new URL(res.headers.location, u).href, hops + 1)); }
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error('manifest http ' + res.statusCode)); }
+      let size = 0; const chunks = [];
+      res.on('data', (c) => { size += c.length; if (size > MAX_MANIFEST) { res.destroy(new Error('manifest too large')); } else chunks.push(c); });
+      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      res.on('error', reject);
+    }).on('error', reject).on('timeout', function onTimeout() { this.destroy(new Error('timeout')); });
+  });
+}
+
+/** Manifest file name for this platform and channel. */
+function manifestName({ beta, platform = process.platform }) {
+  const base = beta ? 'beta' : 'latest';
+  return platform === 'darwin' ? `${base}-mac.yml` : platform === 'linux' ? `${base}-linux.yml` : `${base}.yml`;
+}
+
+/**
+ * Check one announced update against the signed manifest.
+ * info = electron-updater's update info ({version, files:[{sha512}], ...}).
+ * Returns {ok:true} or {ok:false, reason}. Checks: signature, same version, no downgrade, every announced
+ * sha512 is in the signed manifest (so the file electron-updater downloads is the signed one).
+ */
+async function verifyAnnouncedUpdate({ info, publicKey, currentVersion, owner, repo, beta, fetch = fetchText, platform }) {
+  try {
+    if (!info || !info.version) return { ok: false, reason: 'no version in update info' };
+    const name = manifestName({ beta, platform });
+    const base = `https://github.com/${owner}/${repo}/releases/download/v${info.version}/${name}`;
+    const [manifest, sig] = await Promise.all([fetch(base), fetch(base + '.sig')]);
+    if (!verifyManifest(manifest, sig, publicKey)) return { ok: false, reason: 'bad signature' };
+    const m = parseManifest(manifest);
+    if (m.version !== info.version) return { ok: false, reason: 'signed version differs from announced version' };
+    if (currentVersion && compareVersions(m.version, currentVersion) <= 0) return { ok: false, reason: 'not newer than the installed version' };
+    const announced = (info.files || []).map((f) => f.sha512).filter(Boolean);
+    if (info.sha512) announced.push(info.sha512);
+    if (!announced.length) return { ok: false, reason: 'no checksums announced' };
+    if (!announced.every((h) => m.sha512.includes(h))) return { ok: false, reason: 'checksum not in signed manifest' };
+    return { ok: true, version: m.version };
+  } catch (e) { return { ok: false, reason: 'could not verify: ' + (e && e.message) }; }
+}
+
+module.exports = { signManifest, verifyManifest, parseManifest, compareVersions, manifestName, verifyAnnouncedUpdate, fetchText, publicKeyObject };
