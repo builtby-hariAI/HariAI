@@ -30,12 +30,24 @@ and `adopt.waiting` ("Waiting for Windows secure storage before importing your o
 
 | Path | What |
 |---|---|
-| `vendor/hari-app-kit/updater/` | kit updater, copied unchanged (source commit in `SOURCE.md`) |
+| `vendor/hari-app-kit/packages/updater/` | signed-manifest kit updater (see below) |
 | `electron/update/` | `index.js` wiring, `config.js` (owner `builtby-hariAI`, repo `HariAI`, daily), `logs.js` (30-day log clean) |
 | `electron/adopt/` | first-run adoption of old Hari's Gift AI data |
 | `electron/main.js`, `shell.js`, `preload.js`, `routes.js`, `ui/app.js` | wiring: updater start, `updates:changed` event, kit update badge in the header; Settings > channel (Stable/Beta) drives the updater |
 | `electron-builder.yml` | appId `com.builtbyhari.hariai`, NSIS per-user + portable, GitHub publish, files limited to what runs |
 | `scripts/` | kit `build.ps1 test.ps1 scan.ps1 ram-check.ps1 release.ps1` (vendored, set up for `win/`), fake-release test |
+
+## Update signing: updates are OFF until Hari creates the key
+
+The kit updater (kit main 2b0ba77, vendored with `scripts/vendor-into.ps1`; commit in `vendor/hari-app-kit/KIT-VERSION.json`) fails closed:
+it needs `publicKey`, `owner` and `repo`. `electron/update/config.js` has `PUBLIC_KEY = ''`, so the app logs "updates are off" and never starts it.
+To switch updates on:
+
+1. `node scripts/gen-update-key.js <folder outside every git repo>`; back the private key up in two offline places.
+2. Paste the printed public key into `PUBLIC_KEY` in `electron/update/config.js`, rebuild.
+3. Release with `HARI_UPDATE_KEY_FILE` set to the private key file: `scripts/release.ps1 -Kind beta` signs `latest.yml` / `beta.yml` (writes `.sig` files, uploaded with the release).
+
+The vendored kit `signature.test.js` needs the kit's `scripts/` folder, so only `updater.test.js` is in the `npm test` list.
 
 ## Behaviour (Hari's answers 30 Nov)
 
