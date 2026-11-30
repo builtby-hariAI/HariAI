@@ -118,7 +118,7 @@ test('wiring: new channels exist in routes and preload; every new UI string exis
   const routes = fs.readFileSync(path.join(root, 'electron', 'routes.js'), 'utf8'); const pre = fs.readFileSync(path.join(root, 'electron', 'preload.js'), 'utf8');
   for (const ch of ['memory:list', 'memory:edit', 'memory:forget', 'memory:clear', 'memory:changed', 'pairing:state', 'pairing:host', 'pairing:join', 'pairing:confirm', 'pairing:cancel']) { assert.ok(routes.includes(`'${ch}'`), ch); assert.ok(pre.includes(`'${ch}'`), ch); }
   const en = JSON.parse(fs.readFileSync(path.join(root, 'locales', 'en.json'), 'utf8'));
-  for (const f of ['memorybook.js', 'assistant.js', 'pairing.js']) {
+  for (const f of ['memorybook.js', 'assistant.js', 'devices.js']) {
     const src = fs.readFileSync(path.join(root, 'ui', f), 'utf8');
     assert.ok(!/innerHTML/.test(src), f);
     for (const m of src.matchAll(/\bt\(\s*'([a-z.-]+)'/g)) assert.ok(m[1] in en || m[1].endsWith('.'), `${f}: ${m[1]}`);
@@ -129,10 +129,12 @@ test('wiring: new channels exist in routes and preload; every new UI string exis
   const mb = fs.readFileSync(path.join(root, 'ui', 'memorybook.js'), 'utf8');
   assert.equal((mb.match(/'aria-label': name\(/g) || []).length, 2); assert.match(mb, /no\.focus\(\)/, 'Clear all opens with the safe choice focused');
   const ai = fs.readFileSync(path.join(root, 'ui', 'app.ai.js'), 'utf8');
-  for (const m of ['mountMemory(', 'mountAssistant(', 'mountPairing(']) assert.ok(ai.includes(m), m);
-  const { describe } = await import('file:///' + path.join(root, 'ui', 'pairing.js').replace(/\\/g, '/').replace(/^\//, '')).catch(() => ({}));
-  void describe;   // pairing.js imports the window helpers, so the pure describe() is exercised via the stage table below
-  for (const stage of ['waiting', 'show', 'confirm', 'checking', 'done', 'failed']) assert.ok(new RegExp(`case '${stage}'`).test(fs.readFileSync(path.join(root, 'ui', 'pairing.js'), 'utf8')), stage);
+  for (const m of ['mountMemory(', 'mountAssistant(', 'mountDevices(']) assert.ok(ai.includes(m), m);
+  assert.ok(!fs.existsSync(path.join(root, 'ui', 'pairing.js')), 'the second pairing screen is gone');
+  assert.ok(!ai.includes('mountPairing'), 'one Devices page only');
+  const { describe } = await import(require('node:url').pathToFileURL(path.join(root, 'ui', 'devicestate.js')).href);
+  for (const stage of ['waiting', 'show', 'confirm', 'checking', 'done', 'failed']) assert.ok(describe({ stage, role: 'host' }), stage);
+  assert.equal(describe({ stage: 'idle' }), null);
 });
 
 test('send confirm card: the shell asks the window (names, sizes, device) and sends only after an explicit yes; silence and "no" send nothing', async () => {
