@@ -36,6 +36,8 @@ $rx = [ordered]@{
   'generic assignment'   = '(?i)\b(api[_-]?key|secret|password|passwd|token)\b\s*[:=]\s*[''"][^''"\s]{12,}[''"]'
 }
 $self = @('scripts/scan.ps1', 'scripts/scan.sh')
+$allowFile = Join-Path $PSScriptRoot 'scan-allow.txt'   # files with deliberate fake secrets (committed, reviewed)
+if (Test-Path $allowFile) { $self += @(Get-Content $allowFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) }
 $hits = New-Object System.Collections.Generic.List[string]
 foreach ($f in $files) {
   if ($f -in $self -or $f -match '(package-lock\.json|\.(png|ico|icns|zip|exe|dmg|blockmap))$') { continue }
