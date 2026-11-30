@@ -241,6 +241,7 @@ final class ClaudeCLITests: XCTestCase {
         XCTAssertFalse(cap.args.contains("--append-system-prompt-file"))
     }
 
+    #if !os(Windows)   // the child PATH is a POSIX concept (":" separators); Windows temp paths contain "C:"
     func testCLIChildPathHasNodeNextToClaudeAndTheUsualPlaces() throws {
         let home = tempDir("home").path
         let nvm = "\(home)/.nvm/versions/node"
@@ -256,6 +257,8 @@ final class ClaudeCLITests: XCTestCase {
         XCTAssertEqual(newest.first, "\(nvm)/v20.11.1/bin")
         XCTAssertLessThan(try XCTUnwrap(parts.firstIndex(of: "\(nvm)/v18.19.0/bin")), try XCTUnwrap(parts.firstIndex(of: "\(nvm)/v9.0.0/bin")), "numeric version order")
     }
+
+    #endif
 
     func testMissingCLIIsNotConfigured() async {
         let brain = ClaudeCLIBrain(executable: nil, runner: FakeRunner(lines: [], capture: .init()), environment: ["PATH": "/nonexistent"],

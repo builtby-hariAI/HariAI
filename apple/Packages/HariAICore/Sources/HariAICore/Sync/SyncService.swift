@@ -596,31 +596,32 @@ public actor SyncService {
         }
     }
 
+    private struct BrainCode: Error { let code: String; init(_ c: String) { code = c } }
     private struct BrainReq { var system: String?; var messages: [ChatMessage]; var maxTokens: Int; var stream: Bool }
 
     /// Validate a `brain-req` against the schema and the limits. Returns an error code from home-brain.md on failure.
-    private func parseBrainReq(_ msg: JSONValue) -> Result<BrainReq, String> {
-        guard let arr = msg["messages"]?.array, !arr.isEmpty else { return .failure("bad_request") }
-        if arr.count > Self.maxBrainMessages { return .failure("too_large") }
+    private func parseBrainReq(_ msg: JSONValue) -> Result<BrainReq, BrainCode> {
+        guard let arr = msg["messages"]?.array, !arr.isEmpty else { return .failure(BrainCode("bad_request")) }
+        if arr.count > Self.maxBrainMessages { return .failure(BrainCode("too_large")) }
         var turns: [ChatMessage] = []
         var bytes = 0
         for x in arr {
-            guard let r = x["role"]?.string.flatMap(ChatMessage.Role.init(rawValue:)), r != .system else { return .failure("bad_request") }
+            guard let r = x["role"]?.string.flatMap(ChatMessage.Role.init(rawValue:)), r != .system else { return .failure(BrainCode("bad_request")) }
             var text = ""
             if let s = x["content"]?.string { text = s }
             else if let blocks = x["content"]?.array {
-                for b in blocks { guard b["type"]?.string == "text", let t = b["text"]?.string else { return .failure("bad_request") }; text += t }
-            } else { return .failure("bad_request") }
+                for b in blocks { guard b["type"]?.string == "text", let t = b["text"]?.string else { return .failure(BrainCode("bad_request")) }; text += t }
+            } else { return .failure(BrainCode("bad_request")) }
             bytes += text.utf8.count
             turns.append(ChatMessage(role: r, content: text))
         }
         var system: String?
         if let s = msg["system"] {
-            guard let str = s.string, str.count <= 100_000 else { return .failure("bad_request") }
+            guard let str = s.string, str.count <= 100_000 else { return .failure(BrainCode("bad_request")) }
             system = str; bytes += str.utf8.count
         }
-        if bytes > Self.maxBrainBytes { return .failure("too_large") }
-        guard let mt = msg["max_tokens"]?.number, mt >= 1, mt <= Double(Self.maxBrainTokens), mt == mt.rounded() else { return .failure("bad_request") }
+        if bytes > Self.maxBrainBytes { return .failure(BrainCode("too_large")) }
+        guard let mt = msg["max_tokens"]?.number, mt >= 1, mt <= Double(Self.maxBrainTokens), mt == mt.rounded() else { return .failure(BrainCode("bad_request")) }
         return .success(BrainReq(system: system, messages: turns, maxTokens: Int(mt), stream: msg["stream"]?.bool ?? true))
     }
 
@@ -644,7 +645,7 @@ public actor SyncService {
         if brainPeers.contains(peerID) { try await fail("busy", "Another request from this device is still running."); return }
         let req: BrainReq
         switch parseBrainReq(msg) {
-        case .failure(let code): try await fail(code, "The request was refused (\(code))."); return
+        case .failure(let e): try await fail(e.code, "The request was refused (\(e.code))."); return
         case .success(let r): req = r
         }
         brainPeers.insert(peerID)
