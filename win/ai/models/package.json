@@ -1,0 +1,11 @@
+{
+  "name": "@hariai/models",
+  "version": "0.1.0",
+  "description": "HariAI model manager backend: hardware, catalog, recommendations, Ollama pull manager (Built by Hari - MIT License)",
+  "main": "src/index.js",
+  "license": "MIT",
+  "author": "Built by Hari",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.js", "verify-tags": "node tools/verify-tags.js" }
+}
