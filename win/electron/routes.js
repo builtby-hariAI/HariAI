@@ -6,6 +6,7 @@ function buildRoutes(s) {
     'app:info': () => s.app.info(),
     'app:openExternal': (u) => s.app.openExternal(u),
     'app:copyText': (t) => s.app.copyText(t),
+    'app:licenses': () => s.app.licenses(),
     'settings:get': () => s.settings.get(),
     'settings:set': (p) => s.settings.set(p),
     'updates:getState': () => s.updates.getState(),
@@ -37,6 +38,19 @@ function buildRoutes(s) {
     'actions:getDryRun': () => s.actions.getDryRun(),
     'actions:setDryRun': (on) => s.actions.setDryRun(on),
     'memory:answer': (id, yes) => s.memory.answer(id, yes),
+    'memory:list': () => s.memoryBook.list(),
+    'memory:edit': (o, n) => s.memoryBook.edit(o, n),
+    'memory:forget': (f) => s.memoryBook.forget(f),
+    'memory:clear': () => s.memoryBook.clear(),
+    'pairing:state': () => s.pairing.state(),
+    'pairing:host': () => s.pairing.host(),
+    'pairing:join': (a) => s.pairing.join(a),
+    'pairing:confirm': (d) => s.pairing.confirm(d),
+    'pairing:cancel': () => s.pairing.cancel(),
+    'send:answer': (id, yes) => s.send.answer(id, yes),
+    'learned:list': () => s.learned.list(),
+    'learned:keep': (id, text) => s.learned.keep(id, text),
+    'learned:forget': (id) => s.learned.forget(id),
     'devices:status': () => s.devices.status(),
     'devices:setHomeBrain': (on) => s.devices.setHomeBrain(on),
     'devices:setLan': (on) => s.devices.setLan(on),
@@ -57,7 +71,8 @@ function buildRoutes(s) {
     'persona:discard': () => s.persona.discard(),
     'voice:setupStatus': () => s.voice.status(),
     'voice:setupInstall': (o) => s.voice.install(o),
+    'voice:installNatural': (o) => s.voice.installNatural(o),
   };
 }
-const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'ask:prefill', 'updates:changed'];
+const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'learned:changed', 'send:ask', 'pairing:state', 'memory:changed', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'ask:prefill', 'updates:changed'];
 module.exports = { buildRoutes, EVENTS };

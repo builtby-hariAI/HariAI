@@ -22,6 +22,8 @@ const { OllamaBrain } = require('../ai/core/src/ollama');
 const persona = require('../ai/persona/src');
 const adopt = require('./adopt');
 const brainSvc = require('../services/brain');
+const { createLearned } = require('./learned');
+const { createPairing } = require('./pairing');
 
 const REPO = 'builtby-hariAI/HariAI';
 const MAX_HISTORY = 40;
@@ -29,7 +31,7 @@ const scrub = (s) => String(s || '').split(os.userInfo().username).join('<user>'
 
 function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pcm, exec, send = () => {}, clipboard, openUrl = () => {},
   appVersion = '0.1.0', getUpdater = () => null, ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
-  pickPath = async () => null, voice = null, createBrain = brainSvc.createBrainServer, nearby = createNearbyStub(), askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true } = {}) {
+  pickPath = async () => null, voice = null, createBrain = brainSvc.createBrainServer, nearby = createNearbyStub(), askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, syncFactory = null, roots } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const settings = new SettingsStore(path.join(dataDir, 'settings.json'));
   const vault = new KeyVault(path.join(dataDir, 'claude.key'), crypt || { available: () => false, encrypt: () => Buffer.alloc(0), decrypt: () => '' });
@@ -49,6 +51,20 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   let dryRun = false;
   let brainServer = null; let brainErr = '';
   const asks = new Map(); // memory facts waiting for the user's yes/no
+  const sendAsks = new Map(); // files waiting for the user's yes/no before they go to another device
+  // Device sync is created only when the user starts pairing (opt-in). Tests inject syncFactory.
+  let syncSvc = null;
+  const getSync = () => {
+    if (syncSvc) return syncSvc;
+    if (syncFactory) return (syncSvc = syncFactory());
+    const syncMod = require('../services/sync');
+    syncSvc = syncMod.createSyncService({ dataDir: path.join(dataDir, 'sync'), deviceName: (os.hostname() || 'This PC').replace(/[^\w .-]/g, '').slice(0, 40) || 'This PC',
+      memoryPath: path.join(dataDir, 'memory.md'), notesDir: path.join(dataDir, 'notes'), transport: settings.get().lanMode ? 'lan' : 'tailscale', enabled: false,
+      settings: { allowlist: syncMod.DEFAULT_ALLOWLIST, get: () => settings.get(), apply: (p) => settings.set(p) } });
+    return syncSvc;
+  };
+  const pairing = createPairing({ getSync, send });
+  const learned = createLearned({ dataDir, sealer, getMemory: () => getEngine().memory, now, onChange: () => send('learned:changed', { count: learned.count() }) });
   let askSeq = 0;
   const aborts = new Map();
   let engine = null; let engineKey = '';
@@ -59,14 +75,14 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
 
   function getEngine() {
     const s = settings.get();
-    const key = [s.brain, s.claudeMode, s.claudeModel, s.aiModelId, s.name, s.idleMinutes, vault.has(), sealer.active].join('|');
+    const key = [s.brain, s.claudeMode, s.claudeModel, s.aiModelId, s.name, s.idleMinutes, vault.has(), sealer.active, s.assistantName, s.roast, s.tone].join('|');
     if (engine && key === engineKey) return engine;
     const brain = makeBrain(s, { ollamaHost, fetch, spawn, claudeCwd: path.join(dataDir, 'claude-cwd'), key: s.brain === 'claude' && s.claudeMode === 'key' ? vault.get() : '' });
     engine = createEngine({
       dataDir, userName: s.name || undefined, model: s.aiModelId, host: ollamaHost, brain,
       gameMode: link, platform: typeof platform === 'function' ? platform() : platform,
       memoryIo: sealer.io(), dryRun, adopted: () => (sealer.active ? adopt.loadAdopted({ dataDir, crypt }) : { notes: [], facts: [] }), nearby, personality: readProfile,
-      confirmMemory: (fact) => askMemory(fact),
+      confirmMemory: (fact) => askMemory(fact), confirmSend: (info) => askSend(info), roots, assistantName: s.assistantName, roast: s.roast, tone: s.tone,
       stats: { get: async () => (await link.stats()) || { note: 'PC Manager is not running; basic info only.', ram_gb: Math.round(os.totalmem() / 1024 ** 3), cpus: os.cpus().length } },
     });
     engineKey = key;
@@ -77,10 +93,22 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   function askMemory(fact) {
     const id = 'm' + (++askSeq);
     return new Promise((resolve) => {
-      const timer = setTimeout(() => { asks.delete(id); resolve(false); }, askTimeoutMs);
+      // No answer in time, or "Later": the fact waits in "Learned today" (never saved without a Keep). "No" drops it.
+      const timer = setTimeout(() => { asks.delete(id); learned.add(fact); resolve(false); }, askTimeoutMs);
       if (timer.unref) timer.unref();
-      asks.set(id, (yes) => { clearTimeout(timer); asks.delete(id); resolve(!!yes); });
+      asks.set(id, (yes) => { clearTimeout(timer); asks.delete(id); if (yes === 'later') learned.add(fact); resolve(yes === true); });
       send('memory:ask', { id, fact });
+    });
+  }
+
+  /** Sending a file to another device always shows a confirm card (names, sizes, device). No answer in time means no. */
+  function askSend({ files, device }) {
+    const id = 's' + (++askSeq);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { sendAsks.delete(id); resolve(false); }, askTimeoutMs);
+      if (timer.unref) timer.unref();
+      sendAsks.set(id, (yes) => { clearTimeout(timer); sendAsks.delete(id); resolve(yes === true); });
+      send('send:ask', { id, device: String(device).slice(0, 80), files: files.slice(0, 10).map((f) => ({ name: String(f.name).slice(0, 120), size: Number(f.size) || 0 })) });
     });
   }
 
@@ -113,9 +141,12 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       info: async () => ({ version: appVersion, platform: process.platform, arch: process.arch, ramGb: Math.round(os.totalmem() / 1024 ** 3) }),
       openExternal(url) {
         const u = new URL(String(url));
-        if (u.protocol !== 'https:' || u.hostname !== 'github.com' || !u.pathname.toLowerCase().startsWith(`/${REPO.toLowerCase()}/`)) throw new Error('Link not allowed');
+        const okPath = (r) => u.pathname.toLowerCase() === `/${r}` || u.pathname.toLowerCase().startsWith(`/${r}/`);
+        if (u.protocol !== 'https:' || u.hostname !== 'github.com' || !(u.pathname.toLowerCase().startsWith(`/${REPO.toLowerCase()}/`) || okPath('espeak-ng/espeak-ng'))) throw new Error('Link not allowed');
         openUrl(u.href);
       },
+      /** Settings > About > Licenses: the notices file generated at build time (scripts/third-party-notices.js). */
+      licenses: async () => { try { return fs.readFileSync(path.join(__dirname, '..', 'legal', 'THIRD-PARTY-NOTICES.txt'), 'utf8'); } catch { return ''; } },
       copyText(text) { if (clipboard) clipboard.writeText(String(text)); },
     },
     settings: {
@@ -271,8 +302,44 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
 
     memory: {
       /** The window's answer to a "save this fact?" question. */
-      answer: async (id, yes) => { const f = asks.get(String(id)); if (f) f(yes === true); },
+      answer: async (id, yes) => { const f = asks.get(String(id)); if (f) f(yes === true ? true : yes === 'later' ? 'later' : false); },
       list: async () => getEngine().memory.list(),
+    },
+
+    /** Settings > AI > Memory: see, change and forget what HariAI remembers. */
+    memoryBook: {
+      list: async () => getEngine().memory.list().map((m) => ({ fact: m.fact, date: m.date, source: m.source, imported: !!m.adopted })),
+      edit: async (oldFact, newFact) => { const r = getEngine().memory.replace(String(oldFact), String(newFact), now()); send('memory:changed', {}); return r; },
+      forget: async (fact) => { const r = getEngine().memory.remove(String(fact)); send('memory:changed', {}); return r; },
+      /** "Clear all": memory.md AND the imported old facts. Notes are not touched. */
+      async clear() {
+        const r = getEngine().memory.clear();
+        try { fs.rmSync(path.join(dataDir, 'adopted', 'memory.enc'), { force: true }); } catch { /* none */ }
+        engine = null; engineKey = '';                       // the engine caches imported facts: rebuild it
+        send('memory:changed', {});
+        return r;
+      },
+    },
+
+    /** Settings > Devices > Pair a device: both screens show the same 6 digits; each person types the other's digits. */
+    pairing: {
+      state: async () => pairing.state(),
+      host: async () => pairing.host(),
+      join: async (address) => pairing.join(address),
+      confirm: async (digits) => pairing.confirm(digits),
+      cancel: async () => pairing.cancel(),
+    },
+
+    send: {
+      /** The window's answer to a "send these files?" card. Only an explicit true sends. */
+      answer: async (id, yes) => { const f = sendAsks.get(String(id)); if (f) f(yes === true); },
+    },
+
+    /** "Learned today": facts waiting for Keep / Edit / Forget. */
+    learned: {
+      list: async () => learned.list(),
+      keep: async (id, text) => learned.keep(id, text === undefined ? undefined : String(text)),
+      forget: async (id) => learned.forget(id),
     },
 
     /** Settings > Devices: home brain, pairing, paired list. */
@@ -361,7 +428,8 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     voice: voice ? {
       status: async () => voice.status(),
       install: async (o = {}) => voice.install({ withKokoro: !!(o && o.withKokoro), onProgress: (p) => send('voice:install', p) }),
-    } : { status: async () => ({ sttInstalled: false }), install: async () => { throw new Error('Voice is not available.'); } },
+      installNatural: async (o = {}) => voice.installNatural({ acceptedLicence: !!(o && o.acceptedLicence === true), onProgress: (p) => send('voice:install', p) }),
+    } : { status: async () => ({ sttInstalled: false }), install: async () => { throw new Error('Voice is not available.'); }, installNatural: async () => { throw new Error('Voice is not available.'); } },
 
     /**
      * Start-up work that is allowed without a user action: housekeeping and the watch for games. It never starts the AI.
@@ -389,7 +457,9 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     async shutdown() {
       closing = true;
       for (const c of aborts.values()) c.abort();
-      for (const f of [...asks.values()]) f(false);
+      try { pairing.cancel(); if (syncSvc) await syncSvc.stop(); } catch { /* not started */ }
+      for (const f of [...sendAsks.values()]) f(false);
+      for (const f of [...asks.values()]) f('later');   // unanswered questions wait in "Learned today" instead of vanishing
       if (typeof link.unwatch === 'function') link.unwatch();
       await stopBrain().catch(() => {});
       if (voice) await voice.engine.shutdown().catch(() => {});

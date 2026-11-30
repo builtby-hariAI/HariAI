@@ -25,3 +25,18 @@ especially for the model weights (some are non-commercial or carry use restricti
 
 "Abliterated" models are third-party builds with the refusal behaviour removed. Pick the models you want in
 `config.json` ("models"); the installer never pulls a model you did not configure or that the tier default does not list.
+
+## HariAI for Windows: voice, notices and licence rules (30 Nov 2026)
+
+- **Natural voice (kokoro-js) is never bundled.** `kokoro-js` pulls `phonemizer`, which embeds eSpeak NG (GPL-3). The "Natural voice" button in Settings > AI first shows
+  "This optional voice uses eSpeak NG, GPL-3. It runs as a separate program on your PC.", then installs `kokoro-js` with npm into `<appData>/voice` on the user's PC. It runs as its own
+  child process (`kokoro-worker.mjs`). If the install fails the Windows voice keeps working. `electron-builder.yml` excludes any `node_modules` under our own folders, and
+  `win/scripts/third-party-notices.js` fails the build if kokoro-js, phonemizer, eSpeak, F5-TTS or a wake-word model is in the bundled tree.
+- **Build-time gate and notices.** `npm run dist:win` / `dist:win:dir` first run `win/scripts/third-party-notices.js`: it fails on GPL, AGPL, non-commercial (NC), UNLICENSED or unknown
+  licences among the bundled npm packages, and writes `win/legal/THIRD-PARTY-NOTICES.txt` (generated, not committed, shipped in the app, shown in Settings > About > Licenses).
+  Optional downloads (whisper.cpp, Whisper models, Kokoro model, kokoro-js, eSpeak NG) are listed in their own section as "not in the installer".
+- **sherpa-onnx TTS and espeak-ng (answer, not adopted yet).** sherpa-onnx itself is Apache-2.0, but its released Kokoro (and VITS/Piper) TTS packs, for example `kokoro-en-v0_19`,
+  ship an `espeak-ng-data` folder and the config takes a `dataDir` pointing at it, so today they DO need espeak-ng data (GPL-3). The sherpa-onnx project has an open issue to remove the
+  espeak-ng / piper-phonemize dependency to stay Apache-2.0 clean (k2-fsa/sherpa-onnx #3731). Switching engines would not remove the licence question until a pack without
+  espeak-ng-data is released and checked. Decision: keep kokoro-js as an on-demand, separate-process install; re-check sherpa-onnx packs (read LICENSE/NOTICE, list the pack files) before any switch.
+- **Kept out of the app:** non-commercial models (F5-TTS weights, CC-BY-NC-4.0) and wake-word models (openWakeWord pretrained models, CC BY-NC-SA). Wake word is push-to-talk only for now.

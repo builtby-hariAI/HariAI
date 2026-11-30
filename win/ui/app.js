@@ -11,6 +11,9 @@ import * as chat from './chat.js';
 import { createAiPlugin } from './app.ai.js';
 import * as actions from './actions.js';
 import { mountMemoryAsk } from './memoryask.js';
+import { watchAbout } from './licenses.js';
+import { mountSendAsk } from './sendask.js';
+import * as learnedUI from './learned.js';
 
 const api = window.hari;
 let view = null;
@@ -31,7 +34,11 @@ function show(name, mounter) {
 let pendingAsk = '';
 const openChat = () => { const q = pendingAsk; pendingAsk = ''; return show('chat', () => chat.mount(main, { api, onSetup: openWizard, prefill: q })); };
 const openActions = () => show('actions', () => actions.mount(main, { api, onClose: openChat }));
-const openSettings = () => show('settings', () => settingsUI.mount(main, { api }));
+const openSettings = () => show('settings', () => {
+  const v = settingsUI.mount(main, { api });
+  const stop = watchAbout(main, { api });   // adds "Licenses" under Settings > About
+  return { ...v, destroy: () => { stop(); if (v && v.destroy) v.destroy(); } };
+});
 function openWizard() {
   show('wizard', () => wizard.mount(main, { api, onDone: ({ ok }) => { if (ok) openChat(); else openSettings(); } }));
 }
@@ -50,18 +57,22 @@ async function boot() {
     tour: [1, 2, 3].map((n) => ({ title: t(`app.tour.${n}.title`), body: t(`app.tour.${n}.body`) })),
     ai: createAiPlugin({ api, openWizard }),
   });
-  document.title = 'HariAI';
+  document.title = settings.assistantName || 'HariAI';
+  const settingsTab = h('button', { class: 'ap-tab', type: 'button', 'data-v': 'settings', onclick: openSettings }, t('app.settings'));
   nav.append(
     h('button', { class: 'ap-tab', type: 'button', 'data-v': 'chat', onclick: openChat }, t('app.chat')),
     h('button', { class: 'ap-tab', type: 'button', 'data-v': 'actions', onclick: openActions }, t('app.actions')),
-    h('button', { class: 'ap-tab', type: 'button', 'data-v': 'settings', onclick: openSettings }, t('app.settings')));
-  const head = h('header', { class: 'ap-head' }, h('b', { class: 'ap-brand' }, 'HariAI'), nav, gm, badgeBox);
+    settingsTab);
+  const brand = h('b', { class: 'ap-brand' }, settings.assistantName || 'HariAI');
+  const head = h('header', { class: 'ap-head' }, brand, nav, gm, badgeBox);
   document.getElementById('app').append(h('a', { class: 'hu-sr', href: '#main' }, t('app.skip')), head, main);
   updateBadge.mount(badgeBox, { api, onClick: openSettings });
   if (settings.firstRunDone) openChat();
   else show('firstrun', () => firstrun.mount(main, { api, onDone: ({ openAi }) => (openAi ? openWizard() : openChat()) }));
-  api.settings.onChange((s) => applyTheme(s.theme));
+  api.settings.onChange((s) => { applyTheme(s.theme); brand.textContent = s.assistantName || 'HariAI'; document.title = s.assistantName || 'HariAI'; });
   mountMemoryAsk(api);
+  mountSendAsk(api);
+  learnedUI.watchCount(api, (n) => { settingsTab.textContent = n ? t('learned.tab', { n }) : t('app.settings'); });   // "Settings (2)" while facts wait in Memory
   // PC Manager's "Ask HariAI": open the window on the chat with the question in the box (never answered silently).
   api.events.onAsk(({ question }) => { if (!settings.firstRunDone) return; pendingAsk = String(question || ''); openChat(); });
   api.events.onAutoUnloaded(() => { gm.hidden = false; gm.textContent = t('app.autounload'); setTimeout(pollGameMode, 4000); });

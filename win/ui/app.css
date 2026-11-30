@@ -25,3 +25,35 @@ body.ap-full #app { height: 100vh; }
 .hu-root input[type=password] { font: inherit; color: var(--tx); background: var(--sf2); border: 1px solid var(--bd); border-radius: var(--br); padding: 8px 10px; width: 100%; }
 .hu-root select { max-width: 100%; }
 @media (prefers-reduced-motion: reduce) { .hu-bar-fill { transition: none; } }
+
+/* Natural voice card */
+.nv-card { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.nv-bar { width: 100%; height: 10px; accent-color: var(--a); }
+
+/* Licenses card (Settings > About) */
+.lic-card { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+.lic-text { max-height: 320px; overflow: auto; white-space: pre-wrap; font: 12px/1.45 ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--bd); border-radius: 8px; padding: 10px; }
+
+/* Learned today card */
+.ln-card { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.ln-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ln-title { margin: 0; font-size: 18px; }
+.ln-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ln-row { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--bd); border-radius: 8px; padding: 10px; background: var(--sf); }
+.ln-fact { margin: 0; overflow-wrap: anywhere; }
+.ln-input { width: 100%; }
+.ln-empty { color: var(--mu); }
+
+/* Memory, Assistant and Pair a device (Settings > AI) */
+.mb-root, .as-box { display: flex; flex-direction: column; gap: 8px; }
+.mb-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mb-row { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--bd); border-radius: 8px; padding: 10px; background: var(--sf); }
+.mb-fact { margin: 0; overflow-wrap: anywhere; }
+.mb-input, .mb-search, .pr-addr { width: 100%; }
+.mb-empty { color: var(--mu); }
+.pr-box { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.pr-code { font-size: 32px; font-weight: 700; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; padding: 10px; border: 1px solid var(--bd); border-radius: 10px; background: var(--bg); color: var(--a); }
+.pr-digits { font-size: 22px; letter-spacing: .25em; text-align: center; max-width: 12em; }
+.pr-status { margin: 0; }
+@media (prefers-reduced-motion: no-preference) { .pr-code { transition: box-shadow .2s; box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--a) 40%, transparent); } }

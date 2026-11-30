@@ -87,7 +87,7 @@ test('input limits and per-minute change cap', async () => {
 
 test('list_devices and send_file through the Nearby interface (mock)', async () => {
   const nearby = mockNearby();
-  const t = setup({ nearby });
+  const t = setup({ nearby, confirmSend: async () => true });
   try {
     const f = path.join(t.home, 'photo.jpg'); fs.writeFileSync(f, 'img');
     const d = await T(t, 'list_devices', {});
@@ -286,4 +286,124 @@ test('real Recycle Bin restore by original path (temp file)', { skip: process.pl
     assert.equal(u[0].result, 'ok', u[0].message);
     assert.equal(fs.readFileSync(f, 'utf8'), 'recycle me');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// ---- agent-safety additions: annotations, real-path checks (junctions), undo recorded before acting ----
+const junction = (target, link) => { try { fs.symlinkSync(target, link, 'junction'); return true; } catch (e) { if (e.code === 'EPERM' || e.code === 'EACCES') return false; throw e; } };
+
+test('every tool carries annotations (read-only / changes files / opens app / network) and they agree with "mutating"', () => {
+  const t = setup();
+  try {
+    const ann = t.engine.toolbox.annotations();
+    assert.deepEqual(Object.keys(ann).sort(), t.engine.toolbox.names().sort());
+    for (const [n, a] of Object.entries(ann)) {
+      assert.ok(a.readOnly || a.changesFiles || a.opensApp || a.network || a.changesSettings, `${n} has no annotation`);
+      if (a.readOnly) assert.ok(!a.changesFiles && !a.opensApp && !a.network && !a.changesSettings, `${n}: read-only must not also change things`);
+    }
+    for (const n of ['system_stats', 'read_notes', 'find_files', 'frontmost_app', 'list_devices']) assert.equal(ann[n].readOnly, true, n);
+    assert.equal(ann.move_to_trash.changesFiles, true); assert.equal(ann.open_app.opensApp, true); assert.equal(ann.send_file.network, true);
+  } finally { t.cleanup(); }
+});
+
+test('a junction inside an allowed folder that points OUTSIDE it is refused (existing file, new file, folder itself)', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-jn-'));
+  try {
+    const home = path.join(root, 'home'); const outside = path.join(root, 'outside');
+    fs.mkdirSync(home); fs.mkdirSync(outside); fs.writeFileSync(path.join(outside, 'secret.txt'), 's');
+    if (!junction(outside, path.join(home, 'jn'))) return; // junctions not creatable here
+    assert.throws(() => checkPath(path.join(home, 'jn'), [home]), /links/);
+    assert.throws(() => checkPath(path.join(home, 'jn', 'secret.txt'), [home], { mustExist: true }), /links/);
+    assert.throws(() => checkPath(path.join(home, 'jn', 'new.txt'), [home]), /links/, 'a file that does not exist yet, below a junction');
+    assert.throws(() => checkPath(path.join(home, 'jn', 'sub', 'new.txt'), [home]), /links/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('an allowed root that is itself reached through a junction (C:\Developer -> G:\) still works, and the real path is what is checked', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-jr-'));
+  try {
+    const realDir = path.join(base, 'real'); fs.mkdirSync(path.join(realDir, 'docs'), { recursive: true }); fs.writeFileSync(path.join(realDir, 'docs', 'a.txt'), 'x');
+    const alias = path.join(base, 'alias');
+    if (!junction(realDir, alias)) return;
+    const root = path.join(alias, 'docs');
+    assert.equal(checkPath(path.join(root, 'a.txt'), [root], { mustExist: true }), path.join(root, 'a.txt'));
+    assert.equal(checkPath(path.join(root, 'new.txt'), [root]), path.join(root, 'new.txt'));
+    assert.throws(() => checkPath(path.join(root, '..', 'x.txt'), [root]), /outside/);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('a junction to a system or credential folder is refused, and the tools say no (trash, open, find, send)', async () => {
+  const t = setup();
+  try {
+    const sys = process.env.SystemRoot || os.tmpdir();
+    const ssh = path.join(t.root, 'cred', '.ssh'); fs.mkdirSync(ssh, { recursive: true }); fs.writeFileSync(path.join(ssh, 'id'), 'k');
+    if (!junction(sys, path.join(t.home, 'sys'))) return;
+    junction(path.join(t.root, 'cred'), path.join(t.home, 'cred'));
+    assert.throws(() => checkPath(path.join(t.home, 'sys', 'notepad.exe'), [t.home]), /links|system|outside/);
+    for (const p of [path.join(t.home, 'sys'), path.join(t.home, 'sys', 'notepad.exe'), path.join(t.home, 'cred', '.ssh', 'id')]) {
+      assert.equal((await T(t, 'move_to_trash', { path: p })).ok, false, p);
+      assert.equal((await T(t, 'open_file', { path: p })).ok, false, p);
+      assert.equal((await T(t, 'find_files', { query: 'a', root: p })).ok, false, p);
+    }
+    assert.equal(t.platform.calls.filter((c) => c[0] === 'openFile').length, 0);
+    assert.ok(fs.existsSync(path.join(ssh, 'id')), 'nothing was touched through the junction');
+  } finally { t.cleanup(); }
+});
+
+test('undo info is written BEFORE the action runs; a failed action leaves no row; a finished one has the real handle', async () => {
+  const t = setup();
+  try {
+    const f = path.join(t.home, 'doomed.txt'); fs.writeFileSync(f, 'x');
+    const seen = [];
+    const real = t.platform.trash.moveToTrash;
+    t.platform.trash.moveToTrash = async (p) => { seen.push(t.engine.log.journal().map((r) => ({ kind: r.undo.kind, pending: !!r.undo.pending, path: r.undo.path }))); return real(p); };
+    assert.equal((await T(t, 'move_to_trash', { path: f })).ok, true);
+    assert.deepEqual(seen[0], [{ kind: 'trash_restore', pending: true, path: f }], 'journal row existed while the file was still being moved');
+    const row = t.engine.log.journal().at(-1);
+    assert.ok(row.undo.handle && !row.undo.pending, 'settled with the real Recycle Bin handle');
+    assert.equal(t.engine.log.recent(5)[0].id, row.id, 'the Actions panel still pairs the log line with its undo row');
+    // failure: no row left behind
+    const g = path.join(t.home, 'stays.txt'); fs.writeFileSync(g, 'y');
+    t.platform.trash.moveToTrash = async () => { throw new Error('disk busy'); };
+    assert.equal((await T(t, 'move_to_trash', { path: g })).ok, false);
+    assert.equal(t.engine.log.journal().length, 1);
+    // crash simulation: a pending row whose file never moved is a harmless no-op on undo
+    const id = t.engine.log.begin({ action: 'move_to_trash', target: g }, { kind: 'trash_restore', path: g, handle: null });
+    const r = await t.engine.toolbox.undo(1, [id]);
+    assert.equal(r[0].result, 'ok'); assert.ok(fs.existsSync(g));
+  } finally { t.cleanup(); }
+});
+
+test('send_file shows a confirm card (file name, size, device) and only sends on an explicit yes; every answer is logged', async () => {
+  const nearby = mockNearby(); const cards = []; let answer = true;
+  const t = setup({ nearby, confirmSend: async (info) => { cards.push(info); return answer; } });
+  try {
+    const f = path.join(t.home, 'photo.jpg'); fs.writeFileSync(f, 'imgdata');
+    const yes = await T(t, 'send_file', { paths: [f], device: 'hari phone' });
+    assert.equal(yes.ok, true); assert.equal(nearby.sent.length, 1);
+    assert.deepEqual(cards[0], { files: [{ name: 'photo.jpg', size: 7 }], device: 'Hari Phone' });
+    answer = false;
+    const no = await T(t, 'send_file', { paths: [f], device: 'p1' });
+    assert.equal(no.ok, false); assert.equal(no.result.status, 'declined'); assert.equal(nearby.sent.length, 1, 'declined: nothing sent');
+    for (const bad of [undefined, 'yes', 1, {}, null]) { answer = bad; assert.equal((await T(t, 'send_file', { paths: [f], device: 'p1' })).ok, false); }
+    assert.equal(nearby.sent.length, 1, 'only a real true sends');
+    const log = t.engine.log.read().filter((l) => l.action === 'send_file');
+    assert.deepEqual(log.map((l) => l.result), ['ok', 'denied', 'denied', 'denied', 'denied', 'denied', 'denied']);
+    assert.ok(log.every((l) => /1 file\(s\) to /.test(l.target)));
+    assert.equal(cards.length, 7, 'asked every time, no remembered approval');
+  } finally { t.cleanup(); }
+});
+
+test('send_file with no way to ask, or a confirm that throws or never answers in time, sends nothing', async () => {
+  const nearby = mockNearby();
+  const none = setup({ nearby });
+  const boom = setup({ nearby, confirmSend: async () => { throw new Error('window closed'); } });
+  const slow = setup({ nearby, limits: { confirmMs: 30 }, confirmSend: () => new Promise(() => {}) });
+  try {
+    for (const t of [none, boom, slow]) {
+      const f = path.join(t.home, 'a.txt'); fs.writeFileSync(f, 'x');
+      assert.equal((await T(t, 'send_file', { paths: [f], device: 'p1' })).ok, false);
+    }
+    assert.equal(nearby.sent.length, 0);
+    assert.ok(none.engine.log.read().some((l) => l.action === 'send_file' && l.result === 'error'));
+  } finally { none.cleanup(); boom.cleanup(); slow.cleanup(); }
 });

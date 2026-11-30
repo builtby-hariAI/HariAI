@@ -51,3 +51,7 @@
 @media (prefers-reduced-motion: reduce) {
   .hari-orb__btn, .hari-orb__btn svg, .hari-orb__ring { animation: none !important; transition: none !important; }
 }
+
+/* With the robot face the button must not spin (the face would turn upside down): thinking is shown by the face itself and a soft pulse. */
+.hari-orb--face[data-state="thinking"] .hari-orb__btn { animation: hari-orb-pulse 1.6s ease-in-out infinite; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--o-a) 55%, var(--o-sf)), var(--o-sf) 72%); }
+@media (prefers-reduced-motion: reduce) { .hari-orb--face .hari-orb__btn, .hari-orb--face[data-state="thinking"] .hari-orb__btn, .hari-orb--face[data-state="speaking"] .hari-orb__btn { animation: none; } }

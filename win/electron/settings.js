@@ -10,10 +10,13 @@ const DEFAULTS = Object.freeze({
   claudeEnabled: false, claudeMode: 'cli', claudeModel: 'default', brain: 'local',
   // Home brain (a paired phone asks this PC), LAN mode, global push-to-talk hotkey, soft sound cues (one mute switch).
   homeBrain: false, lanMode: false, hotkey: 'Control+Space', soundCues: true,
+  // The assistant's name (Hari's own is "Primus"), light roasts (friends: on; Hari's preset: off + no-nonsense) and the tone.
+  assistantName: 'HariAI', roast: true, tone: 'friendly',
 });
 const THEMES = ['light', 'dark', 'system'];
 const CHANNELS = ['stable', 'beta'];
 const FLAVORS = ['standard', 'uncensored'];
+const TONES = ['friendly', 'calm', 'no-nonsense'];
 const HOTKEY = /^(?:(?:Control|Ctrl|Alt|Shift|Super|CommandOrControl)\+)*(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Tab|Enter|Up|Down|Left|Right)$/;
 const KEYS = new Set(Object.keys(DEFAULTS));
 
@@ -36,6 +39,9 @@ function normalize(s = {}) {
   o.claudeEnabled = o.claudeEnabled === true;
   if (!o.claudeEnabled && o.brain === 'claude') o.brain = 'local'; // Claude off means local only
   o.name = String(o.name || '').slice(0, 40);
+  o.assistantName = String(o.assistantName || '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 30) || DEFAULTS.assistantName;
+  o.roast = o.roast !== false;
+  if (!TONES.includes(o.tone)) o.tone = DEFAULTS.tone;
   o.aiModelId = String(o.aiModelId || '').slice(0, 120);
   o.claudeModel = String(o.claudeModel || DEFAULTS.claudeModel).slice(0, 80);
   const idle = Number(o.idleMinutes);

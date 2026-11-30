@@ -73,6 +73,35 @@ class ActionLog {
     }
     return entry;
   }
+  /**
+   * Write the undo row BEFORE the action runs (so a crash or a power cut in the middle still leaves a way back).
+   * The row is marked {pending:true} until commit(). Returns the row id.
+   */
+  begin({ action, target }, plan) {
+    const rows = this.journal();
+    const id = crypto.randomBytes(6).toString('hex');
+    rows.push({ id, time: isoNow(), action, target, undo: { ...plan, pending: true }, undone: false });
+    this._saveJournal(rows.slice(-MAX_JOURNAL));
+    return id;
+  }
+  /** The action finished: write its log line, then settle the pre-written row with the final undo data (or drop the row when nothing needs undoing). */
+  commit(id, e, undo = null) {
+    const entry = this.append({ ...e, result: 'ok' }, null);
+    const rows = this.journal();
+    const i = rows.findIndex((r) => r.id === id);
+    if (i >= 0) {
+      if (undo) rows[i] = { ...rows[i], time: entry.time, target: e.target, undo };
+      else rows.splice(i, 1);
+      this._saveJournal(rows);
+    }
+    return entry;
+  }
+  /** The action failed before changing anything: forget the pre-written row. */
+  abort(id) {
+    const rows = this.journal();
+    const kept = rows.filter((r) => r.id !== id);
+    if (kept.length !== rows.length) this._saveJournal(kept);
+  }
   read(n = 50) { return readJsonl(this.logPath).slice(-n).map((e) => { if ('undo_info' in e) { const u = cleanUndoInfo(e.undo_info); if (u === undefined) delete e.undo_info; else e.undo_info = u; } return e; }); }
   /** Logs are kept 30 days (Hari's privacy answer): drop older lines from actions.log and the undo journal. Returns how many log lines went. */
   prune(days = 30, now = Date.now()) {

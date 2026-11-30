@@ -81,3 +81,17 @@ PC Manager's first-launch migration (branch `feat/electron-shell`, `electron/fir
 
 - The packaged Setup is about 116 MB (Electron 45 baseline; PC Manager's 100 MB target is for PC Manager). Software rendering is the default (`electron/main.js`).
 - Unsigned for v1: Windows shows SmartScreen once on first install; updates still work.
+
+## Real-key fake-release test (30 Nov)
+
+`scripts/update-fake-test.ps1 -OldUnpacked <0.1.0 win-unpacked> -NewDir <0.1.1 dist> -UseRealKey` with `$env:HARI_UPDATE_KEY_FILE` pointing at the real private key (path only, never printed or copied).
+The app under test uses its built-in `PUBLIC_KEY` (no dev key override); the new `latest.yml` is signed with the real key by `scripts/sign-update.js`. Run it from a throwaway copy of `win/` with its own `node_modules`
+(for example `_throwaway-int2`), never with another worktree's Electron.
+
+## Licence rules
+
+`npm run dist:win` runs `scripts/third-party-notices.js` first: it fails on GPL/AGPL/NC/UNLICENSED licences in the bundled tree and on kokoro-js, phonemizer, eSpeak, F5-TTS or wake-word files, and writes `legal/THIRD-PARTY-NOTICES.txt` (shown in Settings > About > Licenses). See `docs/THIRD-PARTY.md`.
+
+## e2e scenarios (kit harness)
+
+`scripts/e2e/hariai-face.js` (robot face on the orb) and `scripts/e2e/hariai-settings.js` (Settings > AI sections, licences): `cd <kit-e2e>/packages/e2e && node run.js <scenario>`.
