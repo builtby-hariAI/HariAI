@@ -6,10 +6,20 @@
   "author": "Built by Hari",
   "private": true,
   "main": "electron/main.js",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "electron .",
-    "test": "node --test ai/core/test/agent.test.js ai/core/test/memory-picker.test.js ai/voice/test/engine.test.js ai/voice/test/lifecycle.test.js ai/voice/test/models.test.js ai/voice/test/ptt.test.js ai/voice/test/stt.test.js ai/voice/test/tts.test.js services/local-api/test/api.test.js services/sync/test/sync.test.js services/sync/test/tailscale.test.js ui/test/locale.test.js electron/test/*.test.js"
+    "test": "node --test ai/core/test/agent.test.js ai/core/test/integration.test.js ai/core/test/memory-picker.test.js ai/core/test/tools.test.js ai/persona/test/parsers.test.js ai/persona/test/redact-security.test.js ai/persona/test/redact.test.js ai/persona/test/session.test.js ai/voice/test/engine.test.js ai/voice/test/lifecycle.test.js ai/voice/test/models.test.js ai/voice/test/orb.test.js ai/voice/test/ptt.test.js ai/voice/test/stt.test.js ai/voice/test/tts.test.js electron/adopt/test/adopt.test.js electron/test/integration.test.js electron/test/package-tests.test.js electron/test/runtime-brains.test.js electron/test/settings-protocol.test.js electron/test/shell.test.js electron/update/test/update.test.js services/brain/test/brain.test.js services/local-api/test/api.test.js services/sync/test/sync.test.js services/sync/test/tailscale.test.js ui/test/actions.test.js ui/test/integration.test.js ui/test/locale.test.js vendor/hari-app-kit/packages/updater/test/updater.test.js",
+    "dist:win:dir": "electron-builder --win --dir --publish never",
+    "dist:win": "electron-builder --win nsis portable --publish never"
   },
-  "devDependencies": { "electron": "45.5.0" }
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "25.1.8"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  }
 }

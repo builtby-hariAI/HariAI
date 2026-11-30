@@ -19,16 +19,31 @@ const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
 /** memory.md per CONVENTIONS.md. Newest first. */
 class Memory {
   /** @param {string} file @param {{read:(f:string)=>string|null, write:(f:string,t:string)=>void}} [io] optional storage layer (the app encrypts memory.md at rest with it) */
-  constructor(file, io) {
+  /** @param {()=>{fact:string,source?:string,date?:string}[]} [adopted] facts imported from old Hari's Gift data: read in memory only, never written to memory.md */
+  constructor(file, io, adopted) {
     this.file = file;
+    this.adopted = adopted || (() => []);
     this.io = io || { read: (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null), write: (f, t) => fs.writeFileSync(f, t) };
   }
 
   list() {
     const raw = this.io.read(this.file);
-    if (raw === null || raw === undefined) return [];
-    return raw.split('\n').map((l) => l.match(LINE)).filter(Boolean)
+    const own = (raw === null || raw === undefined ? '' : raw).split('\n').map((l) => l.match(LINE)).filter(Boolean)
       .map((m) => ({ fact: m[1], source: m[2], date: m[3] }));
+    return [...own, ...this._adoptedFacts(own)];
+  }
+
+  _adoptedFacts(own) {
+    let list = []; try { list = this.adopted() || []; } catch { return []; }
+    const seen = new Set(own.map((e) => norm(e.fact)));
+    const out = [];
+    for (const f of list) {
+      const text = String((f && f.fact) || '').replace(/\s+/g, ' ').trim();
+      if (!text || text.length > 300 || SECRET.test(text) || seen.has(norm(text))) continue;
+      seen.add(norm(text));
+      out.push({ fact: text, source: ['claude', 'local', 'owner'].includes(f.source) ? f.source : 'owner', date: /^\d{4}-\d{2}-\d{2}$/.test(f.date || '') ? f.date : '1970-01-01', adopted: true });
+    }
+    return out;
   }
 
   /**

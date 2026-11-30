@@ -15,14 +15,17 @@ const { createPcManagerGameMode } = require('./pcmanager');
  * Assemble the engine the Electron main process uses.
  * @param {{dataDir:string, userName?:string, model:string, host?:string, keepAlive?:string|number,
  *   notesDir?:string, roots?:string[], stats?:object, gameMode?:object, pcManager?:{discoveryPath?:string,fetch?:Function},
+ *   adopted?:()=>{notes:{path:string,text:string,mtime?:any}[],facts:{fact:string,source?:string,date?:string}[]},
  *   memoryIo?:{read:Function,write:Function}, confirmMemory?:(fact:string)=>Promise<boolean>, personality?:string|(()=>string), nearby?:object, platform?:object, brain?:object, dryRun?:boolean, fetch?:Function, limits?:object}} cfg
  *   roots default to the user's own folders (Documents, Downloads, ...). gameMode default: PC Manager's local API when its
  *   discovery file exists, otherwise Game Mode tools answer "unavailable". nearby = the kit's Nearby share ({listPeers, send}).
  */
 function createEngine(cfg) {
   const dataDir = cfg.dataDir;
-  const memory = new Memory(path.join(dataDir, 'memory.md'), cfg.memoryIo);
-  const notes = new Notes(cfg.notesDir || path.join(dataDir, 'notes'));
+  // cfg.adopted() = old Hari's Gift notes and facts, decrypted in memory by the app (electron/adopt loadAdopted); read-only for the assistant.
+  const adoptedData = (() => { let c = null; return () => { if (!c) { try { c = (cfg.adopted && cfg.adopted()) || { notes: [], facts: [] }; } catch { c = { notes: [], facts: [] }; } } return c; }; })();
+  const memory = new Memory(path.join(dataDir, 'memory.md'), cfg.memoryIo, () => adoptedData().facts);
+  const notes = new Notes(cfg.notesDir || path.join(dataDir, 'notes'), () => adoptedData().notes);
   const log = new ActionLog(path.join(dataDir, 'actions.log'));
   const brain = cfg.brain || new OllamaBrain({ host: cfg.host, model: cfg.model, keepAlive: cfg.keepAlive, fetch: cfg.fetch });
   const gameMode = cfg.gameMode || createPcManagerGameMode(cfg.pcManager || {});

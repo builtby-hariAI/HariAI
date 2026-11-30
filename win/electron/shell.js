@@ -20,6 +20,7 @@ const { Sealer } = require('./atrest');
 const { createNearbyStub } = require('./nearby');
 const { OllamaBrain } = require('../ai/core/src/ollama');
 const persona = require('../ai/persona/src');
+const adopt = require('./adopt');
 const brainSvc = require('../services/brain');
 
 const REPO = 'builtby-hariAI/HariAI';
@@ -27,7 +28,7 @@ const MAX_HISTORY = 40;
 const scrub = (s) => String(s || '').split(os.userInfo().username).join('<user>').split(os.homedir()).join('~');
 
 function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pcm, exec, send = () => {}, clipboard, openUrl = () => {},
-  appVersion = '0.1.0', ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
+  appVersion = '0.1.0', getUpdater = () => null, ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
   pickPath = async () => null, voice = null, createBrain = brainSvc.createBrainServer, nearby = createNearbyStub(), askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const settings = new SettingsStore(path.join(dataDir, 'settings.json'));
@@ -64,7 +65,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     engine = createEngine({
       dataDir, userName: s.name || undefined, model: s.aiModelId, host: ollamaHost, brain,
       gameMode: link, platform: typeof platform === 'function' ? platform() : platform,
-      memoryIo: sealer.io(), dryRun, nearby, personality: readProfile,
+      memoryIo: sealer.io(), dryRun, adopted: () => (sealer.active ? adopt.loadAdopted({ dataDir, crypt }) : { notes: [], facts: [] }), nearby, personality: readProfile,
       confirmMemory: (fact) => askMemory(fact),
       stats: { get: async () => (await link.stats()) || { note: 'PC Manager is not running; basic info only.', ram_gb: Math.round(os.totalmem() / 1024 ** 3), cpus: os.cpus().length } },
     });
@@ -122,6 +123,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       async set(patch) {
         const before = settings.get();
         const next = settings.set(patch);
+        if (next.channel !== before.channel) { const u = getUpdater(); if (u) u.setBeta(next.channel === 'beta'); } // Beta opt-in re-checks on the other channel
         if (next.idleMinutes !== before.idleMinutes) runtime.setIdleMs(next.idleMinutes * 60000);
         if (next.hotkey !== before.hotkey) next.hotkeyOk = applyHotkey(next.hotkey) !== false;
         if (next.lanMode !== before.lanMode && brainServer) { await stopBrain(); if (next.homeBrain) await startBrain(); }
@@ -130,7 +132,11 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       },
     },
     gamemode: { status: async () => link.refresh(true) },
-    updates: { getState: async () => ({ state: 'idle' }), check: async () => {}, onChange: () => () => {} },
+    updates: {
+      getState: async () => { const u = getUpdater(); return u ? u.state() : { state: 'idle', paused: false }; },
+      check: async () => { const u = getUpdater(); if (u) await u.checkNow(); },
+      onChange: () => () => {}, // replaced by the preload bridge in the window
+    },
     report: {
       collect: async () => ({ version: appVersion, channel: settings.get().channel, platform: process.platform, arch: process.arch,
         ramGb: Math.round(os.totalmem() / 1024 ** 3), gameMode: link.isOn(), recentLog: logLines.slice(-40).join('\n') }),
@@ -390,7 +396,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       await runtime.sleep();
     },
   };
-  return Object.assign(api, { _runtime: runtime, _settings: settings, _vault: vault, _sealer: sealer, getEngine });
+  return Object.assign(api, { _runtime: runtime, _settings: settings, _vault: vault, _sealer: sealer, _link: link, getEngine });
 }
 
 function createPlatformLazy() { return require('../ai/core/src/platform').createPlatform(); }

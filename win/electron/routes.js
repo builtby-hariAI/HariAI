@@ -59,5 +59,5 @@ function buildRoutes(s) {
     'voice:setupInstall': (o) => s.voice.install(o),
   };
 }
-const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'ask:prefill'];
+const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'ask:prefill', 'updates:changed'];
 module.exports = { buildRoutes, EVENTS };

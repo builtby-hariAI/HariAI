@@ -4,6 +4,7 @@ import { loadLocale, t } from './t.js';
 import { configure } from '../vendor/hari-app-kit/ui/appconfig.js';
 import * as firstrun from '../vendor/hari-app-kit/ui/firstrun.js';
 import * as settingsUI from '../vendor/hari-app-kit/ui/settings.js';
+import * as updateBadge from '../vendor/hari-app-kit/ui/updatebadge.js';
 import { h, applyTheme } from './core.js';
 import * as wizard from './wizard.js';
 import * as chat from './chat.js';
@@ -17,6 +18,7 @@ let current = '';
 const main = h('main', { class: 'ap-main', id: 'main' });
 const nav = h('nav', { class: 'ap-nav', 'aria-label': t('app.nav') });
 const gm = h('span', { class: 'ap-gm', hidden: true, role: 'status' });
+const badgeBox = h('span', { class: 'ap-upd' });
 
 function show(name, mounter) {
   if (view) view.destroy();
@@ -53,8 +55,9 @@ async function boot() {
     h('button', { class: 'ap-tab', type: 'button', 'data-v': 'chat', onclick: openChat }, t('app.chat')),
     h('button', { class: 'ap-tab', type: 'button', 'data-v': 'actions', onclick: openActions }, t('app.actions')),
     h('button', { class: 'ap-tab', type: 'button', 'data-v': 'settings', onclick: openSettings }, t('app.settings')));
-  const head = h('header', { class: 'ap-head' }, h('b', { class: 'ap-brand' }, 'HariAI'), nav, gm);
+  const head = h('header', { class: 'ap-head' }, h('b', { class: 'ap-brand' }, 'HariAI'), nav, gm, badgeBox);
   document.getElementById('app').append(h('a', { class: 'hu-sr', href: '#main' }, t('app.skip')), head, main);
+  updateBadge.mount(badgeBox, { api, onClick: openSettings });
   if (settings.firstRunDone) openChat();
   else show('firstrun', () => firstrun.mount(main, { api, onDone: ({ openAi }) => (openAi ? openWizard() : openChat()) }));
   api.settings.onChange((s) => applyTheme(s.theme));

@@ -1,0 +1,13 @@
+{
+  "kit": "hari-app-kit",
+  "commit": "2b0ba77418ead943e78d679b83f02b044ddf68bf",
+  "tag": null,
+  "branch": "main",
+  "dirty": false,
+  "packages": [
+    "updater"
+  ],
+  "spec": false,
+  "vendored": "2026-11-30"
+}
+

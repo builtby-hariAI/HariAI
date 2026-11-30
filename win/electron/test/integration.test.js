@@ -297,3 +297,31 @@ test('nearby stub says "not installed" instead of crashing', async () => {
   const r = await shell.getEngine().toolbox.call('list_devices', {});
   assert.equal(r.ok, false); assert.match(r.error, /not installed/);
 });
+
+test('adopted old Hari\'s Gift notes and memory are readable by the assistant (decrypted in memory only, never written back plain)', async () => {
+  const adopt = require('../adopt');
+  const dataDir = tmp();
+  const out = path.join(dataDir, 'adopted');
+  fs.mkdirSync(path.join(out, 'vault'), { recursive: true });
+  const enc = (o) => crypt.encrypt(JSON.stringify(o));
+  fs.writeFileSync(path.join(out, 'vault', 'a.enc'), enc({ rel: 'Travel/Japan trip.md', text: '# Japan\nWe booked ryokan in Kyoto.', mtime: 1700000000000 }));
+  fs.writeFileSync(path.join(out, 'memory.enc'), enc({ facts: [{ fact: 'my sister is called Mira', source: 'owner', date: '2025-03-01' }, { fact: 'password is hunter2', source: 'owner', date: '2025-03-01' }] }));
+  const loaded = adopt.loadAdopted({ dataDir, crypt });
+  assert.equal(loaded.notes.length, 1);
+  const { shell } = make({ dataDir, crypt });
+  const eng = shell.getEngine();
+  assert.ok(eng.notes.list().some((n) => n.name === 'adopted/Travel/Japan trip.md' && n.adopted));
+  assert.match(eng.notes.read('adopted/Travel/Japan trip.md'), /ryokan/);
+  assert.equal(eng.notes.read('adopted/../../secrets.md'), null);
+  const found = await eng.toolbox.call('read_notes', { query: 'ryokan' });
+  assert.equal(found.ok, true);
+  assert.match(JSON.stringify(found.result), /adopted\/Travel/);
+  const facts = eng.memory.list().map((m) => m.fact);
+  assert.ok(facts.includes('my sister is called Mira'));
+  assert.ok(!facts.some((f) => /hunter2/.test(f)), 'secret-looking facts are dropped');
+  assert.equal(fs.existsSync(path.join(dataDir, 'memory.md')), false, 'nothing was written back as plain text');
+  assert.equal(fs.existsSync(path.join(dataDir, 'notes')), false);
+  // without OS encryption nothing is read at all
+  const none = make({ dataDir: tmp() }).shell.getEngine();
+  assert.equal(none.notes.list().length, 0);
+});

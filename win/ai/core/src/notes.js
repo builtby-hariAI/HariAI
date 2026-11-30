@@ -11,7 +11,14 @@ const slug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 
 /** Notes = a plain Markdown folder (Obsidian can open the same folder). */
 class Notes {
-  constructor(dir) { this.dir = dir; }
+  /**
+   * @param {string} dir the plain Markdown folder
+   * @param {()=>{path:string,text:string,mtime?:string|number}[]} [adopted] read-only notes imported from old Hari's Gift data. They live encrypted on disk
+   *   and are decrypted in memory only; they are listed and searched as "adopted/<path>" and are never written back as plain text.
+   */
+  constructor(dir, adopted) { this.dir = dir; this.adopted = adopted || (() => []); }
+  _adopted() { try { return this.adopted() || []; } catch { return []; } }
+  _adoptedName(p) { return 'adopted/' + String(p).replace(/\\/g, '/').replace(/^\/+/, ''); }
 
   /** Create or append. Undo = truncate back (or delete if newly created). */
   add(title, text) {
@@ -40,14 +47,20 @@ class Notes {
   }
 
   list() {
-    if (!fs.existsSync(this.dir)) return [];
-    return fs.readdirSync(this.dir).filter((f) => f.endsWith('.md')).map((f) => {
+    const own = !fs.existsSync(this.dir) ? [] : fs.readdirSync(this.dir).filter((f) => f.endsWith('.md')).map((f) => {
       const st = fs.statSync(path.join(this.dir, f));
       return { name: f, modified: st.mtime.toISOString(), bytes: st.size };
-    }).sort((a, b) => b.modified.localeCompare(a.modified));
+    });
+    const old = this._adopted().map((n) => ({ name: this._adoptedName(n.path), modified: new Date(Number.isFinite(+n.mtime) && n.mtime ? +n.mtime : Date.parse(n.mtime) || 0).toISOString(), bytes: Buffer.byteLength(String(n.text)), adopted: true }));
+    return [...own, ...old].sort((a, b) => b.modified.localeCompare(a.modified));
   }
 
   read(name, maxChars = 6000) {
+    if (/^adopted[\\/]/.test(String(name))) {
+      const want = String(name).replace(/\\/g, '/');
+      const hit = this._adopted().find((n) => this._adoptedName(n.path) === want);
+      return hit ? String(hit.text).slice(0, maxChars) : null;
+    }
     const f = path.basename(String(name));
     const file = path.join(this.dir, f.endsWith('.md') ? f : `${f}.md`);
     if (!fs.existsSync(file)) return null;
@@ -57,8 +70,9 @@ class Notes {
   search(query, limit = 10) {
     const q = String(query).toLowerCase();
     const hits = [];
+    const adoptedText = new Map(this._adopted().map((n) => [this._adoptedName(n.path), String(n.text)]));
     for (const n of this.list()) {
-      const txt = fs.readFileSync(path.join(this.dir, n.name), 'utf8');
+      const txt = n.adopted ? adoptedText.get(n.name) || '' : fs.readFileSync(path.join(this.dir, n.name), 'utf8');
       const i = txt.toLowerCase().indexOf(q);
       if (i >= 0 || n.name.includes(q)) hits.push({ name: n.name, snippet: txt.slice(Math.max(0, i - 40), i + 120).replace(/\s+/g, ' ') });
       if (hits.length >= limit) break;

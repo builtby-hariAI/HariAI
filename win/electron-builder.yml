@@ -1,0 +1,54 @@
+# Built by Hari - MIT License
+# HariAI for Windows (win/). Updates: vendored hari-app-kit updater (vendor/hari-app-kit/updater) over electron-updater, GitHub Releases.
+# PINNED: electron-builder 25.1.8 and electron-updater 6.8.11 (exact, in package.json; see electron/update/INTEGRATION.md).
+# Newer electron-builder majors expect signed update manifests; follow-up task: create a free Ed25519 update-signing key,
+# then upgrade electron-builder together with the updater. Unsigned for v1 (Hari's answer 8).
+# Only what the app needs ships: no tests, no READMEs, nothing from legacy/ (it sits outside win/, the app folder).
+appId: com.builtbyhari.hariai
+productName: HariAI
+copyright: Built by Hari - MIT License
+directories:
+  output: dist
+files:
+  - electron/**/*
+  - ai/**/*
+  - services/**/*
+  - ui/**/*
+  - locales/**/*
+  - vendor/**/*
+  - package.json
+  - "!**/test/**"
+  - "!**/*.test.js"
+  - "!**/*.md"
+  - "!**/.*"
+  - "!scripts/**"
+  - "!electron-builder.yml"
+# Voice manifests (model names, sizes, SHA-256) are also visible next to the app; the code reads them from inside the app today,
+# the voice installer will read these copies. Models themselves are never bundled (downloaded on request).
+extraResources:
+  - from: ai/voice/data
+    to: voice
+    filter: ["*.json"]
+publish:
+  provider: github
+  owner: builtby-hariAI
+  repo: HariAI
+win:
+  target:
+    - { target: nsis, arch: [x64] }
+    - { target: portable, arch: [x64] }
+  # Developer Mode is off on this PC: electron-builder's rcedit/winCodeSign step extracts symlinks and fails without it.
+  # Unsigned for v1 anyway, so skip editing/signing the exe (icon + version info stay the Electron defaults).
+  signAndEditExecutable: false
+  artifactName: "HariAI-${version}-win-${arch}.${ext}"
+portable:
+  artifactName: "HariAI-${version}-portable.${ext}"
+nsis:
+  artifactName: "HariAI-Setup-${version}.${ext}"
+  oneClick: false
+  perMachine: false          # per-user install: no admin prompt, and updates need none either
+  allowToChangeInstallationDirectory: true
+  runAfterFinish: true
+  # no autostart, no startup task: the installer never registers anything that runs at sign-in (nothing runs until the user opens HariAI)
+  shortcutName: HariAI
+# Software rendering is the default in electron/main.js (about 65 MB less private memory); HARIAI_GPU=1 switches it back on.
