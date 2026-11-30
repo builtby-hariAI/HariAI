@@ -1,0 +1,371 @@
+{
+ "cases": [
+  {
+   "name": "hari",
+   "deviceKind": null,
+   "expected": {
+    "version": 2,
+    "device": {
+     "id": null,
+     "name": null,
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "validation": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub",
+      "code": "hub_required",
+      "message": "a connected device needs to know which device is the hub"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hari",
+   "deviceKind": "pc",
+   "expected": {
+    "version": 2,
+    "device": {
+     "id": null,
+     "name": null,
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "validation": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub",
+      "code": "hub_required",
+      "message": "a connected device needs to know which device is the hub"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hari",
+   "deviceKind": "mac",
+   "expected": {
+    "version": 2,
+    "device": {
+     "id": null,
+     "name": null,
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "validation": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "hari",
+   "deviceKind": "phone",
+   "expected": {
+    "version": 2,
+    "device": {
+     "id": null,
+     "name": null,
+     "kind": "phone"
+    },
+    "role": "connected",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "validation": {
+    "ok": false,
+    "errors": [
+     {
+      "path": "hub",
+      "code": "hub_required",
+      "message": "a connected device needs to know which device is the hub"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "name": "friend",
+   "deviceKind": null,
+   "expected": {
+    "version": 2,
+    "device": {
+     "id": null,
+     "name": null,
+     "kind": "pc"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "local",
+     "fallback": null,
+     "localModelEnabled": true,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "validation": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "name": "friend",
+   "deviceKind": "mac",
+   "expected": {
+    "version": 2,
+    "device": {
+     "id": null,
+     "name": null,
+     "kind": "pc"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "local",
+     "fallback": null,
+     "localModelEnabled": true,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "validation": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+   }
+  }
+ ],
+ "unknownPreset": "unknown preset: nope",
+ "defaults": {
+  "version": 2,
+  "device": {
+   "id": null,
+   "name": null,
+   "kind": null
+  },
+  "role": "standalone",
+  "hub": null,
+  "transports": {
+   "tailscale": true,
+   "lan": false
+  },
+  "sync": {
+   "memory": false,
+   "notes": false,
+   "settings": false,
+   "chatHistory": false,
+   "personality": false
+  },
+  "brain": {
+   "primary": "none",
+   "fallback": null,
+   "localModelEnabled": false,
+   "localModel": null,
+   "keyRef": null
+  },
+  "gameMode": {
+   "behavior": "pause"
+  },
+  "pcManager": {
+   "enabled": true
+  },
+  "privacy": {
+   "logDays": 30,
+   "encryption": true
+  },
+  "updates": {
+   "channel": "stable",
+   "daily": true
+  }
+ }
+}

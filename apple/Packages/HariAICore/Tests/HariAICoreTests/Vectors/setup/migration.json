@@ -1,0 +1,1249 @@
+{
+ "cases": [
+  {
+   "name": "solo minimal",
+   "input": {
+    "version": 1,
+    "role": "solo"
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "standalone",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "solo with sync (cleared)",
+   "input": {
+    "version": 1,
+    "role": "solo",
+    "sync": true,
+    "brain": "claude"
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "standalone",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "solo home brain -> none",
+   "input": {
+    "version": 1,
+    "role": "solo",
+    "brain": "home"
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "standalone",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "solo local brain",
+   "input": {
+    "version": 1,
+    "role": "solo",
+    "brain": "local"
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "standalone",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "local",
+      "fallback": null,
+      "localModelEnabled": true,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "solo key brain",
+   "input": {
+    "version": 1,
+    "role": "solo",
+    "brain": "key"
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "standalone",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "own-key",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": "default"
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "hub claude all sync",
+   "input": {
+    "version": 1,
+    "role": "hub",
+    "brain": "claude",
+    "sync": true,
+    "tailscale": true,
+    "lan": true
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": true
+     },
+     "sync": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "hub sync list",
+   "input": {
+    "version": 1,
+    "role": "hub",
+    "sync": [
+     "memory",
+     "notes",
+     "bogus"
+    ],
+    "lan": true,
+    "tailscale": false
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": null,
+     "transports": {
+      "tailscale": false,
+      "lan": true
+     },
+     "sync": {
+      "memory": true,
+      "notes": true,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "satellite with hub",
+   "input": {
+    "version": 1,
+    "role": "satellite",
+    "hubId": "mac-1",
+    "brain": "home",
+    "sync": [
+     "settings"
+    ],
+    "logDays": 7,
+    "update": "beta"
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "connected",
+     "hub": {
+      "id": "mac-1",
+      "tailscaleName": null,
+      "lanAddress": null
+     },
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": true,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "home",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 7,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "beta",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "satellite numeric hubId",
+   "input": {
+    "version": 1,
+    "role": "satellite",
+    "hubId": 42,
+    "brain": "claude"
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "connected",
+     "hub": {
+      "id": "42",
+      "tailscaleName": null,
+      "lanAddress": null
+     },
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "satellite without hub",
+   "input": {
+    "version": 1,
+    "role": "satellite",
+    "brain": "home",
+    "sync": true
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "standalone",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "home",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": false,
+     "errors": [
+      {
+       "path": "brain",
+       "code": "home_needs_hub",
+       "message": "home brain needs a hub"
+      }
+     ],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "unknown role",
+   "input": {
+    "version": 1,
+    "role": "wizard"
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "standalone",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "no role",
+   "input": {
+    "version": 1
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "standalone",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "logDays clamp high",
+   "input": {
+    "version": 1,
+    "role": "hub",
+    "logDays": 9999
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 365,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "logDays clamp low",
+   "input": {
+    "version": 1,
+    "role": "hub",
+    "logDays": -5
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 0,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "logDays fraction ignored",
+   "input": {
+    "version": 1,
+    "role": "hub",
+    "logDays": 2.5
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "update stable",
+   "input": {
+    "version": 1,
+    "role": "hub",
+    "update": "stable"
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "tailscale false",
+   "input": {
+    "version": 1,
+    "role": "hub",
+    "tailscale": false,
+    "lan": false
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": null,
+     "transports": {
+      "tailscale": false,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "none",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     }
+    },
+    "from": 1,
+    "to": 2,
+    "steps": 1,
+    "validation": {
+     "ok": false,
+     "errors": [
+      {
+       "path": "transports",
+       "code": "no_transport",
+       "message": "at least one transport is needed to reach other devices"
+      }
+     ],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "already v2 passes through",
+   "input": {
+    "version": 2,
+    "device": {
+     "id": null,
+     "name": null,
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "expected": {
+    "ok": true,
+    "profile": {
+     "version": 2,
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": "mac"
+     },
+     "role": "hub",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "beta",
+      "daily": true
+     }
+    },
+    "from": 2,
+    "to": 2,
+    "steps": 0,
+    "validation": {
+     "ok": true,
+     "errors": [],
+     "warnings": []
+    }
+   }
+  },
+  {
+   "name": "future version",
+   "input": {
+    "version": 3,
+    "role": "hub"
+   },
+   "expected": {
+    "ok": false,
+    "kind": "too_new"
+   }
+  },
+  {
+   "name": "version zero",
+   "input": {
+    "version": 0
+   },
+   "expected": {
+    "ok": false,
+    "kind": "no_version"
+   }
+  },
+  {
+   "name": "version fraction",
+   "input": {
+    "version": 1.5
+   },
+   "expected": {
+    "ok": false,
+    "kind": "no_version"
+   }
+  },
+  {
+   "name": "version string",
+   "input": {
+    "version": "1"
+   },
+   "expected": {
+    "ok": false,
+    "kind": "no_version"
+   }
+  },
+  {
+   "name": "no version",
+   "input": {
+    "role": "solo"
+   },
+   "expected": {
+    "ok": false,
+    "kind": "no_version"
+   }
+  },
+  {
+   "name": "null",
+   "input": null,
+   "expected": {
+    "ok": false,
+    "kind": "not_object"
+   }
+  },
+  {
+   "name": "number",
+   "input": 5,
+   "expected": {
+    "ok": false,
+    "kind": "not_object"
+   }
+  },
+  {
+   "name": "array",
+   "input": [],
+   "expected": {
+    "ok": false,
+    "kind": "no_version"
+   }
+  }
+ ]
+}
