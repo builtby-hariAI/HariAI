@@ -7,9 +7,18 @@ public struct NearbyHTTPHead: Equatable, Sendable {
     public var path: String
     public var query: [String: String]
     public var headers: [String: String]   // names lowercased
-    public var contentLength: Int { Int(headers["content-length"] ?? "") ?? 0 }
+    /// Always >= 0 and <= maxContentLength: parse() rejects anything else, and a hand-built head falls back to 0.
+    public var contentLength: Int { Self.validLength(headers["content-length"]) ?? 0 }
 
     public static let maxHead = 32 * 1024
+    /// Largest body we accept at all (the receiver's total-size cap, 16 GiB). Callers apply tighter caps per endpoint.
+    public static let maxContentLength = 16 * 1024 * 1024 * 1024
+
+    /// ASCII digits only (no sign, no spaces, no hex), no overflow, within maxContentLength. nil otherwise.
+    static func validLength(_ v: String?) -> Int? {
+        guard let v, !v.isEmpty, v.utf8.count <= 19, v.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }), let n = Int(v), n <= maxContentLength else { return nil }
+        return n
+    }
 
     /// Index just past the blank line that ends the head, or nil if it has not arrived yet.
     public static func headEnd(in data: Data) -> Int? {
@@ -39,8 +48,11 @@ public struct NearbyHTTPHead: Equatable, Sendable {
         var headers: [String: String] = [:]
         for l in lines.dropFirst() where !l.isEmpty {
             guard let c = l.firstIndex(of: ":") else { return nil }
-            headers[l[..<c].lowercased()] = l[l.index(after: c)...].trimmingCharacters(in: .whitespaces)
+            let name = l[..<c].lowercased()
+            if name == "content-length" && headers[name] != nil { return nil }   // a single Content-Length only (request smuggling)
+            headers[name] = l[l.index(after: c)...].trimmingCharacters(in: .whitespaces)
         }
+        if let cl = headers["content-length"], validLength(cl) == nil { return nil }
         return NearbyHTTPHead(method: String(first[0]).uppercased(), path: path, query: query, headers: headers)
     }
 
@@ -49,6 +61,7 @@ public struct NearbyHTTPHead: Equatable, Sendable {
         case 200: return "OK"; case 204: return "No Content"; case 400: return "Bad Request"; case 401: return "Unauthorized"
         case 403: return "Forbidden"; case 404: return "Not Found"; case 409: return "Conflict"; case 413: return "Payload Too Large"
         case 422: return "Unprocessable Entity"; case 429: return "Too Many Requests"; case 499: return "Client Closed Request"
+        case 503: return "Service Unavailable"
         default: return code >= 500 ? "Internal Server Error" : "Status"
         }
     }

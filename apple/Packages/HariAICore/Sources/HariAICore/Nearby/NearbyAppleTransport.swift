@@ -25,7 +25,7 @@ public final class NearbyURLSessionTransport: NSObject, NearbyTransport, URLSess
     public init(identity: NearbyIdentity) { self.identity = identity }
 
     private func makeRequest(_ peer: NearbyPeer, _ method: String, _ pathAndQuery: String) throws -> URLRequest {
-        var c = URLComponents(); c.scheme = peer.proto; c.host = peer.address; c.port = peer.port
+        var c = URLComponents(); c.scheme = peer.proto; c.host = NearbyAddress.urlHost(peer.address); c.port = peer.port
         guard let base = c.url, let url = URL(string: pathAndQuery, relativeTo: base)?.absoluteURL else { throw NearbyError.invalidBody }
         var r = URLRequest(url: url); r.httpMethod = method
         return r
