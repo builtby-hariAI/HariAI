@@ -16,6 +16,8 @@ function restrict(file) {
   } catch { /* best effort */ }
 }
 
+const cleanName = (n) => String(n || 'phone').replace(/[^\w .-]/g, '').slice(0, 40) || 'phone';
+
 class DeviceStore {
   constructor(dataDir) {
     this.dir = path.join(dataDir, 'brain');
@@ -28,19 +30,27 @@ class DeviceStore {
   add(name) {
     const token = crypto.randomBytes(32).toString('base64url');
     const id = crypto.randomBytes(8).toString('hex');
-    this.data.devices[id] = { id, name: String(name || 'phone').replace(/[^\w .-]/g, '').slice(0, 40) || 'phone', hash: sha(token), pairedAt: Date.now() };
+    this.data.devices[id] = { id, name: cleanName(name), hash: sha(token), pairedAt: Date.now() };
     this._save();
     return { id, token };
+  }
+  // Commit-then-reveal pairing: the token was derived on both sides from the key exchange and never crossed the wire.
+  // `node` = the Tailscale stable node id the device paired from (absent when it paired locally).
+  addDerived(token, name, node) {
+    const id = crypto.randomBytes(8).toString('hex');
+    this.data.devices[id] = { id, name: cleanName(name), hash: sha(token), pairedAt: Date.now(), ...(node ? { node: String(node) } : {}) };
+    this._save();
+    return id;
   }
   verify(token) {
     if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null;
     const h = Buffer.from(sha(token));
     for (const d of Object.values(this.data.devices)) {
-      if (crypto.timingSafeEqual(h, Buffer.from(d.hash))) return { id: d.id, name: d.name };
+      if (crypto.timingSafeEqual(h, Buffer.from(d.hash))) return { id: d.id, name: d.name, node: d.node || null };
     }
     return null;
   }
-  list() { return Object.values(this.data.devices).map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt })); }
+  list() { return Object.values(this.data.devices).map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, node: d.node || null })); }
   remove(id) { const had = !!this.data.devices[id]; delete this.data.devices[id]; if (had) this._save(); return had; }
 }
 

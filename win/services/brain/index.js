@@ -4,7 +4,10 @@
 // THIS machine's local model and get the answer streamed back. Rules:
 //  - off unless started; only exists while HariAI is open (the host calls start()/stop());
 //  - binds to the Tailscale IP only (plus the private LAN IP when lanMode is on). Never 0.0.0.0;
-//  - every /api call needs a paired-device token (pair by 6-digit code shown in HariAI);
+//  - every /api call needs a paired-device token. Pairing is commit-then-reveal (both sides commit to a key share, then reveal; both
+//    screens show the same 6 digits, the person confirms on both; the token is derived from the shared secret and stored hashed).
+//    The old plain 6-digit-code /api/pair exists only behind legacyCodePairing (default off);
+//  - over Tailscale the peer must be the Tailscale node the device paired from (whois), else 403 peer_mismatch;
 //  - refused while Game Mode is on (checked before and during a stream);
 //  - rate limited; small bodies; no logging of prompts; no third-party requests.
 const http = require('node:http');
@@ -15,6 +18,8 @@ const crypto = require('node:crypto');
 const ts = require('../sync/tailscale');
 const { DeviceStore } = require('./devices');
 const { createLimiter } = require('./ratelimit');
+const { createCliWhois } = require('./whois');
+const sc = require('../sync/crypto');
 
 const DEFAULT_PORT = 47822;
 const MAX_BODY = 64 * 1024;
@@ -52,6 +57,7 @@ function classifySource(addr, { bound = [], lanMode = false } = {}) {
 function createBrainServer(opts) {
   const { dataDir, model, gameMode = () => false, appOpen = () => true, lanMode = false, host: explicitHost, port = DEFAULT_PORT,
     tailscale = {}, lanIps = privateLanIps, now = Date.now, phoneDir = PHONE_DIR, allowedHosts = [],
+    legacyCodePairing = false, requirePeerIdentity = true, whois: whoisFn, remoteAddress = (socket) => socket.remoteAddress /* tests only */,
     chatLimit = { max: 20, windowMs: 60000 }, pairLimit = { max: 10, windowMs: 60000 }, maxStreams = 2, idleTimeoutMs = 120000 } = opts;
   if (!model || typeof model.stream !== 'function') throw new Error('model.stream required');
   if (explicitHost && isWildcard(explicitHost)) throw new Error('refusing to bind a wildcard address');
@@ -61,7 +67,12 @@ function createBrainServer(opts) {
   const pairLimiter = createLimiter({ ...pairLimit, now });
   const servers = [];
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
-  let pairing = null; // {code, expires, tries}
+  const peerOf = (req) => remoteAddress(req.socket);
+  const whoisRaw = whoisFn || createCliWhois(tailscale);
+  const whois = async (ip) => { try { return await whoisRaw(ip); } catch { return null; } };
+  let pairing = null; // legacy: {code, expires, tries}
+  let win = null; // commit-then-reveal window: {onCode, approve, expires}
+  const sessions = new Map(); // sid -> pairing session
   let streams = 0;
   let bound = [];
 
@@ -70,7 +81,83 @@ function createBrainServer(opts) {
     pairing = { code: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), expires: now() + ttlMs, tries: 0 };
     return { code: pairing.code, expiresAt: pairing.expires };
   }
-  const cancelPairing = () => { pairing = null; };
+  const cancelPairing = () => { pairing = null; win = null; sessions.clear(); };
+
+  // Safe pairing window. onCode(sas) shows the 6 digits on this PC; approve(sas) resolves to the digits the person read off the
+  // phone (null/undefined declines). One attempt per window.
+  function openPairing({ ttlMs = 120000, onCode, approve } = {}) {
+    if (typeof onCode !== 'function' || typeof approve !== 'function') throw new Error('onCode and approve required');
+    sessions.clear();
+    win = { onCode, approve, expires: now() + ttlMs };
+    return { expiresAt: win.expires };
+  }
+  const digits = (s) => Buffer.from(String(s).replace(/\s+/g, ''));
+  const b64 = (v, len) => {
+    if (typeof v !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(v)) return null;
+    const b = Buffer.from(v, 'base64');
+    return b.length === len ? b : null;
+  };
+  function pairCommit(c) {
+    const w = win;
+    if (!w || now() > w.expires) { win = null; return null; }
+    win = null; // one attempt per window
+    const eph = sc.newEphemeral(); const nR = crypto.randomBytes(16); const sid = crypto.randomBytes(8).toString('hex');
+    sessions.set(sid, { commit: c, eph, nR, w, expires: now() + 120000, sas: null });
+    return { sid, eph: eph.pub.toString('base64'), n: nR.toString('base64') };
+  }
+  function pairReveal(sid, ephI, nI) {
+    const s = sessions.get(sid);
+    if (!s || now() > s.expires || s.sas) { sessions.delete(sid); return false; }
+    let secret;
+    try {
+      if (!sc.safeEqual(sc.sha256(ephI, nI), s.commit)) throw new Error('commitment');
+      secret = sc.dh(s.eph.privateKey, ephI);
+    } catch { sessions.delete(sid); return false; }
+    s.transcript = Buffer.concat([ephI, nI, s.eph.pub, s.nR]); s.secret = secret; s.sas = sc.sasFromTranscript(s.transcript);
+    try { s.w.onCode(s.sas); } catch { /* a display problem must not break pairing */ }
+    return true;
+  }
+  // The phone's typed digits and the PC person's typed digits must both equal the SAS. Returns the derived token or null.
+  async function pairConfirm(sid, typed) {
+    const s = sessions.get(sid); sessions.delete(sid);
+    if (!s || now() > s.expires || !s.sas || !sc.safeEqual(digits(typed), Buffer.from(s.sas))) return null;
+    let back; try { back = await s.w.approve(s.sas); } catch { return null; }
+    if (back == null || !sc.safeEqual(digits(back), Buffer.from(s.sas))) return null;
+    return sc.hkdf(s.secret, s.transcript, Buffer.from('hariai-pairkey')).toString('base64url');
+  }
+  async function safePair(req, res, url, tailnetPeer) {
+    const lim = pairLimiter.take('all');
+    const lim2 = pairLimiter.take(stripV6(peerOf(req)));
+    if (!lim.ok || !lim2.ok) return json(res, 429, { error: 'rate_limited' });
+    let body; try { body = await readBody(req); } catch (e) { return json(res, e.message === 'too_large' ? 413 : 400, { error: e.message }); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { error: 'bad_request' });
+    switch (url.pathname) {
+      case '/api/pair/commit': {
+        const c = b64(body.c, 32);
+        if (!c) return json(res, 400, { error: 'bad_request' });
+        const r = pairCommit(c);
+        return r ? json(res, 200, r) : json(res, 403, { error: 'pairing_closed' });
+      }
+      case '/api/pair/reveal': {
+        const e = b64(body.eph, 32); const n = b64(body.n, 16);
+        if (typeof body.sid !== 'string' || !e || !n) return json(res, 400, { error: 'bad_request' });
+        return pairReveal(body.sid, e, n) ? json(res, 200, { ok: true }) : json(res, 403, { error: 'bad_code' });
+      }
+      case '/api/pair/confirm': {
+        if (typeof body.sid !== 'string' || typeof body.code !== 'string') return json(res, 400, { error: 'bad_request' });
+        let node = null;
+        if (tailnetPeer) { // remember which Tailscale node this device is; refuse to pair a peer Tailscale cannot name
+          const who = await whois(stripV6(peerOf(req)));
+          if (!who) return json(res, 403, { error: 'peer_mismatch' });
+          node = who.id;
+        }
+        const token = await pairConfirm(body.sid, body.code);
+        if (!token) return json(res, 403, { error: 'bad_code' });
+        return json(res, 200, { id: devices.addDerived(token, body.name, node) });
+      }
+      default: return json(res, 404, { error: 'not_found' });
+    }
+  }
   function tryPair(code, name) {
     if (!pairing || now() > pairing.expires) { pairing = null; return null; }
     pairing.tries++;
@@ -142,13 +229,15 @@ function createBrainServer(opts) {
     } finally { streams--; if (!res.writableEnded) res.end(); }
   }
 
-  async function api(req, res, url) {
+  async function api(req, res, url, tailnetPeer) {
     const r = refusal();
     if (r) return json(res, r[0], { error: r[1] });
+    if (req.method === 'POST' && url.pathname.startsWith('/api/pair/')) return safePair(req, res, url, tailnetPeer);
     if (url.pathname === '/api/pair' && req.method === 'POST') {
+      if (!legacyCodePairing) return json(res, 404, { error: 'not_found' });
       // Behind `tailscale serve` every phone shares one source address, so pairing attempts are also counted globally.
       const lim = pairLimiter.take('all');
-      const lim2 = pairLimiter.take(stripV6(req.socket.remoteAddress));
+      const lim2 = pairLimiter.take(stripV6(peerOf(req)));
       if (!lim.ok || !lim2.ok) return json(res, 429, { error: 'rate_limited' });
       let body; try { body = await readBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
       const d = tryPair(body.code, body.name);
@@ -157,6 +246,11 @@ function createBrainServer(opts) {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
     const dev = m && devices.verify(m[1]);
     if (!dev) return json(res, 401, { error: 'not_paired' });
+    // A tailnet peer must be the Tailscale node the device paired from (a stolen token alone is not enough).
+    if (tailnetPeer && requirePeerIdentity) {
+      const who = await whois(stripV6(peerOf(req)));
+      if (!who || !dev.node || dev.node !== who.id) return json(res, 403, { error: 'peer_mismatch' });
+    }
     if (url.pathname === '/api/status' && req.method === 'GET') return json(res, 200, { ok: true, device: dev.name, model: model.name || null });
     if (url.pathname === '/api/chat' && req.method === 'POST') return chat(req, res, dev);
     return json(res, 404, { error: 'not_found' });
@@ -175,12 +269,15 @@ function createBrainServer(opts) {
 
   async function handler(req, res) {
     try {
-      const src = sourceClass(req.socket.remoteAddress);
+      const src = sourceClass(peerOf(req));
       if (src === 'refuse') { req.socket.destroy(); return; }
       if (src === 'https_required') return json(res, 421, { error: 'https_required' });
       if (hosts.size && !hostAllowed(req.headers.host)) return json(res, 421, { error: 'bad_host' });
       const url = new URL(req.url, 'http://x');
-      if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+      if (url.pathname.startsWith('/api/')) {
+        const a = stripV6(peerOf(req));
+        return await api(req, res, url, ts.isTailscaleIp(a) && !bound.includes(a));
+      }
       return serveStatic(req, res, url);
     } catch { if (!res.headersSent) json(res, 500, { error: 'server_error' }); else res.end(); }
   }
@@ -222,7 +319,7 @@ function createBrainServer(opts) {
     await Promise.all(all.map((s) => new Promise((ok) => { if (s.closeAllConnections) s.closeAllConnections(); s.close(ok); })));
   }
 
-  return { start, stop, startPairing, cancelPairing, listDevices: () => devices.list(), unpair: (id) => devices.remove(id),
+  return { start, stop, startPairing, openPairing, cancelPairing, listDevices: () => devices.list(), unpair: (id) => devices.remove(id),
     get running() { return servers.length > 0; }, get hosts() { return bound.slice(); } };
 }
 
