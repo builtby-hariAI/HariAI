@@ -3,6 +3,51 @@ import XCTest
 @testable import HariAICore
 
 final class ReminderTests: XCTestCase {
+    func testYearMustBeFourAsciiDigits() {
+        for bad in ["+123-01-01", "0000-01-01", "-123-01-01", "２０２６-01-01"] { XCTAssertThrowsError(try ReminderDue.parse(bad), bad) }
+        XCTAssertNoThrow(try ReminderDue.parse("2026-01-01"))
+    }
+
+    func testUndoOfSetTimerAndAddReminderThroughTheRunner() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ur-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let scheduler = TimerScheduler(alarm: NoTimerAlarm(), notifier: NoTimerNotifier(), persistence: MemoryTimerPersistence(), autoPoll: false)
+        let store = InMemoryReminderStore()
+        let log = ActionLog(url: dir.appendingPathComponent("a.log"))
+        let runner = ToolRunner(tools: TimerTools.all(scheduler: scheduler) + ReminderTools.all(store: store), context: makeVoiceToolContext(), log: log,
+                                undoHandlers: TimerTools.undoHandlers(scheduler: scheduler).merging(ReminderTools.undoHandlers(store: store)) { a, _ in a })
+        let t = await runner.execute(name: "set_timer", input: ["seconds": .number(60)], brain: .local)
+        let timerID = try XCTUnwrap(JSONValue.parse(Data(t.text.utf8))["id"]?.string)
+        let r = await runner.execute(name: "add_reminder", input: ["text": .string("milk")], brain: .local)
+        let remID = try XCTUnwrap(JSONValue.parse(Data(r.text.utf8))["id"]?.string)
+        XCTAssertEqual(log.records().compactMap { $0.undo?.kind }, ["cancel_timer", "cancel_reminder"])
+        var left = await scheduler.list().count
+        XCTAssertEqual(left, 1)
+        let u1 = await runner.undoAction(id: timerID)
+        XCTAssertEqual(u1.status, .ok)
+        left = await scheduler.list().count
+        XCTAssertEqual(left, 0)
+        let u2 = await runner.undoAction(id: remID)
+        XCTAssertEqual(u2.status, .ok)
+        let open = try await store.list(inList: nil, includeCompleted: true, limit: 10)
+        XCTAssertTrue(open.isEmpty)
+        let again = await runner.undoAction(id: timerID)
+        XCTAssertEqual(again.status, .error, "never undone twice")
+    }
+
+    func testRestoreDropsInsaneSavedTimers() async {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let good = HariTimer(id: "aaaaaaaa", label: "ok", seconds: 60, startedAt: now, endsAt: now.addingTimeInterval(60), state: .running)
+        var huge = good; huge.id = "bbbbbbbb"; huge.endsAt = now.addingTimeInterval(1e12)
+        var zero = good; zero.id = "cccccccc"; zero.seconds = 0
+        var dup = good; dup.label = "dup"
+        let p = MemoryTimerPersistence(); p.save([good, huge, zero, dup])
+        let s = TimerScheduler(clock: { now }, alarm: NoTimerAlarm(), notifier: NoTimerNotifier(), persistence: p, autoPoll: false)
+        await s.restore()
+        let ids = await s.list().map(\.id)
+        XCTAssertEqual(ids, ["aaaaaaaa"])
+    }
+
     func testDueParsing() throws {
         let d = try ReminderDue.parse("2026-12-01")
         XCTAssertEqual([d.year, d.month, d.day], [2026, 12, 1]); XCTAssertFalse(d.hasTime)
@@ -53,14 +98,25 @@ final class ReminderTests: XCTestCase {
         let tools = Dictionary(uniqueKeysWithValues: ReminderTools.all(store: store).map { ($0.name, $0) })
         XCTAssertEqual(Set(tools.keys), ["add_reminder", "list_reminders", "complete_reminder"])
         let a = try await tools["add_reminder"]!.run(["text": .string("milk"), "list": .string("Shopping"), "due": .string("2026-12-01")], context: ctx)
-        XCTAssertEqual(a.text, "Added milk to Shopping, due 2026-12-01.")
+        let milkID = try XCTUnwrap(JSONValue.parse(Data(a.text.utf8))["id"]?.string)
+        XCTAssertEqual(milkID.count, 8, "spec: an 8 hex id")
+        XCTAssertTrue(milkID.allSatisfy { "0123456789abcdef".contains($0) })
+        XCTAssertEqual(a.undo, UndoRef(kind: "cancel_reminder", id: milkID))
         _ = try await tools["add_reminder"]!.run(["text": .string("call bank")], context: ctx)
-        let l = try await tools["list_reminders"]!.run([:], context: ctx)
-        XCTAssertEqual(l.text, "milk [Shopping] due 2026-12-01\ncall bank [Reminders]")
-        let c = try await tools["complete_reminder"]!.run(["text": .string("milk")], context: ctx)
+        let l = try JSONValue.parse(Data(try await tools["list_reminders"]!.run([:], context: ctx).text.utf8))
+        let rows = try XCTUnwrap(l["reminders"]?.array)
+        XCTAssertEqual(rows.map { $0["text"]?.string }, ["milk", "call bank"])
+        XCTAssertEqual(rows[0]["id"]?.string, milkID)
+        XCTAssertEqual(rows[0]["due"]?.string, "2026-12-01")
+        XCTAssertEqual(rows[0]["done"]?.bool, false)
+        let c = try await tools["complete_reminder"]!.run(["id": .string(milkID)], context: ctx)
         XCTAssertEqual(c.text, "Done: milk.")
-        let l2 = try await tools["list_reminders"]!.run([:], context: ctx)
-        XCTAssertEqual(l2.text, "call bank [Reminders]")
+        let c2 = try await tools["complete_reminder"]!.run(["id": .string(milkID)], context: ctx)   // already done: ok
+        XCTAssertEqual(c2.text, "Done: milk.")
+        let l2 = try JSONValue.parse(Data(try await tools["list_reminders"]!.run([:], context: ctx).text.utf8))
+        XCTAssertEqual(l2["reminders"]?.array?.count, 1)
+        let l3 = try JSONValue.parse(Data(try await tools["list_reminders"]!.run(["include_done": .bool(true)], context: ctx).text.utf8))
+        XCTAssertEqual(l3["reminders"]?.array?.count, 2, "include_done is the spec name")
         do { _ = try await tools["add_reminder"]!.run(["text": .string("x"), "due": .string("nope")], context: ctx); XCTFail() }
         catch { XCTAssertTrue(error is ToolError) }
         do { _ = try await tools["complete_reminder"]!.run(["text": .string("zzz")], context: ctx); XCTFail() }

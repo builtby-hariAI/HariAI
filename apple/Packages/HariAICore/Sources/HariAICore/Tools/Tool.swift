@@ -21,7 +21,12 @@ public struct ToolOutput: Sendable, Equatable {
     public var target: String
     /// For move_to_trash: where the item went in the Trash. The runner turns it into an 8-hex undo id (the log line carries only the id).
     public var trashedAt: String?
-    public init(text: String, target: String = "", trashedAt: String? = nil) { self.text = text; self.target = target; self.trashedAt = trashedAt }
+    /// For tools whose effect can be reversed by a handler registered on the runner (`cancel_timer`, `cancel_reminder`).
+    /// `id` is the 8-hex handle the tool returned. It goes on the log line as `undo:{kind,id}`.
+    public var undo: UndoRef?
+    public init(text: String, target: String = "", trashedAt: String? = nil, undo: UndoRef? = nil) {
+        self.text = text; self.target = target; self.trashedAt = trashedAt; self.undo = undo
+    }
 }
 
 /// Everything a tool may touch. Built once by the app.
@@ -86,8 +91,13 @@ public final class ToolRunner: @unchecked Sendable {
     private let confirmer: ActionConfirmer
     private let dryRun: @Sendable () -> Bool
 
+    /// Reversal handlers by undo kind (for example `cancel_timer`). Each takes the handle id and says whether it worked.
+    private let undoHandlers: [String: @Sendable (String) async -> Bool]
+
     public init(tools: [HariTool], context: ToolContext, log: ActionLog, confirmer: ActionConfirmer = DenyAllConfirmer(),
-                dryRun: @escaping @Sendable () -> Bool = { false }) {
+                dryRun: @escaping @Sendable () -> Bool = { false },
+                undoHandlers: [String: @Sendable (String) async -> Bool] = [:]) {
+        self.undoHandlers = undoHandlers
         var map: [String: HariTool] = [:]
         for t in tools { map[t.name] = t }
         self.tools = map; self.context = context; self.log = log; self.confirmer = confirmer; self.dryRun = dryRun
@@ -132,6 +142,8 @@ public final class ToolRunner: @unchecked Sendable {
                 let id = ActionLog.newUndoID()
                 log.saveUndo(id: id, trashed: trashed, original: out.target)
                 undo = UndoRef(id: id)
+            } else if let u = out.undo, undoHandlers[u.kind] != nil {
+                undo = u
             }
             log.append(ActionRecord(action: name, target: out.target, brain: brainName, result: "ok", undo: undo))
             return ToolResult(status: .ok, text: out.text)
@@ -143,6 +155,20 @@ public final class ToolRunner: @unchecked Sendable {
             log.append(ActionRecord(action: name, target: description, brain: brainName, result: "error"))
             return ToolResult(status: .error, text: "The action failed.")
         }
+    }
+
+    /// `undo_action {action_id}` for any kind: trash restores go through `undo`, handler kinds (timers, reminders) through
+    /// their handler. Appends one `undo_action` line either way and never undoes twice.
+    public func undoAction(id: String, brain: String = "local") async -> ToolResult {
+        guard !log.undoneIDs().contains(id) else { return ToolResult(status: .error, text: "Nothing to undo.") }
+        guard let rec = log.records().last(where: { $0.undo?.id == id && $0.result == "ok" && !$0.dryRun }), let u = rec.undo else {
+            return ToolResult(status: .error, text: "Nothing to undo.")
+        }
+        if u.kind == UndoRef.restoreFromTrash { return undo(actionID: id, brain: brain) }
+        guard let handler = undoHandlers[u.kind] else { return ToolResult(status: .error, text: "Nothing to undo.") }
+        let ok = await handler(u.id)
+        log.append(ActionRecord(action: ActionLog.undoAction, target: id, brain: brain, result: ok ? "ok" : "error"))
+        return ok ? ToolResult(status: .ok, text: "Undone.") : ToolResult(status: .error, text: "Could not undo that. It may already be finished.")
     }
 
     /// Put the last trashed item back. Logged as its own action so it is never undone twice.

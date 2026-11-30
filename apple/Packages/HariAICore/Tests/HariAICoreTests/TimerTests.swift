@@ -122,17 +122,22 @@ final class TimerTests: XCTestCase {
         let tools = Dictionary(uniqueKeysWithValues: TimerTools.all(scheduler: s).map { ($0.name, $0) })
         XCTAssertEqual(Set(tools.keys), ["set_timer", "cancel_timer", "list_timers"])
         let out = try await tools["set_timer"]!.run(["seconds": .number(600), "label": .string("pasta")], context: ctx)
-        XCTAssertEqual(out.text, "Timer set for pasta: 10 minutes.")
+        XCTAssertEqual(out.text, #"{"id":"t1"}"#, "spec: returns {id}")
+        XCTAssertEqual(out.undo, UndoRef(kind: "cancel_timer", id: "t1"))
         for bad: JSONValue in [.number(0), .number(90000), .number(1.5), .string("10")] {
             do { _ = try await tools["set_timer"]!.run(["seconds": bad], context: ctx); XCTFail("accepted \(bad)") }
             catch { XCTAssertTrue(error is ToolError) }
         }
         let list = try await tools["list_timers"]!.run([:], context: ctx)
-        XCTAssertEqual(list.text, "pasta (t1): 10 minutes left")
-        let c = try await tools["cancel_timer"]!.run(["label": .string("pasta")], context: ctx)
+        let listed = try JSONValue.parse(Data(list.text.utf8))
+        XCTAssertEqual(listed["timers"]?.array?.count, 1)
+        XCTAssertEqual(listed["timers"]?.array?.first?["id"]?.string, "t1")
+        XCTAssertEqual(listed["timers"]?.array?.first?["label"]?.string, "pasta")
+        XCTAssertEqual(listed["timers"]?.array?.first?["seconds_left"]?.number, 600)
+        let c = try await tools["cancel_timer"]!.run(["id": .string("t1")], context: ctx)
         XCTAssertEqual(c.text, "Cancelled pasta.")
         let none = try await tools["list_timers"]!.run([:], context: ctx)
-        XCTAssertEqual(none.text, "No timers.")
+        XCTAssertEqual(none.text, #"{"timers":[]}"#)
         await s.stop()
     }
 

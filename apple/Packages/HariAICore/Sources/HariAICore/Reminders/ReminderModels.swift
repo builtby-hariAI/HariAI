@@ -34,7 +34,8 @@ public struct ReminderDue: Equatable, Codable, Sendable {
         let parts = s.split(separator: "T", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
         let d = parts[0].split(separator: "-", omittingEmptySubsequences: false).map(String.init)
         guard d.count == 3, d[0].count == 4, d[1].count == 2, d[2].count == 2,
-              let y = Int(d[0]), let mo = Int(d[1]), let da = Int(d[2]) else { throw bad }
+              d.allSatisfy({ $0.utf8.allSatisfy { (48...57).contains($0) } }),     // digits only: no "+123", no "-1"
+              let y = Int(d[0]), y >= 1, let mo = Int(d[1]), let da = Int(d[2]) else { throw bad }
         guard (1...12).contains(mo), da >= 1, da <= daysIn(month: mo, year: y) else {
             throw ReminderError.invalid("That date does not exist.")
         }
@@ -118,6 +119,12 @@ public protocol ReminderStore: Sendable {
     func add(_ draft: ReminderDraft) async throws -> ReminderItem
     func list(inList: String?, includeCompleted: Bool, limit: Int) async throws -> [ReminderItem]
     func complete(id: String) async throws -> ReminderItem
+    /// Deletes a reminder this app just added (the undo of `add_reminder`).
+    func remove(id: String) async throws
+}
+
+extension ReminderStore {
+    public func remove(id: String) async throws { throw ReminderError.unavailable }
 }
 
 public enum ReminderMatcher {
@@ -155,5 +162,10 @@ public actor InMemoryReminderStore: ReminderStore {
         guard let i = items.firstIndex(where: { $0.id == id }) else { throw ReminderError.notFound }
         items[i].completed = true
         return items[i]
+    }
+
+    public func remove(id: String) async throws {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { throw ReminderError.notFound }
+        items.remove(at: i)
     }
 }

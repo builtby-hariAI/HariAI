@@ -139,7 +139,8 @@ final class AppModel: ObservableObject {
                               allowedShortcuts: { [settings] in settings.values.allowedShortcuts })
         let confirmer = ModelConfirmer { [weak self] message in await self?.requestConfirmation(message) ?? false }
         toolRunner = ToolRunner(tools: BuiltinTools.all(timers: timers, reminders: reminders), context: ctx, log: actionLog, confirmer: confirmer,
-                                dryRun: { [settings] in settings.values.dryRun })
+                                dryRun: { [settings] in settings.values.dryRun },
+                                undoHandlers: TimerTools.undoHandlers(scheduler: timers).merging(ReminderTools.undoHandlers(store: reminders)) { a, _ in a })
     }
 
     private static func makeHost() -> HostActions {
@@ -328,7 +329,7 @@ This answer will be read aloud: keep it to one or two short sentences."
     }
 
     func undoLast() {
-        let result = toolRunner.undoLast()
+        let result = toolRunner.undoLast()   // the last trash; timers and reminders undo through undoAction(id:)
         notice = result.text
     }
 

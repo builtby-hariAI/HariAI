@@ -164,8 +164,15 @@ public actor TimerScheduler {
 
     /// Launch: load saved timers, ring any that ended while the app was closed, resume the rest.
     public func restore() {
-        timers = persistence.load()
         let now = clock()
+        // The saved file is only trusted after a check: sane seconds, a end time no further out than the longest timer,
+        // at most `maxActive` entries, no duplicate ids.
+        var seen = Set<String>()
+        timers = persistence.load().filter { t in
+            guard (1...Self.maxSeconds).contains(t.seconds), !t.id.isEmpty, seen.insert(t.id).inserted else { return false }
+            return t.endsAt.timeIntervalSince(now) <= Double(Self.maxSeconds) + 60
+        }
+        if timers.count > Self.maxActive { timers = Array(timers.prefix(Self.maxActive)) }
         for t in timers {
             if t.state == .ringing { alarm.startRinging(t) } else if t.endsAt > now { notifier.schedule(t) }
         }

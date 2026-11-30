@@ -73,6 +73,12 @@ public final class EventKitReminderStore: ReminderStore, @unchecked Sendable {
         return Self.item(r)
     }
 
+    public func remove(id: String) async throws {
+        try await ensureAccess()
+        guard let r = store.calendarItem(withIdentifier: id) as? EKReminder else { throw ReminderError.notFound }
+        do { try store.remove(r, commit: true) } catch { throw ReminderError.invalid("Could not remove the reminder.") }
+    }
+
     private func calendar(named name: String?, create: Bool) throws -> EKCalendar? {
         guard let name else {
             guard let d = store.defaultCalendarForNewReminders() else { throw ReminderError.unavailable }

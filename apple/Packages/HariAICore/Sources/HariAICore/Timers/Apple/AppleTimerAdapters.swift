@@ -35,9 +35,17 @@ public final class AppleTimerAlarm: TimerAlarm, @unchecked Sendable {
             p.numberOfLoops = -1
             p.volume = 1
             #if os(macOS)
-            if let uid = outputDeviceUID() ?? AudioOutputDevices.builtInSpeaker()?.id { p.currentDevice = uid }
+            // A saved UID may belong to a dock or monitor that is unplugged now: use it only if it still exists.
+            let present = AudioOutputDevices.all()
+            let saved = outputDeviceUID().flatMap { uid in present.contains(where: { $0.id == uid }) ? uid : nil }
+            if let uid = saved ?? AudioOutputDevices.builtInSpeaker()?.id { p.currentDevice = uid }
             #endif
-            p.prepareToPlay(); p.play()
+            p.prepareToPlay()
+            if !p.play() {
+                // The pinned device refused: fall back to the system default output so the alarm is never silent.
+                p.currentDevice = nil
+                p.prepareToPlay(); _ = p.play()
+            }
             player = p
         }
     }
