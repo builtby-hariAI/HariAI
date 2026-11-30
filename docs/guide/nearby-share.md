@@ -1,19 +1,17 @@
 # Nearby share
 
-Send files to your PC from a phone or another computer next to you.
+Send a file from HariAI to another device next to you on your home network.
+
+## How it works
+Before HariAI sends anything, it asks you with a card called **Send to another device?**. The card shows the device and each file's name and size.
+1. Read the card.
+2. Press **Send** to send, or **Don't send** to stop. Closing the card or doing nothing counts as **Don't send**.
 
 ## What you need
-The free **LocalSend** app on both devices.
-
-## Steps
-1. Install LocalSend on each device.
-2. Put both on the same Wi-Fi.
-3. Pick the file and choose the other device.
-4. HariAI asks you each time to accept.
-5. Click **Accept**.
+The free **LocalSend** app on both devices. (check: the send engine is not in this build yet, so this may not work until it is added.)
 
 ## Where files go
-`Downloads\Nearby` on your PC.
+`Downloads\Nearby` on your PC. (check)
 
 ## Good to know
-Nothing is accepted without your yes.
+Nothing is sent unless you press **Send**.

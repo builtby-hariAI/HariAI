@@ -13,9 +13,11 @@ Devices is **off by default**.
 3. Switch **Device sync** on, then click **Pair a device**. The pairing code shows under the button.
 
 ## Pair
-1. HariAI shows a pairing code. Enter it on the other device within 5 minutes.
-2. The exact check on both devices: (check).
-3. Confirm on both (check).
+1. Enter the pairing code on the other device within 5 minutes.
+2. Check the 6 digits. Both screens show the same 6 digits. Type the digits you see on the other screen, then click **Confirm**.
+3. If the digits do not match, pairing stops.
+
+The 6-digit check is also in **Settings > AI > Pair a device**. On the screen that shows the code, the other device connects by typing that address.
 
 Being on Tailscale is not enough. Pairing is required.
 
