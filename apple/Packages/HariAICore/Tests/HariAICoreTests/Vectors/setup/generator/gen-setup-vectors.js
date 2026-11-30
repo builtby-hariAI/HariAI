@@ -260,12 +260,26 @@ write('portable-export.json', { cases: exps });
 
 const imps = [];
 const dev = { id: 'pc-1', name: 'Gaming PC', kind: 'pc' };
+// kit rc2: anything that changes role, hub, transports or sync needs a valid pairing-key HMAC AND the user's confirm.
+// `options.confirmYes` means "the user said yes" (the Swift test passes confirm: { _ in true }). Besides the plain case,
+// every case that the gate refuses as unsigned also gets a "[signed + confirmed]" twin (re-signed with KEY), so the
+// profile outputs (role rules, brain collapse, warnings) stay covered.
+const runImport = (bundle, o) => {
+  const real = Object.assign({}, o);
+  delete real.confirmYes;
+  if (o.confirmYes) real.confirm = () => true;
+  try { const r = importSetup(J(bundle), real); return { ok: true, profile: J(r.profile), warnings: J(r.warnings), changes: J(r.changes) }; }
+  catch (e) { return e instanceof ImportError ? { ok: false, code: e.code, errors: J(e.errors === undefined ? null : e.errors) } : { ok: false, code: 'migrate_error', errors: null }; }
+};
 const ic = (name, bundle, opts) => {
   const o = opts || {};
-  let expected;
-  try { const r = importSetup(J(bundle), o); expected = { ok: true, profile: J(r.profile), warnings: J(r.warnings) }; }
-  catch (e) { expected = e instanceof ImportError ? { ok: false, code: e.code, errors: J(e.errors === undefined ? null : e.errors) } : { ok: false, code: 'migrate_error', errors: null }; }
+  const expected = runImport(bundle, o);
   imps.push({ name, bundle: J(bundle), options: J(o), expected });
+  if (!expected.ok && expected.code === 'signature_required' && !o.pairKey) {
+    const signed = rehash(bundle, true);
+    const so = Object.assign({}, o, { pairKey: KEY, requireHmac: true, confirmYes: true });
+    imps.push({ name: name + ' [signed + confirmed]', bundle: J(signed), options: J(so), expected: runImport(signed, so) });
+  }
 };
 const tamper = (b, fn) => { const c = J(b); fn(c); return c; };
 const rehash = (b, withKey) => { // rebuild a bundle with a valid hash after editing its body (so deeper checks are reached)

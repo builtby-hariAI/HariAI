@@ -335,7 +335,7 @@
       "notes": true,
       "settings": true,
       "chatHistory": true,
-      "personality": true
+      "personality": false
      },
      "brain": {
       "primary": "claude-cli",

@@ -6,6 +6,8 @@ public struct SetupImportError: Error, Equatable, Sendable {
     public let code: String
     public let message: String
     public let errors: [SetupIssue]?
+    /// For signature_required and confirm_required: which sensitive fields the bundle would change (role, hub, transports, sync).
+    public var changes: [String]? = nil
 }
 
 /// A device's reachable identity, so a target knows who the hub is.
@@ -108,8 +110,8 @@ public enum SetupPortable {
         for k in ["role", "hub", "transports", "sync"] where (cur[k] ?? .null) != (next[k] ?? .null) { changes.append(k) }
         if !changes.isEmpty {
             let list = changes.joined(separator: ", ")
-            guard signed else { throw SetupImportError(code: "signature_required", message: "an unsigned setup may only change cosmetic settings; it would change: \(list)", errors: nil) }
-            guard let confirm, confirm(changes) else { throw SetupImportError(code: "confirm_required", message: "the user must confirm: \(list)", errors: nil) }
+            guard signed else { throw SetupImportError(code: "signature_required", message: "an unsigned setup may only change cosmetic settings; it would change: \(list)", errors: nil, changes: changes) }
+            guard let confirm, confirm(changes) else { throw SetupImportError(code: "confirm_required", message: "the user must confirm: \(list)", errors: nil, changes: changes) }
         }
         r.result.changes = changes
         return r.result

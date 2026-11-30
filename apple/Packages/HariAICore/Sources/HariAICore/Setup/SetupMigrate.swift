@@ -37,7 +37,8 @@ public enum SetupMigrate {
             n.hub = SetupProfile.Hub(id: id)
         }
         n.transports = SetupProfile.Transports(tailscale: o["tailscale"] != .bool(false), lan: o["lan"] == .bool(true))
-        if o["sync"] == .bool(true) { n.sync = SetupProfile.Sync(all: true) }
+        // Legacy `sync: true` meant the old everyday items. Personality is a newer, separate opt-in: never inferred (kit rc2).
+        if o["sync"] == .bool(true) { n.sync = SetupProfile.Sync(all: true); n.sync["personality"] = false }
         else if case .array(let items)? = o["sync"] {
             for k in items { if let s = k.string, SetupConst.syncItems.contains(s) { n.sync[s] = true } }
         }

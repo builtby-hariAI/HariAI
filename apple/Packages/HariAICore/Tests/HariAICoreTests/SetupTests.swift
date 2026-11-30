@@ -143,14 +143,18 @@ final class SetupTests: XCTestCase {
             if case .object(let d)? = o["device"], let id = d["id"]?.string { dev = SetupDeviceIdentity(id: id, name: d["name"]?.string, kind: d["kind"]?.string) }
             let e = c["expected"]!
             do {
-                let r = try SetupPortable.importUnchecked(c["bundle"]!, device: dev, role: o["role"]?.string, pairKey: o["pairKey"]?.string, requireHmac: o["requireHmac"]?.bool ?? false).result
+                let yes = o["confirmYes"]?.bool == true
+                let r = try SetupPortable.importSetup(c["bundle"]!, device: dev, role: o["role"]?.string, pairKey: o["pairKey"]?.string, requireHmac: o["requireHmac"]?.bool ?? false, confirm: yes ? { _ in true } : nil)
                 XCTAssertEqual(e["ok"]?.bool, true, "\(name(c)) unexpectedly imported")
                 eq(r.profile.json, e["profile"], name(c))
                 eq(.array(r.warnings.map(\.json)), e["warnings"], name(c))
+                eq(.array(r.changes.map { .string($0) }), e["changes"], name(c))
             } catch let err as SetupImportError {
                 XCTAssertEqual(e["ok"]?.bool, false, "\(name(c)) unexpectedly failed: \(err.code)")
                 XCTAssertEqual(err.code, e["code"]?.string, name(c))
-                if case .array(let want)? = e["errors"] { eq(.array((err.errors ?? []).map(\.json)), .array(want), name(c)) }
+                if err.code == "signature_required" || err.code == "confirm_required" {
+                    eq(.array((err.changes ?? []).map { .string($0) }), e["errors"], name(c))
+                } else if case .array(let want)? = e["errors"] { eq(.array((err.errors ?? []).map(\.json)), .array(want), name(c)) }
             }
         }
     }
