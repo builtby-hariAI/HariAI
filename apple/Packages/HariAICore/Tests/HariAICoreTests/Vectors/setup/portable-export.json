@@ -1,0 +1,811 @@
+{
+ "cases": [
+  {
+   "name": "hub export with self",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "self": {
+    "id": "mac-1",
+    "tailscaleName": "mac-mini",
+    "lanAddress": "10.0.0.5"
+   },
+   "pairKey": null,
+   "expected": {
+    "format": "hari-setup",
+    "formatVersion": 1,
+    "profileVersion": 2,
+    "profile": {
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": {
+      "id": "mac-1",
+      "tailscaleName": "mac-mini",
+      "lanAddress": "10.0.0.5"
+     },
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "beta",
+      "daily": true
+     },
+     "sourceRole": "hub"
+    },
+    "sha256": "d90a29f9f418db4f9f765af82c16773d605f038f0aa5adf2dcc9fd12ef0b930d"
+   }
+  },
+  {
+   "name": "hub export with self and key",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "self": {
+    "id": "mac-1",
+    "tailscaleName": "mac-mini",
+    "lanAddress": "10.0.0.5"
+   },
+   "pairKey": "pairing-key-0123456789",
+   "expected": {
+    "format": "hari-setup",
+    "formatVersion": 1,
+    "profileVersion": 2,
+    "profile": {
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": {
+      "id": "mac-1",
+      "tailscaleName": "mac-mini",
+      "lanAddress": "10.0.0.5"
+     },
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "beta",
+      "daily": true
+     },
+     "sourceRole": "hub"
+    },
+    "sha256": "d90a29f9f418db4f9f765af82c16773d605f038f0aa5adf2dcc9fd12ef0b930d",
+    "hmac": "fead1cbbc711faebccf45b020f53eac8c1635e704023502856df5f668ea39731"
+   }
+  },
+  {
+   "name": "hub export without self",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "self": null,
+   "pairKey": null,
+   "expected": {
+    "format": "hari-setup",
+    "formatVersion": 1,
+    "profileVersion": 2,
+    "profile": {
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "beta",
+      "daily": true
+     },
+     "sourceRole": "hub"
+    },
+    "sha256": "fbd87f78e544bede708a2bad4b3fd98f0ecc8359467a5d307a7d2077274a7d5b"
+   }
+  },
+  {
+   "name": "hub export partial self",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "self": {
+    "id": "mac-1"
+   },
+   "pairKey": null,
+   "expected": {
+    "format": "hari-setup",
+    "formatVersion": 1,
+    "profileVersion": 2,
+    "profile": {
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": {
+      "id": "mac-1",
+      "tailscaleName": null,
+      "lanAddress": null
+     },
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "beta",
+      "daily": true
+     },
+     "sourceRole": "hub"
+    },
+    "sha256": "fc1212d871b8ea07d22c9b9faaafb2f8e5d55d8137d9eb9ff9c82cb6b48d016c"
+   }
+  },
+  {
+   "name": "connected export",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "self": null,
+   "pairKey": "pairing-key-0123456789",
+   "expected": {
+    "format": "hari-setup",
+    "formatVersion": 1,
+    "profileVersion": 2,
+    "profile": {
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "connected",
+     "hub": {
+      "id": "mac-1",
+      "tailscaleName": "mac-mini",
+      "lanAddress": "192.168.1.10"
+     },
+     "transports": {
+      "tailscale": true,
+      "lan": true
+     },
+     "sync": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     },
+     "brain": {
+      "primary": "home",
+      "fallback": "claude-cli",
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "beta",
+      "daily": true
+     },
+     "sourceRole": "connected"
+    },
+    "sha256": "b021d7ae520f9f9de36ba82cfb4b00c7f051557d1ad6d5bd082c3bcebfe7b22f",
+    "hmac": "a4f832697e39cad61178b3fecb4631f449c4ef8553ae9cbc7ddf5425630d00fb"
+   }
+  },
+  {
+   "name": "friend export",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "friend-pc",
+     "name": "Friend PC",
+     "kind": "pc"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "local",
+     "fallback": null,
+     "localModelEnabled": true,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "self": {
+    "id": "friend-pc",
+    "tailscaleName": "fpc"
+   },
+   "pairKey": null,
+   "expected": {
+    "format": "hari-setup",
+    "formatVersion": 1,
+    "profileVersion": 2,
+    "profile": {
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": {
+      "id": "friend-pc",
+      "tailscaleName": "fpc",
+      "lanAddress": null
+     },
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "local",
+      "fallback": null,
+      "localModelEnabled": true,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     },
+     "sourceRole": "hub"
+    },
+    "sha256": "2b34d802a5c0060b5af0e4fe34ecd3f0522ba48bcba7475b0cd0b3e04aa0ab3d"
+   }
+  },
+  {
+   "name": "standalone export",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "self": null,
+   "pairKey": null,
+   "expected": {
+    "format": "hari-setup",
+    "formatVersion": 1,
+    "profileVersion": 2,
+    "profile": {
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "standalone",
+     "hub": null,
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": false,
+      "notes": false,
+      "settings": false,
+      "chatHistory": false,
+      "personality": false
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": null
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "stable",
+      "daily": true
+     },
+     "sourceRole": "standalone"
+    },
+    "sha256": "4bdbf6f36571818efd50b56fffa34e115d1abb93c6f38df39546c87e69de3a1e"
+   }
+  },
+  {
+   "name": "unicode strings",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini éè ☃ 😀 \"q\" \\ \n",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": "küï"
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "self": {
+    "id": "mac-1",
+    "tailscaleName": "mac-mini",
+    "lanAddress": "10.0.0.5"
+   },
+   "pairKey": null,
+   "expected": {
+    "format": "hari-setup",
+    "formatVersion": 1,
+    "profileVersion": 2,
+    "profile": {
+     "device": {
+      "id": null,
+      "name": null,
+      "kind": null
+     },
+     "role": "hub",
+     "hub": {
+      "id": "mac-1",
+      "tailscaleName": "mac-mini",
+      "lanAddress": "10.0.0.5"
+     },
+     "transports": {
+      "tailscale": true,
+      "lan": false
+     },
+     "sync": {
+      "memory": true,
+      "notes": true,
+      "settings": true,
+      "chatHistory": true,
+      "personality": true
+     },
+     "brain": {
+      "primary": "claude-cli",
+      "fallback": null,
+      "localModelEnabled": false,
+      "localModel": null,
+      "keyRef": "küï"
+     },
+     "gameMode": {
+      "behavior": "pause"
+     },
+     "pcManager": {
+      "enabled": true
+     },
+     "privacy": {
+      "logDays": 30,
+      "encryption": true
+     },
+     "updates": {
+      "channel": "beta",
+      "daily": true
+     },
+     "sourceRole": "hub"
+    },
+    "sha256": "fdbef7c800a3cc1efd69f22bc3ccbbc71980b35ab50bf37aac9a1b7fe5da77f5"
+   }
+  }
+ ]
+}

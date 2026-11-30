@@ -1,0 +1,1355 @@
+{
+ "cases": [
+  {
+   "name": "connected, hub fine",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub",
+     "online": true
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": true,
+    "lanAvailable": true
+   },
+   "expected": []
+  },
+  {
+   "name": "connected, no peers",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": [
+    {
+     "code": "hub_unknown",
+     "severity": "warn",
+     "message": "The hub has not been seen yet.",
+     "fix": [
+      "wait_for_hub",
+      "pick_hub"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "connected, hub offline",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub",
+     "online": false
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": [
+    {
+     "code": "hub_offline",
+     "severity": "warn",
+     "message": "The hub is offline.",
+     "fix": [
+      "use_local_fallback"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "connected, hub not hub",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "connected",
+     "online": true
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": [
+    {
+     "code": "hub_not_hub",
+     "severity": "error",
+     "message": "The device chosen as hub is not acting as a hub.",
+     "fix": [
+      "pick_hub"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "connected, hub role unknown",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1"
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": []
+  },
+  {
+   "name": "connected, two hubs",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub",
+     "online": true
+    },
+    {
+     "id": "other",
+     "role": "hub"
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": [
+    {
+     "code": "two_hubs",
+     "severity": "error",
+     "message": "More than one device on your network is acting as the hub.",
+     "fix": [
+      "pick_hub"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "connected, peers disagree",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub",
+     "online": true
+    },
+    {
+     "id": "p2",
+     "role": "connected",
+     "hubId": "zzz"
+    },
+    {
+     "id": "p3",
+     "role": "connected",
+     "hubId": "mac-1"
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": [
+    {
+     "code": "hub_disagreement",
+     "severity": "warn",
+     "message": "Other connected devices point at a different hub.",
+     "fix": [
+      "pick_hub"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "connected, transport mismatch",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": null
+    },
+    "transports": {
+     "tailscale": false,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub",
+     "online": true
+    }
+   ],
+   "ctx": {
+    "lanAvailable": true
+   },
+   "expected": [
+    {
+     "code": "transport_mismatch",
+     "severity": "error",
+     "message": "The hub can only be reached over a transport that is turned off on this device.",
+     "fix": [
+      "enable_tailscale",
+      "enable_lan"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "connected, hub tailscale only, ts off",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": null
+    },
+    "transports": {
+     "tailscale": false,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub",
+     "online": true
+    }
+   ],
+   "ctx": {},
+   "expected": [
+    {
+     "code": "transport_mismatch",
+     "severity": "error",
+     "message": "The hub can only be reached over a transport that is turned off on this device.",
+     "fix": [
+      "enable_tailscale",
+      "enable_lan"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "hub vs other hub",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "other",
+     "role": "hub"
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": [
+    {
+     "code": "two_hubs",
+     "severity": "error",
+     "message": "This device and another device both think they are the hub.",
+     "fix": [
+      "make_this_connected",
+      "keep_this_hub_and_demote_other"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "hub self listed as peer",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub"
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": []
+  },
+  {
+   "name": "hub clean",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "pc-1",
+     "role": "connected",
+     "hubId": "mac-1"
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": []
+  },
+  {
+   "name": "hub no route",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [],
+   "ctx": {
+    "tailscaleUp": false,
+    "lanAvailable": false
+   },
+   "expected": [
+    {
+     "code": "no_route",
+     "severity": "warn",
+     "message": "No way to reach other devices right now (Tailscale is down and LAN is off).",
+     "fix": [
+      "start_tailscale",
+      "enable_lan"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "standalone two hubs",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "none",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "a",
+     "role": "hub"
+    },
+    {
+     "id": "b",
+     "role": "hub"
+    }
+   ],
+   "ctx": {},
+   "expected": [
+    {
+     "code": "two_hubs",
+     "severity": "error",
+     "message": "More than one device on your network is acting as the hub.",
+     "fix": [
+      "pick_hub"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "standalone one hub",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "none",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "a",
+     "role": "hub"
+    }
+   ],
+   "ctx": {},
+   "expected": []
+  },
+  {
+   "name": "standalone no route skipped",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "solo-1",
+     "name": "Solo",
+     "kind": "pc"
+    },
+    "role": "standalone",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": false,
+     "notes": false,
+     "settings": false,
+     "chatHistory": false,
+     "personality": false
+    },
+    "brain": {
+     "primary": "none",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "stable",
+     "daily": true
+    }
+   },
+   "peers": [],
+   "ctx": {
+    "tailscaleUp": false
+   },
+   "expected": []
+  },
+  {
+   "name": "no ctx at all",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub",
+     "online": true
+    }
+   ],
+   "ctx": null,
+   "expected": []
+  },
+  {
+   "name": "ctx lan unspecified ts down",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": false,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub",
+     "online": true
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": false
+   },
+   "expected": []
+  },
+  {
+   "name": "ctx lan explicitly false",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": false,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "hub",
+     "online": true
+    }
+   ],
+   "ctx": {
+    "lanAvailable": false
+   },
+   "expected": [
+    {
+     "code": "no_route",
+     "severity": "warn",
+     "message": "No way to reach other devices right now (Tailscale is down and LAN is off).",
+     "fix": [
+      "start_tailscale",
+      "enable_lan"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "severity sorting",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "pc-1",
+     "name": "Gaming PC",
+     "kind": "pc"
+    },
+    "role": "connected",
+    "hub": {
+     "id": "mac-1",
+     "tailscaleName": "mac-mini",
+     "lanAddress": "192.168.1.10"
+    },
+    "transports": {
+     "tailscale": true,
+     "lan": true
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "home",
+     "fallback": "claude-cli",
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "id": "mac-1",
+     "role": "connected",
+     "online": false
+    }
+   ],
+   "ctx": {
+    "tailscaleUp": false,
+    "lanAvailable": false
+   },
+   "expected": [
+    {
+     "code": "hub_not_hub",
+     "severity": "error",
+     "message": "The device chosen as hub is not acting as a hub.",
+     "fix": [
+      "pick_hub"
+     ]
+    },
+    {
+     "code": "hub_offline",
+     "severity": "warn",
+     "message": "The hub is offline.",
+     "fix": [
+      "use_local_fallback"
+     ]
+    },
+    {
+     "code": "no_route",
+     "severity": "warn",
+     "message": "No way to reach other devices right now (Tailscale is down and LAN is off).",
+     "fix": [
+      "start_tailscale",
+      "enable_lan"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "peers with falsy ids ignored",
+   "profile": {
+    "version": 2,
+    "device": {
+     "id": "mac-1",
+     "name": "Mac mini",
+     "kind": "mac"
+    },
+    "role": "hub",
+    "hub": null,
+    "transports": {
+     "tailscale": true,
+     "lan": false
+    },
+    "sync": {
+     "memory": true,
+     "notes": true,
+     "settings": true,
+     "chatHistory": true,
+     "personality": true
+    },
+    "brain": {
+     "primary": "claude-cli",
+     "fallback": null,
+     "localModelEnabled": false,
+     "localModel": null,
+     "keyRef": null
+    },
+    "gameMode": {
+     "behavior": "pause"
+    },
+    "pcManager": {
+     "enabled": true
+    },
+    "privacy": {
+     "logDays": 30,
+     "encryption": true
+    },
+    "updates": {
+     "channel": "beta",
+     "daily": true
+    }
+   },
+   "peers": [
+    {
+     "role": "hub"
+    },
+    {
+     "id": "",
+     "role": "hub"
+    },
+    null
+   ],
+   "ctx": {
+    "tailscaleUp": true
+   },
+   "expected": []
+  }
+ ]
+}
