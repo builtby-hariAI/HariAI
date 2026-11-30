@@ -48,11 +48,14 @@ class Memory {
     return { status: 'added', line, conflictsWith, undo: { kind: 'memory_line', file: this.file, hash: hash(line) } };
   }
 
-  /** Remove the top line if it is still the line we added. */
+  /** Remove the line we added (found by hash, wherever it moved to). Refuses if it was edited or already removed. */
   undoAdd(u) {
+    if (!fs.existsSync(u.file)) throw new Error('memory file is gone');
     const lines = fs.readFileSync(u.file, 'utf8').split('\n');
-    if (hash(lines[0]) !== u.hash) throw new Error('memory changed since');
-    fs.writeFileSync(u.file, lines.slice(1).join('\n'));
+    const i = lines.findIndex((l) => hash(l) === u.hash);
+    if (i < 0) throw new Error('memory changed since');
+    lines.splice(i, 1);
+    fs.writeFileSync(u.file, lines.join('\n'));
   }
 }
 module.exports = { Memory, LINE };

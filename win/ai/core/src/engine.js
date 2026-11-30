@@ -1,6 +1,5 @@
 // Built by Hari - MIT License
 'use strict';
-const os = require('node:os');
 const path = require('node:path');
 const { OllamaBrain } = require('./ollama');
 const { runAgent } = require('./agent');
@@ -10,12 +9,15 @@ const { Notes } = require('./notes');
 const { createToolbox } = require('./tools');
 const { createPlatform } = require('./platform');
 const { buildSystemPrompt } = require('./persona');
+const { createPcManagerGameMode } = require('./pcmanager');
 
 /**
  * Assemble the engine the Electron main process uses.
  * @param {{dataDir:string, userName?:string, model:string, host?:string, keepAlive?:string|number,
- *   notesDir?:string, roots?:string[], stats?:object, gameMode?:object, platform?:object, brain?:object,
- *   dryRun?:boolean, fetch?:Function}} cfg
+ *   notesDir?:string, roots?:string[], stats?:object, gameMode?:object, pcManager?:{discoveryPath?:string,fetch?:Function},
+ *   nearby?:object, platform?:object, brain?:object, dryRun?:boolean, fetch?:Function, limits?:object}} cfg
+ *   roots default to the user's own folders (Documents, Downloads, ...). gameMode default: PC Manager's local API when its
+ *   discovery file exists, otherwise Game Mode tools answer "unavailable". nearby = the kit's Nearby share ({listPeers, send}).
  */
 function createEngine(cfg) {
   const dataDir = cfg.dataDir;
@@ -23,19 +25,25 @@ function createEngine(cfg) {
   const notes = new Notes(cfg.notesDir || path.join(dataDir, 'notes'));
   const log = new ActionLog(path.join(dataDir, 'actions.log'));
   const brain = cfg.brain || new OllamaBrain({ host: cfg.host, model: cfg.model, keepAlive: cfg.keepAlive, fetch: cfg.fetch });
+  const gameMode = cfg.gameMode || createPcManagerGameMode(cfg.pcManager || {});
   const toolbox = createToolbox({
-    platform: cfg.platform || createPlatform(), notes, memory, log, stats: cfg.stats, gameMode: cfg.gameMode,
-    roots: cfg.roots || [os.homedir()], brain: brain.name, dryRun: cfg.dryRun,
+    platform: cfg.platform || createPlatform(), notes, memory, log, stats: cfg.stats, gameMode, nearby: cfg.nearby,
+    roots: cfg.roots, brain: brain.name, dryRun: cfg.dryRun, limits: cfg.limits,
   });
   return {
-    brain, toolbox, memory, notes, log,
+    brain, toolbox, memory, notes, log, gameMode,
     /** Stream events for one user turn. `history` = earlier {role, content} messages. */
     chat(text, history = [], signal) {
       const system = buildSystemPrompt({ name: cfg.userName, memoryFacts: memory.list().map((m) => m.fact) });
       return runAgent({ brain, toolbox, system, messages: [...history, { role: 'user', content: text }], signal });
     },
-    undo: (n) => toolbox.undo(n),
+    /** Undo the last n actions, or only the given ids (from undoList/actions). */
+    undo: (n, ids) => toolbox.undo(n, ids),
+    undoList: (limit) => toolbox.undoList(limit),
+    /** Recent actions for the actions panel: {time, action, target, result, dry_run, description, id, undoable, undone}. */
+    actions: (limit) => toolbox.recent(limit),
     setDryRun: (v) => toolbox.setDryRun(v),
+    getDryRun: () => toolbox.getDryRun(),
   };
 }
 module.exports = { createEngine };
