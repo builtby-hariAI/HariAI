@@ -1,0 +1,47 @@
+// Built by Hari - MIT License
+'use strict';
+// Paired phone/browser devices for the home brain. Only a SHA-256 hash of each device token is
+// stored (<dataDir>/brain/devices.json, owner-only); the token itself lives on the phone.
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+
+function restrict(file) {
+  try {
+    if (process.platform === 'win32') execFileSync('icacls', [file, '/inheritance:r', '/grant:r', `${process.env.USERNAME}:F`], { stdio: 'ignore' });
+    else fs.chmodSync(file, 0o600);
+  } catch { /* best effort */ }
+}
+
+class DeviceStore {
+  constructor(dataDir) {
+    this.dir = path.join(dataDir, 'brain');
+    fs.mkdirSync(this.dir, { recursive: true });
+    this.file = path.join(this.dir, 'devices.json');
+    try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { this.data = { devices: {} }; }
+  }
+  _save() { fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 }); restrict(this.file); }
+  // Returns the one-time token to hand to the device.
+  add(name) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    const id = crypto.randomBytes(8).toString('hex');
+    this.data.devices[id] = { id, name: String(name || 'phone').replace(/[^\w .-]/g, '').slice(0, 40) || 'phone', hash: sha(token), pairedAt: Date.now() };
+    this._save();
+    return { id, token };
+  }
+  verify(token) {
+    if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null;
+    const h = Buffer.from(sha(token));
+    for (const d of Object.values(this.data.devices)) {
+      if (crypto.timingSafeEqual(h, Buffer.from(d.hash))) return { id: d.id, name: d.name };
+    }
+    return null;
+  }
+  list() { return Object.values(this.data.devices).map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt })); }
+  remove(id) { const had = !!this.data.devices[id]; delete this.data.devices[id]; if (had) this._save(); return had; }
+}
+
+module.exports = { DeviceStore };
