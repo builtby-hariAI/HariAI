@@ -184,6 +184,7 @@ private struct Device {
     let store: SyncStore
     let settings: SettingsStore
     let root: URL
+    let trasher: FakeTrasher
 }
 
 final class SyncEndToEndTests: XCTestCase {
@@ -192,26 +193,30 @@ final class SyncEndToEndTests: XCTestCase {
 
     override func setUp() { net = Net(); gameMode.set(false) }
 
-    private func device(_ name: String, hubNames: [String] = [], provider: Brain? = nil) -> Device {
+    private func device(_ name: String, hubNames: [String] = [], provider: Brain? = nil, extensions: Bool = false,
+                        confirmWipe: Bool = true) -> Device {
         let root = tempDir("dev-\(name)")
         let memory = MemoryStore(url: root.appendingPathComponent("memory.md"))
         let notes = NotesStore(dir: root.appendingPathComponent("notes"))
         let settings = SettingsStore(url: nil)
         let store = SyncStore(dir: root.appendingPathComponent("sync"), deviceName: name, secrets: InMemorySecretStore())
         let flag = gameMode
+        let trasher = FakeTrasher()
         let config = SyncService.Config(memory: memory, notes: notes, settings: SettingsStoreSyncAdapter(store: settings), hubNames: hubNames,
-                                        provider: provider, gameMode: { flag.get() ?? false })
+                                        provider: provider, gameMode: { flag.get() ?? false },
+                                        extensions: extensions, trasher: trasher, confirmWipe: { confirmWipe })
         let svc = SyncService(store: store, config: config, enabled: true, connector: net.connector())
         net.services[name] = svc
-        return Device(name: name, service: svc, memory: memory, notes: notes, store: store, settings: settings, root: root)
+        return Device(name: name, service: svc, memory: memory, notes: notes, store: store, settings: settings, root: root, trasher: trasher)
     }
 
     /// Pair `joiner` into `host` (the device that shows the code).
     @discardableResult
-    private func pair(_ joiner: Device, into host: Device) async throws -> PeerRecord {
+    private func pair(_ joiner: Device, into host: Device, hostRecordsJoinerAs: DeviceRole? = nil,
+                      joinerRecordsHostAs: DeviceRole? = nil) async throws -> PeerRecord {
         let code = Box<String>()
-        try await host.service.openPairing(onCode: { code.set($0) }, approve: { _, _ in true })
-        return try await joiner.service.pair(host: host.name, promptCode: { await code.wait() ?? "" })
+        try await host.service.openPairing(peerRole: hostRecordsJoinerAs, onCode: { code.set($0) }, approve: { _, _ in true })
+        return try await joiner.service.pair(host: host.name, peerRole: joinerRecordsHostAs, promptCode: { await code.wait() ?? "" })
     }
 
     func testPairingGivesBothSidesTheKeyAndRoles() async throws {
@@ -301,8 +306,8 @@ final class SyncEndToEndTests: XCTestCase {
     }
 
     func testDeletesTravelAsTombstonesAndGoToTrash() async throws {
-        let hub = device("hub-mac", hubNames: ["mac"])
-        let phone = device("phone")
+        let hub = device("hub-mac", hubNames: ["mac"], extensions: true)
+        let phone = device("phone", extensions: true)
         try await pair(phone, into: hub)
         try hub.notes.add(text: "temporary", title: "x", date: "2026-11-30")
         _ = try await phone.service.sync(with: hub.store.selfID)
@@ -354,8 +359,8 @@ final class SyncEndToEndTests: XCTestCase {
     }
 
     func testHubUnpairWipesTheSatelliteCache() async throws {
-        let hub = device("hub-mac", hubNames: ["mac"])
-        let phone = device("phone")
+        let hub = device("hub-mac", hubNames: ["mac"], extensions: true)
+        let phone = device("phone", extensions: true)
         try await pair(phone, into: hub)
         try hub.memory.remember("Secret-ish", source: .owner, date: "2026-11-30")
         try hub.notes.add(text: "private", title: "diary", date: "2026-11-30")
@@ -386,13 +391,294 @@ final class SyncEndToEndTests: XCTestCase {
         XCTAssertEqual(hub.memory.entries().count, 1)
     }
 
+    // MARK: spec conformance (hari-app-kit spec/ at main): caps, brain-req/brain-evt, roles, wipe
+
+    /// Open an authenticated session as `client` to `host` by hand, so a test can send any first message.
+    private func rawSession(from client: Device, to host: Device) async throws -> SecureChannel {
+        let (a, b) = MemoryConnection.pair()
+        Task { await host.service.handleIncoming(b) }
+        let pairKey = try XCTUnwrap(client.store.pairKey(host.store.selfID))
+        let eph = SyncCrypto.Ephemeral()
+        let nI = SyncCrypto.randomBytes(16)
+        try await a.sendJSON(.object(["t": .string("hello"), "id": .string(client.store.selfID),
+                                      "eph": .string(eph.pub.base64EncodedString()), "n": .string(nI.base64EncodedString())]))
+        let r = try await a.recvJSON(timeout: 5)
+        let ephR = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(r["eph"]?.string)))
+        let nR = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(r["n"]?.string)))
+        let t = try XCTUnwrap(SyncCrypto.fromHex(client.store.selfID)) + eph.pub + nI + ephR + nR
+        try await a.sendJSON(.object(["t": .string("auth"), "mac": .string(SyncCrypto.hmac(pairKey, Data("I".utf8), t).base64EncodedString())]))
+        let keys = SyncCrypto.sessionKeys(secret: try SyncCrypto.dh(eph.privateKey, ephR), salt: pairKey, info: Data("sync".utf8) + t)
+        return SecureChannel(conn: a, sendKey: keys.i2r, recvKey: keys.r2i)
+    }
+
+    private func hubAndPhone(provider: Brain? = nil, extensions: Bool = false, confirmWipe: Bool = true) async throws -> (hub: Device, phone: Device) {
+        let hub = device("hub-mac", hubNames: ["mac"], provider: provider, extensions: extensions)
+        let phone = device("phone", extensions: extensions, confirmWipe: confirmWipe)
+        try await pair(phone, into: hub)
+        return (hub, phone)
+    }
+
+    private func brainReq(_ id: String, _ text: String = "hi", maxTokens: Double = 256) -> [String: JSONValue] {
+        ["t": .string("brain-req"), "id": .string(id),
+         "messages": .array([.object(["role": .string("user"), "content": .string(text)])]),
+         "max_tokens": .number(maxTokens), "stream": .bool(true)]
+    }
+
+    func testCapsAnswersWithTheSchemaShape() async throws {
+        let (hub, phone) = try await hubAndPhone(provider: FakeBrain(id: "m", outcomes: [.tokens(["x"])]))
+        let ch = try await rawSession(from: phone, to: hub)
+        try await ch.send(.object(["t": .string("caps")]))
+        let r = try await ch.recv(timeout: 5)
+        XCTAssertEqual(Set(try XCTUnwrap(r.object).keys), ["t", "spec", "role", "app_version", "brain", "game_mode", "features"])
+        XCTAssertEqual(r["t"]?.string, "caps-r")
+        XCTAssertEqual(r["spec"]?.number, 1)
+        XCTAssertEqual(r["role"]?.string, "hub")
+        XCTAssertEqual(r["brain"]?["serving"]?.bool, true)
+        XCTAssertEqual(r["game_mode"]?.bool, false)
+        let feats = (r["features"]?.array ?? []).compactMap(\.string)
+        XCTAssertTrue(Set(feats).isSubset(of: ["memory", "notes", "settings", "brain", "voice", "pc_manager"]), "\(feats)")
+        XCTAssertTrue(feats.contains("brain"))
+    }
+
+    func testQueryCapsReportsNotServingInGameModeOrWithoutAModel() async throws {
+        let (hub, phone) = try await hubAndPhone(provider: FakeBrain(id: "m", outcomes: [.tokens(["x"])]))
+        var caps = try await phone.service.queryCaps(peerID: hub.store.selfID)
+        XCTAssertTrue(caps.brainServing)
+        XCTAssertEqual(caps.role, "hub")
+        gameMode.set(true)
+        caps = try await phone.service.queryCaps(peerID: hub.store.selfID)
+        XCTAssertFalse(caps.brainServing, "Game Mode means the hub is not serving")
+        XCTAssertTrue(caps.gameMode)
+        gameMode.set(false)
+        let bare = device("bare-mac", hubNames: ["mac"])
+        let other = device("other")
+        try await pair(other, into: bare)
+        let c2 = try await other.service.queryCaps(peerID: bare.store.selfID)
+        XCTAssertFalse(c2.brainServing, "no model, not serving")
+    }
+
+    func testBrainRequestFollowsTheFixtureExchange() async throws {
+        let model = FakeBrain(id: "m", outcomes: [.tokens(["Paris", " is the capital."])])
+        let (hub, phone) = try await hubAndPhone(provider: model)
+        let ch = try await rawSession(from: phone, to: hub)
+        try await ch.send(.object(brainReq("r1", "What is the capital of France?")))
+        var evs: [JSONValue] = []
+        while true {
+            let m = try await ch.recv(timeout: 5)
+            evs.append(m)
+            if m["ev"]?.string == "stop" || m["ev"]?.string == "error" { break }
+        }
+        XCTAssertEqual(evs.first?["ev"]?.string, "start")
+        XCTAssertTrue(evs.allSatisfy { $0["t"]?.string == "brain-evt" && $0["id"]?.string == "r1" })
+        XCTAssertEqual(evs.compactMap { $0["ev"]?.string == "delta" ? $0["text"]?.string : nil }.joined(), "Paris is the capital.")
+        XCTAssertEqual(evs.last?["ev"]?.string, "stop")
+        XCTAssertEqual(evs.last?["stop_reason"]?.string, "end_turn")
+        XCTAssertEqual(model.requests.first?.maxTokens, 256)
+    }
+
+    func testBrainRequestRefusedInGameModeWithAnErrorEventAndNoStart() async throws {
+        let model = FakeBrain(id: "m", outcomes: [.tokens(["x"])])
+        let (hub, phone) = try await hubAndPhone(provider: model)
+        gameMode.set(true)
+        let ch = try await rawSession(from: phone, to: hub)
+        try await ch.send(.object(brainReq("r2")))
+        let m = try await ch.recv(timeout: 5)
+        XCTAssertEqual(m["t"]?.string, "brain-evt")
+        XCTAssertEqual(m["id"]?.string, "r2")
+        XCTAssertEqual(m["ev"]?.string, "error")
+        XCTAssertEqual(m["code"]?.string, "game_mode")
+        XCTAssertLessThanOrEqual(m["message"]?.string?.count ?? 999, 300)
+        XCTAssertTrue(model.requests.isEmpty)
+    }
+
+    func testBrainCancelStopsTheStreamWithCancelled() async throws {
+        let (hub, phone) = try await hubAndPhone(provider: SlowBrain())
+        let ch = try await rawSession(from: phone, to: hub)
+        try await ch.send(.object(brainReq("r3", "Write a long story", maxTokens: 4096)))
+        var deltas = 0
+        while true {
+            let m = try await ch.recv(timeout: 5)
+            if m["ev"]?.string == "delta" { deltas += 1; break }
+        }
+        try await ch.send(.object(["t": .string("brain-cancel"), "id": .string("r3")]))
+        var last: JSONValue?
+        while true {
+            let m = try await ch.recv(timeout: 5)
+            if m["ev"]?.string == "delta" { deltas += 1; continue }
+            last = m; break
+        }
+        XCTAssertEqual(last?["ev"]?.string, "stop")
+        XCTAssertEqual(last?["stop_reason"]?.string, "cancelled")
+        XCTAssertLessThan(deltas, 150, "the stream stopped early")
+    }
+
+    func testOldStyleBrainMessageGetsNothing() async throws {
+        let model = FakeBrain(id: "m", outcomes: [.tokens(["secret"])])
+        let (hub, phone) = try await hubAndPhone(provider: model)
+        let ch = try await rawSession(from: phone, to: hub)
+        try await ch.send(.object(["t": .string("brain"), "messages": .array([.object(["role": .string("user"), "content": .string("hi")])])]))
+        do { _ = try await ch.recv(timeout: 3); XCTFail("the pre-spec `brain` message must not be answered") } catch {}
+        XCTAssertTrue(model.requests.isEmpty)
+    }
+
+    func testBrainRequestLimitsAndShape() async throws {
+        let model = FakeBrain(id: "m", outcomes: [.tokens(["x"])])
+        let (hub, phone) = try await hubAndPhone(provider: model)
+        func firstReply(_ body: [String: JSONValue]) async throws -> JSONValue {
+            let ch = try await rawSession(from: phone, to: hub)
+            try await ch.send(.object(body))
+            return try await ch.recv(timeout: 5)
+        }
+        var many = brainReq("big")
+        many["messages"] = .array((0..<201).map { _ in .object(["role": .string("user"), "content": .string("x")]) })
+        let tooMany = try await firstReply(many)
+        XCTAssertEqual(tooMany["code"]?.string, "too_large")
+        var sys = brainReq("sys")
+        sys["messages"] = .array([.object(["role": .string("system"), "content": .string("nope")])])
+        let sysRole = try await firstReply(sys)
+        XCTAssertEqual(sysRole["code"]?.string, "bad_request", "system is a separate field, not a message role")
+        var noTokens = brainReq("nt"); noTokens["max_tokens"] = nil
+        let noMax = try await firstReply(noTokens)
+        XCTAssertEqual(noMax["code"]?.string, "bad_request")
+        let huge = try await firstReply(brainReq("huge", maxTokens: 32769))
+        XCTAssertEqual(huge["code"]?.string, "bad_request")
+        let badID = try await firstReply(brainReq("bad id!"))
+        XCTAssertEqual(badID["code"]?.string, "bad_request")
+        XCTAssertTrue(model.requests.isEmpty)
+    }
+
+    func testSystemPromptTravelsAsItsOwnField() async throws {
+        let model = FakeBrain(id: "m", outcomes: [.tokens(["ok"])])
+        let (hub, phone) = try await hubAndPhone(provider: model)
+        let out = try await collect(phone.service.askHomeBrain(peerID: hub.store.selfID, system: "Be brief.", messages: [.user("hi")], maxTokens: 99))
+        XCTAssertEqual(out.joined(), "ok")
+        XCTAssertEqual(model.requests.first?.system, "Be brief.")
+        XCTAssertEqual(model.requests.first?.messages, [.user("hi")])
+        XCTAssertEqual(model.requests.first?.maxTokens, 99)
+    }
+
+    func testPeerCannotMakeItselfHubOrWipeASatellite() async throws {
+        let hub = device("hub-mac", hubNames: ["mac"], extensions: true)
+        let phone = device("phone", extensions: true)
+        try await pair(phone, into: hub)
+        try phone.memory.remember("keep me", source: .owner, date: "2026-11-30")
+        // Another paired device that the user recorded as a satellite claims to be the hub and sends a wipe.
+        let x = device("x-pad", extensions: true)
+        try await pair(x, into: phone, hostRecordsJoinerAs: .satellite, joinerRecordsHostAs: .satellite)
+        let ch = try await rawSession(from: x, to: phone)
+        try await ch.send(.object(["t": .string("wipe"), "role": .string("hub")]))
+        let r = try await ch.recv(timeout: 5)
+        XCTAssertEqual(r["t"]?.string, "refused")
+        XCTAssertEqual(phone.memory.entries().count, 1)
+        XCTAssertEqual(phone.store.peer(x.store.selfID)?.role, .satellite, "the recorded role did not move")
+        // A sync offer that claims a role changes nothing either.
+        let ch2 = try await rawSession(from: x, to: phone)
+        try await ch2.send(.object(["t": .string("offer"), "role": .string("hub"), "memory": .string(""), "manifest": .object([:]), "settings": .object([:])]))
+        _ = try? await ch2.recv(timeout: 5)
+        XCTAssertEqual(phone.store.peer(x.store.selfID)?.role, .satellite)
+        XCTAssertEqual(phone.memory.entries().count, 1)
+    }
+
+    func testWipeFromTheRecordedHubAsksFirstAndGoesToTheTrash() async throws {
+        let hub = device("hub-mac", hubNames: ["mac"], extensions: true)
+        let phone = device("phone", extensions: true, confirmWipe: false)
+        try await pair(phone, into: hub)
+        try hub.memory.remember("A fact", source: .owner, date: "2026-11-30")
+        try hub.notes.add(text: "private", title: "diary", date: "2026-11-30")
+        _ = try await phone.service.sync(with: hub.store.selfID)
+        XCTAssertEqual(phone.memory.entries().count, 1)
+        hub.store.updatePeer(phone.store.selfID) { $0.host = "phone"; $0.port = 47821 }
+        _ = await hub.service.unpair(phone.store.selfID)
+        XCTAssertEqual(phone.memory.entries().count, 1, "the person said no, so nothing was removed")
+        XCTAssertEqual(phone.notes.list().count, 1)
+
+        let hub2 = device("hub2-mac", hubNames: ["mac"], extensions: true)
+        let phone2 = device("phone2", extensions: true, confirmWipe: true)
+        try await pair(phone2, into: hub2)
+        try hub2.memory.remember("B fact", source: .owner, date: "2026-11-30")
+        _ = try await phone2.service.sync(with: hub2.store.selfID)
+        hub2.store.updatePeer(phone2.store.selfID) { $0.host = "phone2"; $0.port = 47821 }
+        _ = await hub2.service.unpair(phone2.store.selfID)
+        XCTAssertTrue(phone2.memory.read().isEmpty)
+        let parked = (try? FileManager.default.contentsOfDirectory(atPath: phone2.trasher.trashDir.path)) ?? []
+        XCTAssertFalse(parked.isEmpty, "moved to the Trash, not deleted")
+    }
+
+    func testWipeAndUnpairNoticesAreIgnoredWithoutExtensions() async throws {
+        let (hub, phone) = try await hubAndPhone()
+        try phone.memory.remember("mine", source: .owner, date: "2026-11-30")
+        let ch = try await rawSession(from: hub, to: phone)
+        try await ch.send(.object(["t": .string("wipe")]))
+        do { _ = try await ch.recv(timeout: 3); XCTFail("no answer expected: wipe is not in the spec") } catch {}
+        XCTAssertEqual(phone.memory.entries().count, 1)
+        XCTAssertNotNil(phone.store.peer(hub.store.selfID))
+    }
+
+    func testMissingNotesFolderNeverMakesTombstones() async throws {
+        let hub = device("hub-mac", hubNames: ["mac"], extensions: true)
+        let phone = device("phone", extensions: true)
+        try await pair(phone, into: hub)
+        for i in 1...3 { try hub.notes.add(text: "n\(i)", title: "note\(i)", date: "2026-11-30") }
+        _ = try await phone.service.sync(with: hub.store.selfID)
+        XCTAssertEqual(phone.notes.list().count, 3)
+        try FileManager.default.removeItem(at: phone.notes.dir)      // an unmounted volume, an eviction
+        _ = try await phone.service.sync(with: hub.store.selfID)
+        XCTAssertTrue(phone.store.state.notes.isEmpty, "no tombstones")
+        XCTAssertEqual(hub.notes.list().count, 3)
+        XCTAssertTrue(hub.store.state.notes.isEmpty)
+    }
+
+    func testMostNotesVanishingAtOnceIsHeldNotAnnounced() async throws {
+        let hub = device("hub-mac", hubNames: ["mac"], extensions: true)
+        let phone = device("phone", extensions: true)
+        try await pair(phone, into: hub)
+        for i in 1...6 { try hub.notes.add(text: "n\(i)", title: "note\(i)", date: "2026-11-30") }
+        _ = try await phone.service.sync(with: hub.store.selfID)
+        for i in 1...5 { try FileManager.default.removeItem(at: phone.notes.url(for: "note\(i).md")!) }
+        let s = try await phone.service.sync(with: hub.store.selfID)
+        XCTAssertEqual(s.deletesHeld, 5)
+        XCTAssertTrue(phone.store.state.notes.isEmpty)
+        XCTAssertEqual(hub.notes.list().count, 6, "nothing was trashed on the hub")
+    }
+
+    func testPeerRecordsComeFromPairingNotFromTheWire() async throws {
+        let hub = device("hub-mac", hubNames: ["mac"])
+        let phone = device("phone")
+        let rec = try await pair(phone, into: hub, hostRecordsJoinerAs: .satellite, joinerRecordsHostAs: .hub)
+        XCTAssertEqual(rec.role, .hub)
+        XCTAssertEqual(hub.store.peer(phone.store.selfID)?.role, .satellite)
+        // The user can change it locally.
+        await hub.service.setPeerRole(phone.store.selfID, .hub)
+        XCTAssertEqual(hub.store.peer(phone.store.selfID)?.role, .hub)
+    }
+
     func testSatelliteToSatelliteExchangesNoSensitiveData() async throws {
         let a = device("a-phone")
         let b = device("b-pad")
         a.store.setRoleSetting(.satellite); b.store.setRoleSetting(.satellite)
-        try await pair(b, into: a)
+        try await pair(b, into: a, hostRecordsJoinerAs: .satellite, joinerRecordsHostAs: .satellite)
         try a.memory.remember("Private", source: .owner, date: "2026-11-30")
         _ = try await b.service.sync(with: a.store.selfID)
         XCTAssertTrue(b.memory.read().isEmpty)
     }
+}
+
+/// A model that answers slowly, so a test can cancel it half way.
+final class SlowBrain: Brain, @unchecked Sendable {
+    let id = "slow"
+    let kind: BrainKind = .local
+    func stream(_ request: BrainRequest) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { c in
+            let task = Task {
+                for i in 0..<200 {
+                    if Task.isCancelled { break }
+                    c.yield("t\(i) ")
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                }
+                c.finish()
+            }
+            c.onTermination = { _ in task.cancel() }
+        }
+    }
+    func probe() async -> Bool { true }
 }

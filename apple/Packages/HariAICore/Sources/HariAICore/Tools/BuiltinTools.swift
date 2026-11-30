@@ -109,12 +109,17 @@ struct MoveToTrashTool: HariTool {
     let summary = "Move a file or folder to the Trash. Can be undone."
     let argumentsHint = #"{"path": "/full/path"}"#
     var risk: ToolRisk { .risky }
-    func describe(_ input: [String: JSONValue]) -> String { "move \(input["path"]?.string ?? "an item") to the Trash" }
+    /// The confirmation shows the path that will really be moved (symlinks and ".." resolved), not the model's spelling.
+    func describe(_ input: [String: JSONValue]) -> String {
+        let raw = input["path"]?.string ?? "an item"
+        let shown = (try? PathPolicy.checkTrashable(raw))?.path ?? raw
+        return "move \(shown) to the Trash"
+    }
     func run(_ input: [String: JSONValue], context: ToolContext) async throws -> ToolOutput {
         let p = try input.requiredString("path", max: 1000)
-        let url = try PathPolicy.checkTrashable(p)
+        let url = try PathPolicy.checkTrashable(p, roots: context.trashRoots)
         let dest = try context.trasher.trash(url)
-        return ToolOutput(text: "Moved \(url.lastPathComponent) to the Trash.", target: url.path, undoInfo: dest.path)
+        return ToolOutput(text: "Moved \(url.lastPathComponent) to the Trash.", target: url.path, trashedAt: dest.path)
     }
 }
 

@@ -19,9 +19,9 @@ public struct ToolOutput: Sendable, Equatable {
     public var text: String
     /// What the action touched (a path, a note name). Goes in actions.log as `target`.
     public var target: String
-    /// Extra info Undo needs (for move_to_trash: where the item went).
-    public var undoInfo: String?
-    public init(text: String, target: String = "", undoInfo: String? = nil) { self.text = text; self.target = target; self.undoInfo = undoInfo }
+    /// For move_to_trash: where the item went in the Trash. The runner turns it into an 8-hex undo id (the log line carries only the id).
+    public var trashedAt: String?
+    public init(text: String, target: String = "", trashedAt: String? = nil) { self.text = text; self.target = target; self.trashedAt = trashedAt }
 }
 
 /// Everything a tool may touch. Built once by the app.
@@ -33,12 +33,14 @@ public struct ToolContext: Sendable {
     public var stats: StatsProvider
     public var widgets: WidgetStore
     public var allowedShortcuts: @Sendable () -> [String]
+    /// Folders the agent may move things out of (nil = Documents, Downloads, Desktop, Pictures, Music, Movies under the home folder).
+    public var trashRoots: [String]?
 
     public init(memory: MemoryStore, notes: NotesStore, trasher: Trasher = FileManagerTrasher(), host: HostActions,
                 stats: StatsProvider = BasicStatsProvider(), widgets: WidgetStore = WidgetStore(),
-                allowedShortcuts: @escaping @Sendable () -> [String] = { [] }) {
+                allowedShortcuts: @escaping @Sendable () -> [String] = { [] }, trashRoots: [String]? = nil) {
         self.memory = memory; self.notes = notes; self.trasher = trasher; self.host = host
-        self.stats = stats; self.widgets = widgets; self.allowedShortcuts = allowedShortcuts
+        self.stats = stats; self.widgets = widgets; self.allowedShortcuts = allowedShortcuts; self.trashRoots = trashRoots
     }
 }
 
@@ -125,7 +127,13 @@ public final class ToolRunner: @unchecked Sendable {
         }
         do {
             let out = try await tool.run(input, context: context)
-            log.append(ActionRecord(action: name, target: out.target, brain: brainName, result: "ok", undoInfo: out.undoInfo))
+            var undo: UndoRef?
+            if let trashed = out.trashedAt {
+                let id = ActionLog.newUndoID()
+                log.saveUndo(id: id, trashed: trashed, original: out.target)
+                undo = UndoRef(id: id)
+            }
+            log.append(ActionRecord(action: name, target: out.target, brain: brainName, result: "ok", undo: undo))
             return ToolResult(status: .ok, text: out.text)
         } catch let e as ToolError {
             let denied: Bool = { if case .denied = e { return true } else { return false } }()
@@ -139,16 +147,24 @@ public final class ToolRunner: @unchecked Sendable {
 
     /// Put the last trashed item back. Logged as its own action so it is never undone twice.
     public func undoLast() -> ToolResult {
-        guard let rec = log.lastUndoable(), let info = rec.undoInfo else {
+        guard let rec = log.lastUndoable(), let id = rec.undo?.id else { return ToolResult(status: .error, text: "Nothing to undo.") }
+        return undo(actionID: id, brain: rec.brain)
+    }
+
+    /// `undo_action {action_id}`: restore the item that the line with `undo.id == actionID` moved to the Trash, then append an
+    /// `undo_action` line whose target is that id (the original line is never edited).
+    public func undo(actionID id: String, brain: String = "local") -> ToolResult {
+        guard !log.undoneIDs().contains(id), let entry = log.undoTarget(id: id) else {
             return ToolResult(status: .error, text: "Nothing to undo.")
         }
         do {
-            try context.trasher.restore(from: URL(fileURLWithPath: info), to: URL(fileURLWithPath: rec.target))
-            log.append(ActionRecord(action: ActionLog.undoAction, target: rec.target, brain: rec.brain, result: "ok"))
-            return ToolResult(status: .ok, text: "Restored \(URL(fileURLWithPath: rec.target).lastPathComponent).")
+            try context.trasher.restore(from: URL(fileURLWithPath: entry.trashed), to: URL(fileURLWithPath: entry.original))
+            log.append(ActionRecord(action: ActionLog.undoAction, target: id, brain: brain, result: "ok",
+                                    undoInfo: UndoInfo(restoredTo: entry.original)))
+            return ToolResult(status: .ok, text: "Restored \(URL(fileURLWithPath: entry.original).lastPathComponent).")
         } catch {
-            log.append(ActionRecord(action: ActionLog.undoAction, target: rec.target, brain: rec.brain, result: "error"))
-            return ToolResult(status: .error, text: (error as? ToolError)?.message ?? "Could not restore it.")
+            log.append(ActionRecord(action: ActionLog.undoAction, target: id, brain: brain, result: "error"))
+            return ToolResult(status: .error, text: (error as? ToolError)?.message ?? "Could not restore it. It may have left the Trash.")
         }
     }
 }

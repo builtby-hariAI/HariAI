@@ -28,10 +28,12 @@ public enum SettingsSync {
 }
 
 /// Connects the app's settings to sync.
+/// Both calls are async because the settings store publishes to SwiftUI: it must be touched on the main actor,
+/// while the sync service runs on its own actor.
 public protocol SyncSettingsAdapter: Sendable {
     var allowlist: [String] { get }
-    func current() -> [String: SyncedSetting]
-    func apply(_ patch: [String: SyncedSetting])
+    func current() async -> [String: SyncedSetting]
+    func apply(_ patch: [String: SyncedSetting]) async
 }
 
 public struct SettingsStoreSyncAdapter: SyncSettingsAdapter {
@@ -42,9 +44,13 @@ public struct SettingsStoreSyncAdapter: SyncSettingsAdapter {
         self.store = store; self.allowlist = allowlist
     }
 
-    public func current() -> [String: SyncedSetting] { store.values.synced }
+    public func current() async -> [String: SyncedSetting] {
+        let s = store
+        return await MainActor.run { s.values.synced }
+    }
 
-    public func apply(_ patch: [String: SyncedSetting]) {
-        store.update { for (k, v) in patch { $0.synced[k] = v } }
+    public func apply(_ patch: [String: SyncedSetting]) async {
+        let s = store
+        await MainActor.run { s.update { for (k, v) in patch { $0.synced[k] = v } } }
     }
 }

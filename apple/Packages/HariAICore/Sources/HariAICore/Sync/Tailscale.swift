@@ -21,6 +21,37 @@ public enum Tailscale {
         return p.count == 4 && p[0] == 100 && (64...127).contains(p[1]) && p.allSatisfy { (0...255).contains($0) }
     }
 
+    /// RFC 1918 private IPv4 ranges: 10/8, 172.16/12, 192.168/16. LAN mode binds and accepts only these.
+    public static func isPrivateLAN(_ ip: String) -> Bool {
+        var s = ip
+        if let pct = s.firstIndex(of: "%") { s = String(s[..<pct]) }   // an interface suffix such as "%en0"
+        let p = s.split(separator: ".", omittingEmptySubsequences: false).compactMap { Int($0) }
+        guard p.count == 4, p.allSatisfy({ (0...255).contains($0) }) else { return false }
+        return p[0] == 10 || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 192 && p[1] == 168)
+    }
+
+    #if canImport(Darwin)
+    /// The RFC 1918 address of this Mac's primary network interface (en0 first, then other en*), or nil when there is none.
+    public static func privateLANAddress() -> String? {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return nil }
+        defer { freeifaddrs(head) }
+        var found: [(String, String)] = []
+        var cur: UnsafeMutablePointer<ifaddrs>? = first
+        while let ifa = cur {
+            defer { cur = ifa.pointee.ifa_next }
+            let flags = Int32(ifa.pointee.ifa_flags)
+            guard flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0, let sa = ifa.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET) else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(cString: host)
+            let name = String(cString: ifa.pointee.ifa_name)
+            if name.hasPrefix("en"), isPrivateLAN(ip) { found.append((name, ip)) }
+        }
+        return found.sorted { $0.0 < $1.0 }.first?.1
+    }
+    #endif
+
     private static func pickIP(_ v: JSONValue?) -> String? {
         (v?.array ?? []).compactMap { $0.string }.first(where: isTailscaleIP)
     }
@@ -58,7 +89,7 @@ public enum Tailscale {
 
     public static func status() async throws -> TailscaleStatus {
         for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
-            if let (code, data) = try? await HostProcess.run(path, ["status", "--json"]), code == 0,
+            if let (code, data) = try? await HostProcess.run(path, ["status", "--json"], timeout: 5), code == 0,
                let json = try? JSONValue.parse(data) {
                 return parse(json)
             }

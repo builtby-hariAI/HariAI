@@ -38,15 +38,19 @@ public final class AgentLoop: @unchecked Sendable {
         var sys = system ?? ""
         if let tools { sys += (sys.isEmpty ? "" : "\n\n") + tools.promptSection() }
         var lastKind: BrainKind = .local
+        // One failover per USER MESSAGE, not per round: after a brain failed, later rounds skip it and may not fail over again.
+        var failed: Set<RouteTarget> = []
         for _ in 0..<maxRounds {
             var text = ""
-            for try await ev in router.respond(BrainRequest(system: sys.isEmpty ? nil : sys, messages: messages, tier: tier)) {
+            let stream = router.respond(BrainRequest(system: sys.isEmpty ? nil : sys, messages: messages, tier: tier),
+                                        excluding: failed, allowFailover: failed.isEmpty)
+            for try await ev in stream {
                 switch ev {
                 case .route(let t, let id):
                     lastKind = (t == .cloud) ? .cloud : (t == .home ? .home : .local)
                     out.yield(.route(t, brainID: id))
                 case .token(let s): text += s; out.yield(.token(s))
-                case .failover(let a, let b): text = ""; out.yield(.failover(from: a, to: b))
+                case .failover(let a, let b): text = ""; failed.insert(a); out.yield(.failover(from: a, to: b))
                 case .done: break
                 }
             }

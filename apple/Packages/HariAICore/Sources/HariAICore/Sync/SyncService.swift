@@ -4,10 +4,55 @@ import Foundation
 import Network
 #endif
 
-/// Device sync client and server. Speaks the same protocol as services/sync (Node), version `hariai-sync/1`:
-/// pairing with a 6-digit code, mutually authenticated sessions with fresh X25519 keys, ChaCha20-Poly1305 frames,
-/// then memory.md / notes / settings sync, tombstoned deletes, remote wipe, and the home brain.
-/// Off by default. Turning on "Devices" is the only thing that opens a listener beyond this device.
+/// Runs a closure at most once, from any thread. Used to settle a continuation exactly once.
+final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    /// Returns true when this call ran the closure.
+    @discardableResult
+    func run(_ f: () -> Void) -> Bool { lock.lock(); let first = !done; done = true; lock.unlock(); if first { f() }; return first }
+    var isDone: Bool { lock.lock(); defer { lock.unlock() }; return done }
+}
+
+/// Fails with SyncError.timeout when `op` takes longer than `seconds`. Unlike a task group the caller is not held up by `op`
+/// itself: the late result is dropped.
+func raceTimeout<T: Sendable>(_ seconds: TimeInterval, _ op: @escaping @Sendable () async throws -> T) async throws -> T {
+    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in
+        let once = Once()
+        Task { do { let v = try await op(); once.run { cont.resume(returning: v) } } catch { once.run { cont.resume(throwing: error) } } }
+        Task { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); once.run { cont.resume(throwing: SyncError.timeout) } }
+    }
+}
+
+/// What a paired device answers to `caps` (spec: device-roles.md, messages.schema.json `caps-r`).
+public struct DeviceCaps: Equatable, Sendable {
+    public var spec: Int
+    public var role: String
+    public var appVersion: String
+    public var brainServing: Bool
+    public var models: [String]
+    public var brainBusy: Bool
+    public var gameMode: Bool
+    public var features: [String]
+}
+
+/// What the listener is doing, for the "Devices" status line.
+public enum ListenerState: Sendable, Equatable {
+    case ready(UInt16)
+    case waiting(String)
+    case failed(String)
+}
+
+/// Device sync client and server. Speaks `hariai-sync/1` as written in hari-app-kit spec/ (sync-protocol.md, home-brain.md,
+/// device-roles.md): pairing with a 6-digit code, mutually authenticated sessions with fresh X25519 keys, ChaCha20-Poly1305
+/// frames, then `offer`/`reply`/`want`/`file`/`end` for memory.md, notes and settings, `caps`/`caps-r`, and the home brain
+/// (`brain-req`/`brain-evt`/`brain-cancel`). Off by default. Turning on "Devices" is the only thing that opens a listener.
+///
+/// Roles come from LOCAL records only: the device's own role setting and the role the user recorded for each paired peer when
+/// pairing. Nothing a peer sends can change them.
+///
+/// Spec additions (tombstoned deletes, remote wipe, unpair notices) are OFF unless `Config.extensions` is true, because
+/// the spec has no such messages yet (see docs/handoff/review-fixes.md for the proposed spec text).
 public actor SyncService {
     public struct Summary: Equatable, Sendable {
         public var memoryChanged = false
@@ -15,12 +60,14 @@ public actor SyncService {
         public var conflicts = 0
         public var settingsApplied = 0
         public var ended: String?
+        /// Deletes that were NOT applied or announced because too many notes looked gone at once (an unmounted volume, an eviction).
+        public var deletesHeld = 0
         public init() {}
     }
 
     public enum TransportMode: Sendable, Equatable {
         case tailscale            // bind only to this device's Tailscale address
-        case lan                  // opt-in fallback for friends without Tailscale
+        case lan                  // opt-in fallback for friends without Tailscale: only the private LAN address
         case explicit(String)     // tests / manual
     }
 
@@ -34,14 +81,28 @@ public actor SyncService {
         /// The model this device offers as the home brain (a hub with Ollama). nil on phones.
         public var provider: Brain?
         public var gameMode: @Sendable () -> Bool
+        /// Extra `features` for `caps-r` (only names the spec lists are sent: voice, pc_manager).
         public var advertisedCaps: @Sendable () -> [String]
         public var onWipe: @Sendable () -> Void
+        /// Spec additions beyond spec 1: tombstones, `wipe` and `unpair` notices. Off by default.
+        public var extensions = false
+        /// Where a wipe puts files. Never a permanent delete.
+        public var trasher: Trasher
+        /// A satellite asks the person before a hub's wipe notice is obeyed. The default says no.
+        public var confirmWipe: @Sendable () async -> Bool
+        public var appVersion: String
+        public var onListener: @Sendable (ListenerState) -> Void
 
         public init(memory: MemoryStore, notes: NotesStore, settings: SyncSettingsAdapter, hubNames: [String] = [],
                     provider: Brain? = nil, gameMode: @escaping @Sendable () -> Bool = { false },
-                    advertisedCaps: @escaping @Sendable () -> [String] = { [] }, onWipe: @escaping @Sendable () -> Void = {}) {
+                    advertisedCaps: @escaping @Sendable () -> [String] = { [] }, onWipe: @escaping @Sendable () -> Void = {},
+                    extensions: Bool = false, trasher: Trasher = FileManagerTrasher(),
+                    confirmWipe: @escaping @Sendable () async -> Bool = { false }, appVersion: String = "0.1.0",
+                    onListener: @escaping @Sendable (ListenerState) -> Void = { _ in }) {
             self.memory = memory; self.notes = notes; self.settings = settings; self.hubNames = hubNames
             self.provider = provider; self.gameMode = gameMode; self.advertisedCaps = advertisedCaps; self.onWipe = onWipe
+            self.extensions = extensions; self.trasher = trasher; self.confirmWipe = confirmWipe; self.appVersion = appVersion
+            self.onListener = onListener
         }
     }
 
@@ -50,18 +111,25 @@ public actor SyncService {
     public static let defaultPort: UInt16 = 47821
     static let maxMemory = 1024 * 1024
     static let maxWants = 5000
+    /// Home brain limits (spec: home-brain.md rule 6).
+    static let maxBrainBytes = 1024 * 1024
+    static let maxBrainMessages = 200
+    static let maxBrainTokens = 32768
+    static let maxHeldDeletes = 50
 
     public let store: SyncStore
     private let config: Config
     private let connect: Connector
     private var enabled: Bool
     private var pairing: PairingWindow?
-    private var brainBusy = false
+    private var brainPeers = Set<String>()     // one request at a time per peer
     private var active = 0
     #if canImport(Network)
     private var listener: NWListener?
+    private var lastListen: (mode: TransportMode, port: UInt16)?
+    private var restartAttempts = 0
     #endif
-    private var boundTailscale = false
+    private var generation = 0
     public private(set) var listeningPort: UInt16?
 
     struct PairingWindow {
@@ -69,6 +137,7 @@ public actor SyncService {
         var onCode: @Sendable (String) -> Void
         var approve: @Sendable (String, String) async -> Bool
         var timeout: TimeInterval
+        var peerRole: DeviceRole?
     }
 
     public init(store: SyncStore, config: Config, enabled: Bool = false,
@@ -97,6 +166,11 @@ public actor SyncService {
     public var deviceName: String { store.selfName }
     public func peers() -> [PeerRecord] { store.listPeers() }
 
+    /// The only ways a role changes: the person picks it here. These go through the actor so the store is never touched
+    /// from two threads at once.
+    public func setRoleSetting(_ s: RoleSetting) { store.setRoleSetting(s) }
+    public func setPeerRole(_ id: String, _ role: DeviceRole?) { store.setPeerRole(id, role) }
+
     private func b64(_ d: Data) -> JSONValue { .string(d.base64EncodedString()) }
     private func unb64(_ v: JSONValue?, len: Int? = nil) throws -> Data {
         guard let s = v?.string, let d = Data(base64Encoded: s) else { throw SyncError.badMessage("bad field") }
@@ -107,63 +181,77 @@ public actor SyncService {
         guard let s, s.count == 32 else { return false }
         return s.allSatisfy { "0123456789abcdef".contains($0) }
     }
-    private func cleanName(_ s: String?) -> String {
-        let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_ .-")
-        let t = String((s ?? "device").filter { allowed.contains($0) }.prefix(40))
-        return t.isEmpty ? "device" : t
-    }
-    private func cleanCaps(_ v: JSONValue?) -> [String] {
-        var out: [String] = []
-        for item in v?.array ?? [] {
-            guard let s = item.string, !s.isEmpty, s.count <= 20 else { continue }
-            if s.allSatisfy({ ch in ch.isLowercase || ch == "-" }) { out.append(s) }
-            if out.count == 20 { break }
-        }
-        return out
-    }
-    private func peerRole(_ v: JSONValue?) -> DeviceRole? { v?.string.flatMap(DeviceRole.init(rawValue:)) }
+    private func cleanName(_ s: String?) -> String { DeviceNames.clean(s) }
 
     // MARK: plan (which sensitive categories flow in this session)
 
     private struct Plan { var sens: Bool; var useMem: Bool; var useNotes: Bool }
 
-    private func plan(peerRole: DeviceRole?, peerSens: Bool?) -> Plan {
+    /// Decided from OUR records: our role and the role we recorded for this peer. Sensitive data never flows satellite to satellite.
+    private func plan(peer: PeerRecord) -> Plan {
         let me = role
-        let sens = !(me == .satellite && peerRole == .satellite) && peerSens != false
+        let sens = !(me == .satellite && peer.role == .satellite)
         return Plan(sens: sens, useMem: sens && (me == .hub || config.cacheMemory), useNotes: sens && (me == .hub || config.cacheNotes))
     }
 
-    private func notePeerInfo(_ id: String, role r: DeviceRole?, caps: JSONValue?) {
-        let c = cleanCaps(caps)
-        store.updatePeer(id) { p in p.caps = c; if let r { p.role = r } }
-    }
-
-    // MARK: deletes, tombstones, memory helpers
+    // MARK: deletes, tombstones, memory helpers (tombstones are a spec addition: only with Config.extensions)
 
     private func factKeys(_ text: String) -> [String] { MemoryFormat.parse(text).entries.map { MemoryFormat.factKey($0.fact) } }
 
-    private func detectLocalDeletes() {
-        let cur = NotesSync.buildManifest(config.notes)
-        for (p, h) in store.state.seenNotes where cur[p] == nil && store.activeNoteTomb(p) == nil { store.markNoteDeleted(p, hash: h) }
+    /// Too many things vanishing at once is an unmounted volume or an eviction, not a delete.
+    static func looksLikeMassDelete(gone: Int, of total: Int, nothingLeft: Bool) -> Bool {
+        if gone == 0 { return false }
+        if gone > maxHeldDeletes { return true }
+        if nothingLeft && total >= 2 { return true }
+        return total >= 4 && gone * 2 > total
+    }
+
+    /// Returns how many deletes were held back instead of announced.
+    @discardableResult
+    private func detectLocalDeletes() -> Int {
+        var held = 0
+        var isDir: ObjCBool = false
+        // A missing or unreadable notes folder never produces tombstones.
+        if FileManager.default.fileExists(atPath: config.notes.dir.path, isDirectory: &isDir), isDir.boolValue {
+            let cur = NotesSync.buildManifest(config.notes)
+            let seen = store.state.seenNotes
+            let gone = seen.filter { cur[$0.key] == nil && store.activeNoteTomb($0.key) == nil }
+            if Self.looksLikeMassDelete(gone: gone.count, of: seen.count, nothingLeft: cur.isEmpty) { held += gone.count }
+            else { for (p, h) in gone { store.markNoteDeleted(p, hash: h) } }
+        }
         let keys = Set(factKeys(config.memory.read()))
-        for k in store.state.seenFacts where !keys.contains(k) && store.activeFactTomb(k) == nil { store.markFactDeleted(k) }
+        let seenFacts = store.state.seenFacts
+        let goneFacts = seenFacts.filter { !keys.contains($0) && store.activeFactTomb($0) == nil }
+        if Self.looksLikeMassDelete(gone: goneFacts.count, of: seenFacts.count, nothingLeft: keys.isEmpty) { held += goneFacts.count }
+        else { for k in goneFacts { store.markFactDeleted(k) } }
         store.save()
+        return held
     }
 
     /// Files with an active tombstone go to Trash; a file edited after the delete wins and revokes it.
-    private func applyNoteTombs() {
+    /// At most `maxHeldDeletes` files, and never more than half of the notes at once. Returns how many were held back.
+    private func applyNoteTombs() -> Int {
+        var due: [String] = []
         for (p, t) in store.state.notes where t.isActive {
             guard let u = config.notes.url(for: p), FileManager.default.fileExists(atPath: u.path),
                   let data = try? Data(contentsOf: u) else { continue }
             let mtime = ((try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()).timeIntervalSince1970 * 1000
-            if NotesSync.sha(data) == t.h || mtime.rounded(.down) <= t.d { store.trashNote(notesDir: config.notes.dir, rel: p) }
+            if NotesSync.sha(data) == t.h || mtime.rounded(.down) <= t.d { due.append(p) }
             else { store.revoke(notes: p) }
         }
+        let total = config.notes.list().count
+        if Self.looksLikeMassDelete(gone: due.count, of: total, nothingLeft: due.count >= total) {
+            store.save()
+            return due.count
+        }
+        for p in due { store.trashNote(notesDir: config.notes.dir, rel: p) }
         store.save()
+        return 0
     }
 
     /// Drop manifest entries the peer still has but we know were deleted; a newer remote edit revokes the delete.
     private func reconcileRemote(_ remote: [String: ManifestEntry]) -> [String: ManifestEntry] {
+        guard config.extensions else { return remote }
         var out = remote
         for (p, r) in remote {
             guard let t = store.activeNoteTomb(p) else { continue }
@@ -173,27 +261,27 @@ public actor SyncService {
     }
 
     private func mergeMem(_ local: String, _ remote: String) -> String {
-        let r = MemoryFormat.merge(local: local, remote: remote, tombs: store.state.memory)
+        let tombs = config.extensions ? store.state.memory : [:]
+        let r = MemoryFormat.merge(local: local, remote: remote, tombs: tombs)
         let had = Set(factKeys(local))
         for e in r.removed where had.contains(MemoryFormat.factKey(e.fact)) { store.mutateState { $0.trashFacts.append(TrashedFact(fact: e.fact, source: e.source.rawValue, date: e.date, deletedAt: Date().timeIntervalSince1970 * 1000)) } }
         for k in r.revived { store.revoke(fact: k) }
         return r.text
     }
 
-    private func localSettingsJSON() -> JSONValue {
-        let f = SettingsSync.filterOut(config.settings.current(), allowlist: config.settings.allowlist)
+    private func localSettingsJSON() async -> JSONValue {
+        let f = SettingsSync.filterOut(await config.settings.current(), allowlist: config.settings.allowlist)
         return (try? JSONValue.from(f)) ?? .object([:])
     }
 
-    private func applySettings(from remote: JSONValue?) -> Int {
+    private func applySettings(from remote: JSONValue?) async -> Int {
         guard let remote, let decoded: [String: SyncedSetting] = try? remote.decode() else { return 0 }
-        let patch = SettingsSync.merge(local: config.settings.current(), remote: decoded, allowlist: config.settings.allowlist)
-        if !patch.isEmpty { config.settings.apply(patch) }
+        let patch = SettingsSync.merge(local: await config.settings.current(), remote: decoded, allowlist: config.settings.allowlist)
+        if !patch.isEmpty { await config.settings.apply(patch) }
         return patch.count
     }
 
     private func stringsJSON(_ items: [String]) -> JSONValue { .array(items.map { JSONValue.string($0) }) }
-    private func capsJSON() -> JSONValue { stringsJSON(config.advertisedCaps()) }
     private func port16(_ p: Int?) -> UInt16? { p.flatMap { UInt16(exactly: $0) } }
 
     private func manifestJSON(_ m: [String: ManifestEntry]) -> JSONValue { (try? JSONValue.from(m)) ?? .object([:]) }
@@ -246,34 +334,31 @@ public actor SyncService {
 
     private func runInitiator(_ ch: SecureChannel, peer: PeerRecord) async throws -> Summary {
         var summary = Summary()
-        let mine = plan(peerRole: peer.role, peerSens: nil)
-        if mine.sens { detectLocalDeletes() }
+        let p = plan(peer: peer)
+        if p.sens && config.extensions { summary.deletesHeld += detectLocalDeletes() }
         let localMem = config.memory.read()
         let local = NotesSync.buildManifest(config.notes)
+        // Spec: offer {memory, manifest, settings}. Nothing else (no role, no caps) unless extensions add `tombs`.
         var offer: [String: JSONValue] = [:]
         offer["t"] = .string("offer")
-        offer["role"] = .string(role.rawValue)
-        offer["caps"] = capsJSON()
-        offer["sens"] = .bool(mine.sens)
-        offer["settings"] = localSettingsJSON()
-        offer["memory"] = .string(mine.sens ? localMem : "")
-        offer["manifest"] = mine.sens ? manifestJSON(local) : JSONValue.object([:])
-        offer["tombs"] = mine.sens ? store.exportTombs() : JSONValue.object([:])
+        offer["settings"] = await localSettingsJSON()
+        offer["memory"] = .string(p.sens ? localMem : "")
+        offer["manifest"] = p.sens ? manifestJSON(local) : JSONValue.object([:])
+        if config.extensions && p.sens { offer["tombs"] = store.exportTombs() }
         try await ch.send(.object(offer))
         let r = try await ch.recv(timeout: 30)
         let rt = r["t"]?.string
-        if rt == "wipe" || rt == "unpair" {
+        if config.extensions && (rt == "wipe" || rt == "unpair") {
             _ = try await applyControl(ch, peer: peer, kind: rt ?? "")
             summary.ended = rt
             return summary
         }
         guard rt == "reply", let remoteMem = r["memory"]?.string, remoteMem.utf8.count <= Self.maxMemory else { throw SyncError.badMessage("bad reply") }
-        notePeerInfo(peer.id, role: peerRole(r["role"]), caps: r["caps"])
-        let p = plan(peerRole: peerRole(r["role"]) ?? peer.role, peerSens: r["sens"]?.bool)
-        summary.settingsApplied = applySettings(from: r["settings"])
-        if p.sens { store.mergeInTombs(r["tombs"]) }
-        if p.useNotes { applyNoteTombs() }
-        if p.useMem { summary.memoryChanged = (try? config.memory.write(mergeMem(localMem, remoteMem))) ?? false }
+        summary.settingsApplied = await applySettings(from: r["settings"])
+        if p.sens && config.extensions { store.mergeInTombs(r["tombs"]) }
+        if p.useNotes && config.extensions { summary.deletesHeld += applyNoteTombs() }
+        // Re-read, merge and write in one step: a fact the `remember` tool added while we waited for the peer is merged, not lost.
+        if p.useMem { summary.memoryChanged = (try? config.memory.update { mergeMem($0, remoteMem) }) ?? false }
         let localNow = p.useNotes ? NotesSync.buildManifest(config.notes) : [:]
         let remote = p.useNotes ? reconcileRemote(NotesSync.cleanManifest(r["manifest"])) : [:]
         let base = store.base(peer.id)
@@ -287,30 +372,27 @@ public actor SyncService {
 
     private func runResponder(_ ch: SecureChannel, peer: PeerRecord, offer o: JSONValue) async throws {
         guard let offMem = o["memory"]?.string, offMem.utf8.count <= Self.maxMemory else { throw SyncError.badMessage("bad offer") }
-        notePeerInfo(peer.id, role: peerRole(o["role"]), caps: o["caps"])
-        let p = plan(peerRole: peerRole(o["role"]) ?? peer.role, peerSens: o["sens"]?.bool)
-        if p.sens { detectLocalDeletes() }
-        let mySettings = localSettingsJSON()
+        let p = plan(peer: peer)
+        var held = 0
+        if p.sens && config.extensions { held += detectLocalDeletes() }
+        let mySettings = await localSettingsJSON()
         var summary = Summary()
-        summary.settingsApplied = applySettings(from: o["settings"])
-        if p.sens { store.mergeInTombs(o["tombs"]) }
-        if p.useNotes { applyNoteTombs() }
+        summary.settingsApplied = await applySettings(from: o["settings"])
+        if p.sens && config.extensions { store.mergeInTombs(o["tombs"]) }
+        if p.useNotes && config.extensions { held += applyNoteTombs() }
         var merged = ""
-        if p.useMem { merged = mergeMem(config.memory.read(), offMem); _ = try? config.memory.write(merged) }
+        if p.useMem { _ = try? config.memory.update { cur in merged = mergeMem(cur, offMem); return merged } }
         let remote = p.useNotes ? reconcileRemote(NotesSync.cleanManifest(o["manifest"])) : [:]
         let local = p.useNotes ? NotesSync.buildManifest(config.notes) : [:]
         let base = store.base(peer.id)
         let wants = p.useNotes ? NotesSync.planWants(local: local, remote: remote, base: base) : []
         var reply: [String: JSONValue] = [:]
         reply["t"] = .string("reply")
-        reply["role"] = .string(role.rawValue)
-        reply["caps"] = capsJSON()
-        reply["sens"] = .bool(p.sens)
         reply["memory"] = .string(merged)
         reply["manifest"] = manifestJSON(local)
         reply["settings"] = mySettings
-        reply["tombs"] = p.sens ? store.exportTombs() : JSONValue.object([:])
         reply["want"] = stringsJSON(wants)
+        if config.extensions && p.sens { reply["tombs"] = store.exportTombs() }
         try await ch.send(.object(reply))
         let w = try await ch.recv(timeout: 30)
         guard w["t"]?.string == "want", w["paths"]?.array != nil else { throw SyncError.badMessage("bad want") }
@@ -320,49 +402,65 @@ public actor SyncService {
         finishBase(peer.id, p)
     }
 
-    // MARK: unpair and remote wipe
+    // MARK: unpair and remote wipe (spec additions: Config.extensions only)
 
-    /// 'wipe' comes from a hub and is obeyed only by a satellite; 'unpair' just drops the pairing.
+    /// 'wipe' is obeyed only by a satellite, only from the peer WE recorded as hub (never a role the peer claims), and only after
+    /// the person says yes on this device. 'unpair' just drops the pairing. Anything else is refused.
     private func applyControl(_ ch: SecureChannel, peer: PeerRecord, kind: String) async throws -> Bool {
-        let fromHub = peer.role == .hub
-        if kind == "wipe" && !(role == .satellite && fromHub) {
-            try await ch.send(.object(["t": .string("refused")]))
-            return false
+        guard config.extensions else { throw SyncError.badMessage("unexpected message") }
+        let recordedHub = store.peer(peer.id)?.role == .hub
+        if kind == "wipe" {
+            guard role == .satellite, recordedHub, await config.confirmWipe() else {
+                try await ch.send(.object(["t": .string("refused")]))
+                return false
+            }
+            wipeLocal()
         }
-        if kind == "wipe" || (kind == "unpair" && role == .satellite && fromHub) { wipeLocal() }
         store.removePeer(peer.id)
         try await ch.send(.object(["t": .string("ok")]))
         return true
     }
 
-    /// A satellite's cache is only a copy: unpairing from the hub (or a remote wipe) deletes it. Moves nothing to Trash on purpose.
+    /// A satellite's cache is only a copy, but it is the person's data: it goes to the Trash (or, where there is no system Trash,
+    /// to <sync>/trash/wipe/), never a permanent delete. A file that cannot be moved stays where it is.
     private func wipeLocal() {
         let fm = FileManager.default
-        try? fm.removeItem(at: config.memory.url)
-        try? fm.removeItem(at: config.memory.url.appendingPathExtension("bak"))
-        for n in config.notes.list() { if let u = config.notes.url(for: n.path) { try? fm.removeItem(at: u) } }
-        store.wipeTrash()
-        store.mutateState { $0 = SyncState() }
+        func away(_ u: URL) {
+            guard fm.fileExists(atPath: u.path) else { return }
+            if (try? config.trasher.trash(u)) != nil { return }
+            let dest = store.wipeParkingFolder().appendingPathComponent(String(UUID().uuidString.prefix(8)) + "-" + u.lastPathComponent)
+            try? fm.moveItem(at: u, to: dest)
+        }
+        away(config.memory.url)
+        away(config.memory.url.appendingPathExtension("bak"))
+        for n in config.notes.list() { if let u = config.notes.url(for: n.path) { away(u) } }
+        store.resetStateKeepingTrash()
         config.onWipe()
     }
 
     public struct UnpairResult: Sendable { public var removed: Bool; public var wipe: String? }
 
-    /// Unpairing a satellite from its hub wipes the satellite's cache; unpairing a satellite from the hub queues a
-    /// remote wipe that is delivered now if the satellite is reachable, otherwise on its next contact.
+    /// Unpairing a satellite from its hub moves the satellite's cache to the Trash. With extensions, unpairing a satellite from the hub
+    /// also queues a wipe notice, delivered now if the satellite is reachable, otherwise on its next contact. Without extensions
+    /// (spec 1) unpairing only deletes this device's pair key: the other side fails to authenticate and shows "unpaired".
     public func unpair(_ id: String) async -> UnpairResult {
         guard let peer = store.peer(id) else { return UnpairResult(removed: false, wipe: nil) }
         let me = role
         var localWipe = false
-        if me == .satellite && peer.role == .hub { wipeLocal(); localWipe = true; store.setPending(id, "unpair") }
-        else { store.setPending(id, (me == .hub && peer.role == .satellite) ? "wipe" : "unpair") }
-        let pending = store.peer(id)?.pending
-        if peer.host == nil || peer.port == nil { store.removePeer(id) }
-        else if enabled { await flushPendingWipes() }
-        return UnpairResult(removed: true, wipe: pending == "wipe" ? "queued" : (localWipe ? "local" : nil))
+        if me == .satellite && peer.role == .hub { wipeLocal(); localWipe = true }
+        var notice: String?
+        if config.extensions { notice = (me == .hub && peer.role == .satellite) ? "wipe" : "unpair" }
+        if let kind = notice, peer.host != nil, peer.port != nil {
+            store.setPending(id, kind)
+            if enabled { await flushPendingWipes() }
+        } else {
+            store.removePeer(id)
+        }
+        return UnpairResult(removed: true, wipe: notice == "wipe" ? "queued" : (localWipe ? "local" : nil))
     }
 
     public func flushPendingWipes() async {
+        guard config.extensions else { return }
         for peer in store.pendingPeers() {
             guard enabled, let host = peer.host, let port = peer.port, let kind = peer.pending else { continue }
             guard let pn = port16(port), let session = try? await openSession(peer, host: host, port: pn) else { continue }
@@ -413,64 +511,169 @@ public actor SyncService {
         return summary
     }
 
-    // MARK: home brain
+    // MARK: capabilities (spec: device-roles.md)
 
-    /// Ask a paired device's model. Streams tokens; throws BrainError.refused(reason) when the hub says no.
-    public nonisolated func askHomeBrain(peerID: String, messages: [ChatMessage]) -> AsyncThrowingStream<String, Error> {
-        let me = self
-        return makeStream { continuation in try await me.runHomeBrain(peerID, messages, continuation) }
+    private func capsReply() -> JSONValue {
+        let game = config.gameMode()
+        let serving = config.provider != nil && !game
+        var features = ["memory", "notes", "settings"]
+        if config.provider != nil { features.append("brain") }
+        for f in config.advertisedCaps() where ["voice", "pc_manager"].contains(f) && !features.contains(f) { features.append(f) }
+        return .object(["t": .string("caps-r"), "spec": .number(1), "role": .string(role.rawValue),
+                        "app_version": .string(String(config.appVersion.prefix(40))),
+                        "brain": .object(["serving": .bool(serving), "models": .array([]), "busy": .bool(!brainPeers.isEmpty)]),
+                        "game_mode": .bool(game), "features": stringsJSON(features)])
     }
 
-    private func runHomeBrain(_ peerID: String, _ messages: [ChatMessage], _ out: AsyncThrowingStream<String, Error>.Continuation) async throws {
+    /// Ask a paired device what it can do. A satellite uses this before it relies on the hub's model.
+    public func queryCaps(peerID: String) async throws -> DeviceCaps {
         try requireEnabled()
         guard let peer = store.peer(peerID), peer.pending == nil else { throw SyncError.unknownPeer }
-        guard let host = peer.host, let port = peer.port else { throw SyncError.noAddress }
-        guard let p16 = port16(port) else { throw SyncError.noAddress }
+        guard let host = peer.host, let port = port16(peer.port) else { throw SyncError.noAddress }
+        let session = try await openSession(peer, host: host, port: port)
+        defer { session.conn.close() }
+        try await session.ch.send(.object(["t": .string("caps")]))
+        let r = try await session.ch.recv(timeout: 10)
+        guard r["t"]?.string == "caps-r", let spec = r["spec"]?.number, let brain = r["brain"], let serving = brain["serving"]?.bool else {
+            throw SyncError.badMessage("bad caps-r")
+        }
+        let strings: (JSONValue?) -> [String] = { ($0?.array ?? []).compactMap { $0.string } }
+        return DeviceCaps(spec: Int(spec), role: r["role"]?.string ?? "", appVersion: String((r["app_version"]?.string ?? "").prefix(40)),
+                          brainServing: serving, models: Array(strings(brain["models"]).prefix(50)), brainBusy: brain["busy"]?.bool ?? false,
+                          gameMode: r["game_mode"]?.bool ?? false, features: Array(strings(r["features"]).prefix(20)))
+    }
+
+    // MARK: home brain (spec: home-brain.md, sync-session transport)
+
+    /// Ask a paired device's model. Streams text; throws BrainError.refused(code) when the hub answers with an error event.
+    public nonisolated func askHomeBrain(peerID: String, system: String? = nil, messages: [ChatMessage],
+                                         maxTokens: Int = 1024) -> AsyncThrowingStream<String, Error> {
+        let me = self
+        return makeStream { continuation in try await me.runHomeBrain(peerID, system, messages, maxTokens, continuation) }
+    }
+
+    private final class CancelFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var v = false
+        func set() { lock.lock(); v = true; lock.unlock() }
+        var isSet: Bool { lock.lock(); defer { lock.unlock() }; return v }
+    }
+
+    private func runHomeBrain(_ peerID: String, _ system: String?, _ messages: [ChatMessage], _ maxTokens: Int,
+                              _ out: AsyncThrowingStream<String, Error>.Continuation) async throws {
+        try requireEnabled()
+        guard let peer = store.peer(peerID), peer.pending == nil else { throw SyncError.unknownPeer }
+        guard let host = peer.host, let port = peer.port, let p16 = port16(port) else { throw SyncError.noAddress }
+        // Fit the spec limits before sending: at most 200 messages and 1 MiB. The newest turns are kept.
+        var turns = messages.filter { $0.role != .system }.suffix(Self.maxBrainMessages).map { $0 }
+        let sys = system.map { String($0.prefix(100_000)) }
+        var bytes = (sys?.utf8.count ?? 0) + turns.reduce(0) { $0 + $1.content.utf8.count }
+        while bytes > Self.maxBrainBytes - 4096, turns.count > 1 { bytes -= turns.removeFirst().content.utf8.count }
+        guard !turns.isEmpty else { throw BrainError.refused("bad_request") }
         let session = try await openSession(peer, host: host, port: p16)
         defer { session.conn.close() }
-        let wire = messages.map { JSONValue.object(["role": .string($0.role.rawValue), "content": .string($0.content)]) }
-        try await session.ch.send(.object(["t": .string("brain"), "messages": .array(wire)]))
-        while true {
-            let m = try await session.ch.recv(timeout: 60)
-            switch m["t"]?.string ?? "" {
-            case "brain-refused": throw BrainError.refused(m["reason"]?.string ?? "refused")
-            case "brain-token": if let t = m["text"]?.string { out.yield(t) }
-            case "brain-end": return
-            default: throw SyncError.badMessage("unexpected message")
+        let reqID = SyncCrypto.hex(SyncCrypto.randomBytes(6))
+        var req: [String: JSONValue] = ["t": .string("brain-req"), "id": .string(reqID),
+                                        "messages": .array(turns.map { .object(["role": .string($0.role.rawValue), "content": .string($0.content)]) }),
+                                        "max_tokens": .number(Double(min(max(maxTokens, 1), Self.maxBrainTokens))), "stream": .bool(true)]
+        if let sys, !sys.isEmpty { req["system"] = .string(sys) }
+        try await session.ch.send(.object(req))
+        let ch = session.ch
+        try await withTaskCancellationHandler {
+            while true {
+                let m = try await ch.recv(timeout: 60)
+                guard m["t"]?.string == "brain-evt", m["id"]?.string == reqID else { throw SyncError.badMessage("unexpected message") }
+                switch m["ev"]?.string ?? "" {
+                case "start": continue
+                case "delta": if let t = m["text"]?.string { out.yield(t) }
+                case "stop": return
+                case "error": throw BrainError.refused(m["code"]?.string ?? "internal")
+                default: throw SyncError.badMessage("unexpected event")
+                }
             }
+        } onCancel: {
+            Task { try? await ch.send(.object(["t": .string("brain-cancel"), "id": .string(reqID)])) }
         }
     }
 
-    /// Serve the home brain to a paired device: refused while busy, in Game Mode or without a model.
-    private func serveBrain(_ ch: SecureChannel, _ msg: JSONValue) async throws {
-        var cleaned: [ChatMessage] = []
-        var total = 0
-        if let arr = msg["messages"]?.array, !arr.isEmpty, arr.count <= 50 {
-            for x in arr {
-                guard let r = x["role"]?.string.flatMap(ChatMessage.Role.init(rawValue:)), let c = x["content"]?.string else { cleaned = []; break }
-                total += c.count
-                cleaned.append(ChatMessage(role: r, content: c))
+    private struct BrainReq { var system: String?; var messages: [ChatMessage]; var maxTokens: Int; var stream: Bool }
+
+    /// Validate a `brain-req` against the schema and the limits. Returns an error code from home-brain.md on failure.
+    private func parseBrainReq(_ msg: JSONValue) -> Result<BrainReq, String> {
+        guard let arr = msg["messages"]?.array, !arr.isEmpty else { return .failure("bad_request") }
+        if arr.count > Self.maxBrainMessages { return .failure("too_large") }
+        var turns: [ChatMessage] = []
+        var bytes = 0
+        for x in arr {
+            guard let r = x["role"]?.string.flatMap(ChatMessage.Role.init(rawValue:)), r != .system else { return .failure("bad_request") }
+            var text = ""
+            if let s = x["content"]?.string { text = s }
+            else if let blocks = x["content"]?.array {
+                for b in blocks { guard b["type"]?.string == "text", let t = b["text"]?.string else { return .failure("bad_request") }; text += t }
+            } else { return .failure("bad_request") }
+            bytes += text.utf8.count
+            turns.append(ChatMessage(role: r, content: text))
+        }
+        var system: String?
+        if let s = msg["system"] {
+            guard let str = s.string, str.count <= 100_000 else { return .failure("bad_request") }
+            system = str; bytes += str.utf8.count
+        }
+        if bytes > Self.maxBrainBytes { return .failure("too_large") }
+        guard let mt = msg["max_tokens"]?.number, mt >= 1, mt <= Double(Self.maxBrainTokens), mt == mt.rounded() else { return .failure("bad_request") }
+        return .success(BrainReq(system: system, messages: turns, maxTokens: Int(mt), stream: msg["stream"]?.bool ?? true))
+    }
+
+    /// Serve the home brain to a paired device: an error event while busy, in Game Mode or without a model. Text only: the hub never
+    /// runs a tool for a satellite, and `use_persona` is ignored (this hub keeps no persona profile).
+    private func serveBrain(_ ch: SecureChannel, peerID: String, _ msg: JSONValue) async throws {
+        let rawID = msg["id"]?.string ?? ""
+        let validID = !rawID.isEmpty && rawID.count <= 40 && rawID.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
+        let id = validID ? rawID : "invalid"
+        func evt(_ ev: String, _ extra: [String: JSONValue] = [:]) -> JSONValue {
+            var o: [String: JSONValue] = ["t": .string("brain-evt"), "id": .string(id), "ev": .string(ev)]
+            for (k, v) in extra { o[k] = v }
+            return .object(o)
+        }
+        func fail(_ code: String, _ message: String) async throws {
+            try await ch.send(evt("error", ["code": .string(code), "message": .string(String(message.prefix(300)))]))
+        }
+        if !validID { try await fail("bad_request", "The request id is not valid."); return }
+        if config.gameMode() { try await fail("game_mode", "The computer is in Game Mode. Try again when the game is closed."); return }
+        guard let provider = config.provider else { try await fail("no_model", "No model is available on this device."); return }
+        if brainPeers.contains(peerID) { try await fail("busy", "Another request from this device is still running."); return }
+        let req: BrainReq
+        switch parseBrainReq(msg) {
+        case .failure(let code): try await fail(code, "The request was refused (\(code))."); return
+        case .success(let r): req = r
+        }
+        brainPeers.insert(peerID)
+        defer { brainPeers.remove(peerID) }
+
+        // A dropped connection or `brain-cancel` stops the generation.
+        let cancelled = CancelFlag()
+        let listen = Task {
+            while !Task.isCancelled {
+                guard let m = try? await ch.recv(timeout: 3600) else { cancelled.set(); return }
+                if m["t"]?.string == "brain-cancel", m["id"]?.string == id { cancelled.set(); return }
             }
         }
-        let valid = !cleaned.isEmpty && total > 0 && total <= 32000
-        var why: String?
-        if config.gameMode() { why = "game_mode" }
-        else if config.provider == nil { why = "no_model" }
-        else if brainBusy { why = "busy" }
-        else if !valid { why = "bad_request" }
-        if let why { try await ch.send(.object(["t": .string("brain-refused"), "reason": .string(why)])); return }
-        guard let provider = config.provider else { return }
-        brainBusy = true
-        defer { brainBusy = false }
-        var tokens = 0
+        defer { listen.cancel() }
+
+        try await ch.send(evt("start"))
+        var whole = ""
         do {
-            for try await text in provider.stream(BrainRequest(system: nil, messages: cleaned)) {
-                if config.gameMode() { try await ch.send(.object(["t": .string("brain-refused"), "reason": .string("game_mode")])); return }
-                try await ch.send(.object(["t": .string("brain-token"), "text": .string(text)]))
-                tokens += 1
+            for try await text in provider.stream(BrainRequest(system: req.system, messages: req.messages, maxTokens: req.maxTokens)) {
+                if cancelled.isSet { try await ch.send(evt("stop", ["stop_reason": .string("cancelled")])); return }
+                if config.gameMode() { try await fail("game_mode", "The computer went into Game Mode."); return }
+                if req.stream { try await ch.send(evt("delta", ["text": .string(text)])) } else { whole += text }
             }
-            try await ch.send(.object(["t": .string("brain-end"), "tokens": .number(Double(tokens))]))
-        } catch { /* peer went away or the model failed */ }
+            if cancelled.isSet { try await ch.send(evt("stop", ["stop_reason": .string("cancelled")])); return }
+            if !req.stream && !whole.isEmpty { try await ch.send(evt("delta", ["text": .string(whole)])) }
+            try await ch.send(evt("stop", ["stop_reason": .string("end_turn")]))
+        } catch {
+            try? await fail("internal", "The model could not answer.")
+        }
     }
 
     // MARK: responder (incoming connections)
@@ -491,16 +694,18 @@ public actor SyncService {
         let keys = SyncCrypto.sessionKeys(secret: try SyncCrypto.dh(eph.privateKey, ephI), salt: pairKey, info: Data("sync".utf8) + t)
         let ch = SecureChannel(conn: conn, sendKey: keys.r2i, recvKey: keys.i2r)
         let first = try await ch.recv(timeout: 30)
-        if let kind = peer.pending { // we unpaired this device: deliver the queued notice instead of syncing
+        if config.extensions, let kind = peer.pending { // we unpaired this device: deliver the queued notice instead of syncing
             try await ch.send(.object(["t": .string(kind)]))
             let ack = try await ch.recv(timeout: 5)
             if ack["t"]?.string == "ok" || ack["t"]?.string == "refused" { store.removePeer(peerID) }
             return
         }
+        // The first encrypted message picks the conversation (sync-protocol.md section 6). Anything else: close.
         switch first["t"]?.string ?? "" {
         case "offer": try await runResponder(ch, peer: peer, offer: first)
+        case "caps": try await ch.send(capsReply())
+        case "brain-req": try await serveBrain(ch, peerID: peerID, first)
         case "wipe", "unpair": _ = try await applyControl(ch, peer: peer, kind: first["t"]?.string ?? "")
-        case "brain": try await serveBrain(ch, first)
         default: break
         }
     }
@@ -523,11 +728,11 @@ public actor SyncService {
     // MARK: pairing (6-digit code, bound to the whole key exchange, commit then reveal)
 
     /// Show the code through `onCode` on the device that is being joined, and ask the person to approve.
-    /// One attempt per window.
-    public func openPairing(timeout: TimeInterval = 120, onCode: @escaping @Sendable (String) -> Void,
+    /// One attempt per window. `peerRole` is what the person says the joining device is (default: the opposite of this device's role).
+    public func openPairing(timeout: TimeInterval = 120, peerRole: DeviceRole? = nil, onCode: @escaping @Sendable (String) -> Void,
                             approve: @escaping @Sendable (_ code: String, _ peerName: String) async -> Bool) throws {
         try requireEnabled()
-        let w = PairingWindow(onCode: onCode, approve: approve, timeout: timeout)
+        let w = PairingWindow(onCode: onCode, approve: approve, timeout: timeout, peerRole: peerRole)
         pairing = w
         let id = w.id
         Task { [weak self] in
@@ -558,15 +763,25 @@ public actor SyncService {
         let msg = try await ch.recv(timeout: pw.timeout)
         guard msg["t"]?.string == "pair-ok", isID(msg["id"]?.string), let pid = msg["id"]?.string, pid != store.selfID else { throw SyncError.badMessage("bad pair-ok") }
         let name = cleanName(msg["name"]?.string)
-        guard await pw.approve(sas, name) else { throw SyncError.pairingDeclined }
+        // The window's time limit also ends the question: an unanswered prompt counts as "no".
+        let approved: Bool = await withCheckedContinuation { cont in
+            let once = Once()
+            let approve = pw.approve
+            Task { let r = await approve(sas, name); once.run { cont.resume(returning: r) } }
+            Task { try? await Task.sleep(nanoseconds: UInt64(pw.timeout * 1_000_000_000)); once.run { cont.resume(returning: false) } }
+        }
+        guard approved else { throw SyncError.pairingDeclined }
         let pairKey = SyncCrypto.hkdf(secret, salt: t, info: Data("hariai-pairkey".utf8))
+        // The joining device's role is OUR record, set by the person here. The peer's message carries no role.
+        let peerRole = pw.peerRole ?? (role == .hub ? DeviceRole.satellite : DeviceRole.hub)
         try store.addPeer(PeerRecord(id: pid, name: name, host: nil, port: nil, pairedAt: TimeStamp.now(), lastSync: nil,
-                                     role: peerRole(msg["role"]), caps: [], pending: nil), pairKey: pairKey)
-        try await ch.send(.object(["t": .string("pair-ok"), "id": .string(store.selfID), "name": .string(store.selfName), "role": .string(role.rawValue)]))
+                                     role: peerRole, caps: [], pending: nil), pairKey: pairKey)
+        try await ch.send(.object(["t": .string("pair-ok"), "id": .string(store.selfID), "name": .string(store.selfName)]))
     }
 
-    /// Join a device that is showing a code. `promptCode` asks the person for the 6 digits.
-    public func pair(host: String, port: UInt16 = SyncService.defaultPort, timeout: TimeInterval = 120,
+    /// Join a device that is showing a code. `promptCode` asks the person for the 6 digits. `peerRole` is what the person says
+    /// the device being joined is (default: the opposite of this device's role, so a new device joins as a satellite of the hub).
+    public func pair(host: String, port: UInt16 = SyncService.defaultPort, timeout: TimeInterval = 120, peerRole: DeviceRole? = nil,
                      promptCode: @Sendable () async -> String) async throws -> PeerRecord {
         try requireEnabled()
         let conn = try await connect(host, port)
@@ -588,82 +803,149 @@ public actor SyncService {
         // Joining a device that was already set up: with the role on auto, this one becomes a satellite.
         let byName = Roles.effective(setting: .auto, auto: .satellite, deviceName: store.selfName, hubNames: config.hubNames) == .hub
         if store.roleSetting == .auto && store.listPeers().isEmpty && !byName { store.setAutoRole(.satellite) }
-        try await ch.send(.object(["t": .string("pair-ok"), "id": .string(store.selfID), "name": .string(store.selfName), "role": .string(role.rawValue)]))
+        try await ch.send(.object(["t": .string("pair-ok"), "id": .string(store.selfID), "name": .string(store.selfName)]))
         let done = try await ch.recv(timeout: timeout)
         guard done["t"]?.string == "pair-ok", isID(done["id"]?.string), let did = done["id"]?.string else { throw SyncError.badMessage("bad pair-ok") }
         let pairKey = SyncCrypto.hkdf(secret, salt: t, info: Data("hariai-pairkey".utf8))
+        let recorded = peerRole ?? (role == .hub ? DeviceRole.satellite : DeviceRole.hub)   // our record, not the peer's claim
         let rec = PeerRecord(id: did, name: cleanName(done["name"]?.string), host: host, port: Int(port), pairedAt: TimeStamp.now(),
-                             lastSync: nil, role: peerRole(done["role"]), caps: [], pending: nil)
+                             lastSync: nil, role: recorded, caps: [], pending: nil)
         try store.addPeer(rec, pairKey: pairKey)
         return rec
     }
 
     // MARK: listener
 
-    /// Start listening for paired devices. Tailscale mode binds ONLY to this device's Tailscale address, never 0.0.0.0,
-    /// and refuses to start if Tailscale is not running. Returns the port.
+    /// Start listening for paired devices. Tailscale mode binds ONLY to this device's Tailscale address and LAN mode ONLY to its
+    /// private (RFC 1918) LAN address; never 0.0.0.0. Remotes outside the matching range are dropped. Returns the port.
     @discardableResult
     public func startListening(mode: TransportMode = .tailscale, port: UInt16 = SyncService.defaultPort) async throws -> UInt16 {
         try requireEnabled()
         await stopListening()
-        var bindHost: String?
+        #if canImport(Network)
+        lastListen = (mode, port)
+        restartAttempts = 0
+        return try await bindListener(mode: mode, port: port, generation: generation)
+        #else
+        _ = (mode, port)
+        throw SyncError.refused("no TCP listener on this platform")
+        #endif
+    }
+
+    #if canImport(Network)
+    /// Counts connections that were accepted but have not finished their TCP handshake yet.
+    private final class AcceptGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var n = 0
+        let limit: Int
+        init(limit: Int) { self.limit = limit }
+        func enter() -> Bool { lock.lock(); defer { lock.unlock() }; if n >= limit { return false }; n += 1; return true }
+        func leave() { lock.lock(); n = max(0, n - 1); lock.unlock() }
+    }
+
+    private func bindListener(mode: TransportMode, port: UInt16, generation id: Int) async throws -> UInt16 {
+        let bindHost: String
+        var remoteOK: (@Sendable (String) -> Bool)?
         switch mode {
         case .explicit(let h): bindHost = h
-        case .lan: bindHost = nil
+        case .lan:
+            #if canImport(Darwin)
+            guard let ip = Tailscale.privateLANAddress() else { throw SyncError.noAddress }
+            bindHost = ip
+            remoteOK = { Tailscale.isPrivateLAN($0) }
+            #else
+            throw SyncError.noAddress
+            #endif
         case .tailscale:
             #if os(macOS)
             let st = try await Tailscale.status()
             guard st.running, let ip = st.selfDevice?.ip else { throw SyncError.tailscaleNotRunning }
             bindHost = ip
-            boundTailscale = true
+            remoteOK = { Tailscale.isTailscaleIP($0) }
             #else
             throw SyncError.tailscaleNotRunning
             #endif
         }
-        #if canImport(Network)
-        let params = NWParameters.tcp
         guard let p = NWEndpoint.Port(rawValue: port) else { throw SyncError.noAddress }
-        let l: NWListener
-        if let h = bindHost {
-            params.requiredLocalEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(h), port: p)
-            l = try NWListener(using: params)
-        } else {
-            l = try NWListener(using: params, on: p)
-        }
-        let requireTailnet = boundTailscale
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true     // a quick restart must not fail with EADDRINUSE
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(bindHost), port: p)
+        let l = try NWListener(using: params)
+        let gate = AcceptGate(limit: 16)
+        let check = remoteOK
         l.newConnectionHandler = { [weak self] nw in
+            if let check {
+                guard case .hostPort(let host, _) = nw.endpoint, check("\(host)") else { nw.cancel(); return }
+            }
+            guard gate.enter() else { nw.cancel(); return }
             Task {
-                if requireTailnet, case .hostPort(let host, _) = nw.endpoint, !Tailscale.isTailscaleIP("\(host)") { nw.cancel(); return }
-                guard let conn = try? await NWFramedConnection.accepted(nw) else { nw.cancel(); return }
+                let conn = try? await NWFramedConnection.accepted(nw)
+                gate.leave()
+                guard let conn else { nw.cancel(); return }
                 await self?.handleIncoming(conn)
             }
         }
+        let onListener = config.onListener
+        let startup = Once()
+        let queue = DispatchQueue(label: "hariai.sync.listener")
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            let gate = NSLock(); var done = false
-            l.stateUpdateHandler = { state in
-                gate.lock(); defer { gate.unlock() }
-                guard !done else { return }
+            l.stateUpdateHandler = { [weak self] state in
                 switch state {
-                case .ready: done = true; cont.resume()
-                case .failed(let e): done = true; cont.resume(throwing: e)
+                case .ready:
+                    startup.run { cont.resume() }
+                case .waiting(let e):
+                    // Waiting at startup (the address is not there yet) ends with the timeout below; later it means we lost the address.
+                    if startup.isDone { Task { await self?.listenerLost(id, "\(e)") } } else { onListener(.waiting("\(e)")) }
+                case .failed(let e):
+                    if startup.isDone { Task { await self?.listenerLost(id, "\(e)") } } else { startup.run { cont.resume(throwing: e) } }
+                case .cancelled:
+                    startup.run { cont.resume(throwing: SyncError.closed) }
                 default: break
                 }
             }
-            l.start(queue: DispatchQueue(label: "hariai.sync.listener"))
+            l.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 10) { startup.run { l.cancel(); cont.resume(throwing: SyncError.timeout) } }
         }
+        guard id == generation else { l.cancel(); throw SyncError.closed }   // stopListening ran while we were starting
         listener = l
         listeningPort = l.port?.rawValue ?? port
+        restartAttempts = 0
+        config.onListener(.ready(listeningPort ?? port))
         return listeningPort ?? port
-        #else
-        throw SyncError.refused("no TCP listener on this platform")
-        #endif
     }
 
+    /// The listener died or lost its address after it was running: tell the app, then try again a few times with a pause.
+    private func listenerLost(_ id: Int, _ why: String) {
+        guard id == generation else { return }
+        listener?.cancel(); listener = nil
+        listeningPort = nil
+        config.onListener(.failed(why))
+        scheduleRestart(id)
+    }
+
+    private func scheduleRestart(_ id: Int) {
+        guard enabled, restartAttempts < 5 else { return }
+        restartAttempts += 1
+        let delay = Double(restartAttempts) * 5
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            await self?.restartListener(id)
+        }
+    }
+
+    private func restartListener(_ id: Int) async {
+        guard id == generation, enabled, listener == nil, let last = lastListen else { return }
+        do { _ = try await bindListener(mode: last.mode, port: last.port, generation: id) }
+        catch { if id == generation { config.onListener(.failed("\(error)")); scheduleRestart(id) } }
+    }
+    #endif
+
     public func stopListening() async {
+        generation += 1
         #if canImport(Network)
         listener?.cancel(); listener = nil
         #endif
-        listeningPort = nil; boundTailscale = false
+        listeningPort = nil
     }
 }
 
@@ -677,24 +959,25 @@ public struct SyncHomeBrainClient: HomeBrainClient {
         self.service = service; self.peerID = peerID
     }
 
-    public func ask(messages: [ChatMessage]) -> AsyncThrowingStream<String, Error> {
+    public func ask(system: String?, messages: [ChatMessage], maxTokens: Int) -> AsyncThrowingStream<String, Error> {
         let svc = service, pid = peerID
         return makeStream { continuation in
             guard let id = await pid() else { throw BrainError.unavailable("No paired hub") }
-            for try await t in svc.askHomeBrain(peerID: id, messages: messages) { continuation.yield(t) }
+            for try await t in svc.askHomeBrain(peerID: id, system: system, messages: messages, maxTokens: maxTokens) { continuation.yield(t) }
         }
     }
 
+    /// Reachable AND serving: a quick TCP check, then the `caps` question. A hub in Game Mode, without a model or with HariAI closed is "down",
+    /// so the router skips it until a probe says otherwise.
     public func isReachable() async -> Bool {
-        guard await service.isEnabled, let id = await peerID(), let peer = await service.peers().first(where: { $0.id == id }),
-              let host = peer.host, let port = peer.port else { return false }
+        guard await service.isEnabled, let id = await peerID() else { return false }
         #if canImport(Network)
-        guard let conn = try? await NWFramedConnection.connect(host: host, port: UInt16(exactly: port) ?? 0, timeout: 2) else { return false }
+        guard let peer = await service.peers().first(where: { $0.id == id }), let host = peer.host, let port = peer.port,
+              let conn = try? await NWFramedConnection.connect(host: host, port: UInt16(exactly: port) ?? 0, timeout: 2) else { return false }
         conn.close()
-        return true
-        #else
-        _ = (host, port)
-        return false
         #endif
+        let svc = service
+        let caps = try? await raceTimeout(4) { try await svc.queryCaps(peerID: id) }
+        return caps?.brainServing == true
     }
 }

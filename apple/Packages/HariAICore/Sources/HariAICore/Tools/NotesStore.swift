@@ -64,20 +64,29 @@ public final class NotesStore: @unchecked Sendable {
         return try? String(contentsOf: u, encoding: .utf8)
     }
 
-    /// Add text to a note, creating it if needed. Returns the relative path.
+    /// Add a new note. Never overwrites or appends: if the name exists the note is written as "name (2).md", "name (3).md", ...
+    /// (spec: memory-and-actions.md, Notes folder). Returns the relative path.
     @discardableResult
     public func add(text: String, title: String?, date: String = TimeStamp.localDay()) throws -> String {
         let cleanTitle = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let stem = Self.fileStem(cleanTitle.isEmpty ? "Quick note \(date)" : cleanTitle)
-        let rel = "\(stem).md"
-        guard let u = url(for: rel) else { throw ToolError.invalid("That note name is not allowed.") }
-        try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let existing = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
-        let sep = existing.isEmpty ? "" : (existing.hasSuffix("\n") ? "\n" : "\n\n")
-        let combined = existing + sep + text + "\n"
-        guard combined.utf8.count <= NoteRules.maxBytes else { throw ToolError.invalid("That note is too big.") }
-        try combined.write(to: u, atomically: true, encoding: .utf8)
-        return rel
+        let body = text + "\n"
+        guard body.utf8.count <= NoteRules.maxBytes else { throw ToolError.invalid("That note is too big.") }
+        for n in 1...999 {
+            let rel = n == 1 ? "\(stem).md" : "\(stem) (\(n)).md"
+            guard let u = url(for: rel) else { throw ToolError.invalid("That note name is not allowed.") }
+            try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try Data(body.utf8).write(to: u, options: .withoutOverwriting)   // atomic create: fails if the file exists
+                return rel
+            } catch let e as CocoaError where e.code == .fileWriteFileExists {
+                continue
+            } catch {
+                if FileManager.default.fileExists(atPath: u.path) { continue }
+                throw error
+            }
+        }
+        throw ToolError.failed("Too many notes with that name.")
     }
 
     /// Notes whose name or text contains the query (case-insensitive), with the first matching line.
