@@ -1,6 +1,8 @@
 // Built by Hari - MIT License
 import Foundation
 #if canImport(Network)
+
+struct HubReject: Error { let status: Int; let code: HubErrorCode }
 import Network
 
 /// The Mac's front door for the hub: NWListener bound to the Tailscale address only (plus private LAN addresses only when
@@ -90,7 +92,8 @@ public final class HubListener: @unchecked Sendable {
             defer { conn.cancel() }
             guard let req = await Self.readRequest(conn, remote: remote) else { return }
             switch req {
-            case .failure(let (status, code)):
+            case .failure(let reject):
+                let (status, code) = (reject.status, reject.code)
                 await Self.send(conn, HubHTTP.serialize(status: status, body: HubJSON.error(code)), final: true)
             case .success(let request):
                 switch await core.handle(request) {
@@ -101,7 +104,8 @@ public final class HubListener: @unchecked Sendable {
                     guard await Self.send(conn, HubHTTP.streamHead(), final: false) else { return }
                     for await line in lines {
                         // A phone that went away makes the send fail; leaving the loop cancels the model.
-                        if Task.isCancelled || !(await Self.send(conn, Data(line.utf8), final: false)) { return }
+                        if Task.isCancelled { return }
+                        guard await Self.send(conn, Data(line.utf8), final: false) else { return }
                     }
                 }
             }
@@ -114,13 +118,13 @@ public final class HubListener: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + 600) { work.cancel(); conn.cancel() }
     }
 
-    private static func readRequest(_ conn: NWConnection, remote: String) async -> Result<HubRequest, (Int, HubErrorCode)>? {
+    private static func readRequest(_ conn: NWConnection, remote: String) async -> Result<HubRequest, HubReject>? {
         var buffer = Data()
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline, !Task.isCancelled {
             switch HubHTTP.parse(buffer, remoteAddress: remote) {
             case .request(let r): return .success(r)
-            case .reject(let status, let code): return .failure((status, code))
+            case .reject(let status, let code): return .failure(HubReject(status: status, code: code))
             case .needMore: break
             }
             guard let chunk = await receive(conn) else { return nil }
