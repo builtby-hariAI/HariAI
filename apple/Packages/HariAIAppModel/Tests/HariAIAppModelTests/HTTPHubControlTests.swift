@@ -40,7 +40,7 @@ final class HTTPHubControlTests: XCTestCase {
         XCTAssertEqual(s.gpuTempC, 70)
         XCTAssertEqual(s.cpuLoadPercent, 12.5)
         XCTAssertEqual(s.ramUsedPercent, 25)
-        XCTAssertTrue(s.gameMode)
+        XCTAssertEqual(s.gameMode, true)
         XCTAssertEqual(s.openableApps, ["Steam", "Spotify"], "path-like names are dropped; only the hub's own apps")
         XCTAssertEqual(t.requests.map { $0.url?.path }, ["/api/control/stats", "/api/control/targets", "/api/control/game_mode"])
         XCTAssertEqual(t.requests.first?.url?.query, "target=hub")
@@ -93,7 +93,43 @@ final class HTTPHubControlTests: XCTestCase {
         t.fail = true
         await assertThrows(c, .unreachable)
         let none = HTTPHubControl(transport: ScriptedTransport(), credentials: Creds(ok: false))
-        await assertThrows(none, .notPaired)
+        await assertThrows(none, .noControlToken)
+    }
+
+    @MainActor func testPeerMismatchGetsItsOwnState() async {
+        let t = ScriptedTransport()
+        t.status = 403; t.body = #"{"error":"peer_mismatch"}"#
+        let c = HTTPHubControl(transport: t, credentials: Creds())
+        await assertThrows(c, .peerMismatch)
+        XCTAssertTrue(DevicesViewModel.controlMessage(HubControlFailure.peerMismatch, peer: "Mac").contains("isn't the paired one"))
+        XCTAssertNotEqual(DevicesViewModel.controlMessage(HubControlFailure.noControlToken, peer: "Mac"),
+                          DevicesViewModel.controlMessage(HubControlFailure.notPaired, peer: "Mac"), "no token is not 'pair again' forever")
+    }
+
+    func testCapsIsReadFromApiCapsAndMissingGameModeStaysUnknown() async throws {
+        let t = ScriptedTransport()
+        t.bodies["/api/caps"] = #"{"spec":1,"role":"hub","game_mode":false,"control":{"version":1,"endpoints":["stats"]}}"#
+        t.bodies["/api/control/stats"] = #"{"target":"hub","stats":{"schema":1,"cpu":{"load":5}}}"#
+        t.bodies["/api/control/targets"] = #"{"targets":[{"id":"hub","apps":["Steam"]}]}"#
+        t.bodies["/api/control/game_mode"] = #"{"target":"hub"}"#       // the hub did not say
+        let c = HTTPHubControl(transport: t, credentials: Creds())
+        let caps = try await c.capabilities(peerID: "p")
+        XCTAssertEqual(caps, HubCaps(controlSupported: true, gameMode: false))
+        XCTAssertEqual(t.requests.first?.url?.path, "/api/caps")
+        let s = try await c.stats(peerID: "p")
+        XCTAssertNil(s.gameMode, "unknown is not off")
+        t.bodies["/api/caps"] = #"{"spec":1,"role":"hub"}"#
+        let old = try await c.capabilities(peerID: "p")
+        XCTAssertFalse(old.controlSupported)
+    }
+
+    func testCancelledRefreshIsNotUnreachable() async {
+        struct Cancelling: HTTPTransport {
+            func stream(_ request: URLRequest) async throws -> HTTPLineStream { throw CancellationError() }
+            func data(_ request: URLRequest) async throws -> (status: Int, body: Data) { throw CancellationError() }
+        }
+        let c = HTTPHubControl(transport: Cancelling(), credentials: Creds())
+        do { _ = try await c.stats(peerID: "p"); XCTFail() } catch { XCTAssertTrue(error is CancellationError) }
     }
 
     func testOpenAppRejectsPaths() async {

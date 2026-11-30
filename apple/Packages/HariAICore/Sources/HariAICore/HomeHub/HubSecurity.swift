@@ -157,7 +157,7 @@ public final class HubDeviceStore: @unchecked Sendable {
         return diff == 0
     }
 
-    static func base64url(_ d: Data) -> String {
+    public static func base64url(_ d: Data) -> String {
         d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }

@@ -56,10 +56,18 @@ public struct HTTPHubControl: HubControl {
                 apps = a.compactMap { $0.string }.filter { Self.validAppName($0) }
             }
         }
-        var active = false
-        if case .bool(let b)? = gm["active"] { active = b }
+        var active: Bool?
+        if case .bool(let b)? = gm["active"] { active = b }      // absent stays nil: unknown is not "off"
         return HubStats(cpuTempC: num(cpu["temp_c"]), gpuTempC: num(gpu["temp_c"]), cpuLoadPercent: num(cpu["load"]),
                         ramUsedPercent: ramPercent, gameMode: active, openableApps: apps)
+    }
+
+    /// `GET /api/caps` first: the `control` block says the hub can be controlled from a phone at all.
+    public func capabilities(peerID: String) async throws -> HubCaps {
+        let j = try await call(peerID, "GET", nil, body: nil, absolute: "api/caps")
+        var gm: Bool?
+        if case .bool(let b)? = j["game_mode"] { gm = b }
+        return HubCaps(controlSupported: j["control"] != nil, gameMode: gm)
     }
 
     public func setGameMode(peerID: String, on: Bool) async throws -> Bool {
@@ -78,9 +86,10 @@ public struct HTTPHubControl: HubControl {
         !s.isEmpty && s.count <= 60 && !s.contains("/") && !s.contains("\\") && !s.contains("\0")
     }
 
-    private func call(_ peerID: String, _ method: String, _ path: String, body: JSONValue?) async throws -> [String: JSONValue] {
-        guard let ep = credentials.endpoint(peerID: peerID) else { throw HubControlFailure.notPaired }
-        guard let url = URL(string: "api/control/\(path)", relativeTo: ep.base)?.absoluteURL else { throw HubControlFailure.unreachable }
+    private func call(_ peerID: String, _ method: String, _ path: String?, body: JSONValue?, absolute: String? = nil) async throws -> [String: JSONValue] {
+        // No stored token is not the same as a rejected token: the phone paired for sync only.
+        guard let ep = credentials.endpoint(peerID: peerID) else { throw HubControlFailure.noControlToken }
+        guard let url = URL(string: absolute ?? "api/control/\(path ?? "")", relativeTo: ep.base)?.absoluteURL else { throw HubControlFailure.unreachable }
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = 8
@@ -90,11 +99,15 @@ public struct HTTPHubControl: HubControl {
             req.httpBody = try body.serialized()
         }
         let result: (status: Int, body: Data)
-        do { result = try await transport.data(req) } catch { throw HubControlFailure.unreachable }
+        do { result = try await transport.data(req) }
+        catch is CancellationError { throw CancellationError() }                 // a cancelled refresh is not "unreachable"
+        catch let e as URLError where e.code == .cancelled { throw CancellationError() }
+        catch { throw HubControlFailure.unreachable }
         let parsed = (try? JSONValue.parse(result.body)).flatMap { v -> [String: JSONValue]? in if case .object(let o) = v { return o } else { return nil } } ?? [:]
         switch result.status {
         case 200..<300: return parsed
         case 401: throw HubControlFailure.notPaired
+        case 403 where parsed["error"]?.string == "peer_mismatch": throw HubControlFailure.peerMismatch
         case 404, 405: throw HubControlFailure.unsupported
         case 501: throw HubControlFailure.unsupported
         case 503: throw HubControlFailure.refused(parsed["error"]?.string ?? "unavailable")

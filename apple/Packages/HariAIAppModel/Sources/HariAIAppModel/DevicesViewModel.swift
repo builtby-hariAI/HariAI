@@ -21,11 +21,12 @@ public struct HubStats: Equatable, Sendable {
     public var gpuTempC: Double?
     public var cpuLoadPercent: Double?
     public var ramUsedPercent: Double?
-    public var gameMode: Bool
+    /// nil when the hub did not say: the screen shows a dash and disables the switch, never a made-up "off".
+    public var gameMode: Bool?
     /// Names the hub allows to be opened remotely (its own allow-list). The phone never invents app names.
     public var openableApps: [String]
     public init(cpuTempC: Double? = nil, gpuTempC: Double? = nil, cpuLoadPercent: Double? = nil, ramUsedPercent: Double? = nil,
-                gameMode: Bool = false, openableApps: [String] = []) {
+                gameMode: Bool? = nil, openableApps: [String] = []) {
         self.cpuTempC = cpuTempC; self.gpuTempC = gpuTempC; self.cpuLoadPercent = cpuLoadPercent
         self.ramUsedPercent = ramUsedPercent; self.gameMode = gameMode; self.openableApps = openableApps
     }
@@ -33,16 +34,30 @@ public struct HubStats: Equatable, Sendable {
 
 public enum HubControlFailure: Error, Equatable, Sendable {
     case unreachable
-    case notPaired
+    case notPaired            // 401: the hub does not know this phone's token
+    case noControlToken       // this phone has no hub token yet (it paired for sync only)
+    case peerMismatch         // 403 peer_mismatch: Tailscale says the caller is not the device that paired
     case unsupported          // an older hub without the control endpoints
     case refused(String)
 }
 
 /// The hub's control API (paired devices only, over Tailscale). The endpoints are a spec addition, see docs/handoff/ios-app.md.
+public struct HubCaps: Equatable, Sendable {
+    public var controlSupported: Bool
+    public var gameMode: Bool?
+    public init(controlSupported: Bool, gameMode: Bool? = nil) { self.controlSupported = controlSupported; self.gameMode = gameMode }
+}
+
 public protocol HubControl: Sendable {
+    /// `GET /api/caps`, called before the control buttons are shown. A hub without the `control` block is "needs a newer HariAI".
+    func capabilities(peerID: String) async throws -> HubCaps
     func stats(peerID: String) async throws -> HubStats
     func setGameMode(peerID: String, on: Bool) async throws -> Bool
     func openApp(peerID: String, name: String) async throws
+}
+
+extension HubControl {
+    public func capabilities(peerID: String) async throws -> HubCaps { HubCaps(controlSupported: true) }
 }
 
 // MARK: pairing input rules
@@ -186,10 +201,19 @@ public final class DevicesViewModel: ViewModel {
     public func refreshStats() async {
         guard let id = selectedPeerID else { stats = nil; return }
         do {
-            stats = try await control.stats(peerID: id)
+            let caps = try await control.capabilities(peerID: id)
+            guard caps.controlSupported else { throw HubControlFailure.unsupported }
+            let fresh = try await control.stats(peerID: id)
+            guard selectedPeerID == id else { return }        // the person moved on while we waited: drop the late answer
+            stats = fresh
             statsError = nil
             lastStatsAt = now()
+        } catch is CancellationError {
+            return                                              // the screen went away: not an error
         } catch {
+            guard selectedPeerID == id else { return }
+            // Old numbers must not look live: after a failure the tiles show dashes, not the last good values.
+            stats = nil
             statsError = Self.controlMessage(error, peer: selectedPeer?.name)
         }
     }
@@ -201,12 +225,16 @@ public final class DevicesViewModel: ViewModel {
         defer { gameModeBusy = false }
         do {
             let actual = try await control.setGameMode(peerID: id, on: on)
+            guard selectedPeerID == id else { return }
             var s = stats ?? HubStats()
             s.gameMode = actual
             stats = s
             statsError = nil
             status = actual ? "Game Mode is on. The AI is unloaded." : "Game Mode is off."
+        } catch is CancellationError {
+            return
         } catch {
+            guard selectedPeerID == id else { return }
             statsError = Self.controlMessage(error, peer: selectedPeer?.name)
         }
     }
@@ -217,7 +245,10 @@ public final class DevicesViewModel: ViewModel {
         do {
             try await control.openApp(peerID: id, name: name)
             status = "Opening \(name) on \(selectedPeer?.name ?? "your computer")."
+        } catch is CancellationError {
+            return
         } catch {
+            guard selectedPeerID == id else { return }
             statsError = Self.controlMessage(error, peer: selectedPeer?.name)
         }
     }
@@ -226,7 +257,9 @@ public final class DevicesViewModel: ViewModel {
         let who = peer ?? "your computer"
         switch error as? HubControlFailure {
         case .unreachable?: return "I could not reach \(who). Is it on, with HariAI open, and on Tailscale?"
-        case .notPaired?: return "\(who) does not know this phone any more. Pair again."
+        case .notPaired?: return "\(who) does not know this phone any more. Unpair it and pair again."
+        case .noControlToken?: return "This phone has not been set up to control \(who) yet. Pair it again to add that."
+        case .peerMismatch?: return "This device isn't the paired one: Tailscale says the phone calling \(who) is not the one that paired. Unpair it here and pair again."
         case .unsupported?: return "\(who) needs a newer HariAI to be controlled from the phone."
         case .refused(let why)?: return "\(who) said no (\(why))."
         default: return "That did not work. Try again."

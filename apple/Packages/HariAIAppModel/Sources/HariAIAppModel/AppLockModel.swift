@@ -98,7 +98,8 @@ public final class AppLockModel: ViewModel {
     public func sceneBecameActive() {
         isInactive = false
         if fallBackIfNoPasscode() { wentToBackground = nil; return }
-        if let since = wentToBackground, isEnabled, now().timeIntervalSince(since) >= graceSeconds { isLocked = true }
+        // A clock moved back (negative elapsed time) must not extend the grace period: treat it as "away too long".
+        if let since = wentToBackground, isEnabled { let away = now().timeIntervalSince(since); if away < 0 || away >= graceSeconds { isLocked = true } }
         wentToBackground = nil
     }
 }

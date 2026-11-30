@@ -131,4 +131,67 @@ final class DevicesViewModelTests: XCTestCase {
         XCTAssertNil(vm.selectedPeerID)
         XCTAssertNil(vm.stats)
     }
+
+    // MARK: round-2 review (stale numbers, races, caps)
+
+    func testFailureClearsOldNumbersInsteadOfShowingThemAsLive() async {
+        let svc = FakeDeviceService(), ctl = FakeControl()
+        svc.list = [peer(id: "hub1", name: "PC", role: .hub)]
+        let vm = DevicesViewModel(service: svc, control: ctl)
+        await vm.load()
+        await vm.refreshStats()
+        XCTAssertNotNil(vm.stats)
+        ctl.error = HubControlFailure.unreachable
+        await vm.refreshStats()
+        XCTAssertNil(vm.stats, "the tiles show dashes, not a CPU temperature from minutes ago")
+        XCTAssertTrue(vm.tiles.isEmpty)
+        XCTAssertNotNil(vm.statsError)
+    }
+
+    func testPeerMismatchShowsItsOwnMessage() async {
+        let svc = FakeDeviceService(), ctl = FakeControl()
+        svc.list = [peer(id: "hub1", name: "PC", role: .hub)]
+        let vm = DevicesViewModel(service: svc, control: ctl)
+        await vm.load()
+        ctl.error = HubControlFailure.peerMismatch
+        await vm.refreshStats()
+        XCTAssertTrue(vm.statsError?.contains("isn't the paired one") == true)
+    }
+
+    func testLateAnswerForAnotherDeviceIsDropped() async {
+        let svc = FakeDeviceService()
+        final class Slow: HubControl, @unchecked Sendable {
+            func stats(peerID: String) async throws -> HubStats {
+                if peerID == "a" { try? await Task.sleep(nanoseconds: 120_000_000); return HubStats(cpuTempC: 11) }
+                return HubStats(cpuTempC: 99)
+            }
+            func setGameMode(peerID: String, on: Bool) async throws -> Bool { on }
+            func openApp(peerID: String, name: String) async throws {}
+        }
+        svc.list = [peer(id: "a", name: "A", role: .hub), peer(id: "b", name: "B")]
+        let vm = DevicesViewModel(service: svc, control: Slow())
+        await vm.load()
+        vm.selectedPeerID = "a"
+        let slowA = Task { await vm.refreshStats() }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        vm.selectedPeerID = "b"
+        await vm.refreshStats()
+        await slowA.value
+        XCTAssertEqual(vm.stats?.cpuTempC, 99, "A's slow reply must not overwrite B's numbers")
+    }
+
+    func testCapsWithoutControlMeansNeedsNewerHariAI() async {
+        let svc = FakeDeviceService()
+        final class NoControl: HubControl, @unchecked Sendable {
+            func capabilities(peerID: String) async throws -> HubCaps { HubCaps(controlSupported: false) }
+            func stats(peerID: String) async throws -> HubStats { XCTFail("stats must not be called"); return HubStats() }
+            func setGameMode(peerID: String, on: Bool) async throws -> Bool { on }
+            func openApp(peerID: String, name: String) async throws {}
+        }
+        svc.list = [peer(id: "a", name: "A", role: .hub)]
+        let vm = DevicesViewModel(service: svc, control: NoControl())
+        await vm.load()
+        await vm.refreshStats()
+        XCTAssertTrue(vm.statsError?.contains("newer HariAI") == true)
+    }
 }

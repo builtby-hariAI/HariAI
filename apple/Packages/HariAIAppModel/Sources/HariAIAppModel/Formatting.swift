@@ -42,13 +42,17 @@ public enum Format {
         return s / 86_400 == 1 ? "1 day ago" : "\(s / 86_400) days ago"
     }
 
+    private static let isoFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let isoPlain = ISO8601DateFormatter()
+
     /// The sync records store ISO-8601 text.
     public static func ago(fromISO iso: String?, to now: Date) -> String {
         guard let iso else { return "never" }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let g = ISO8601DateFormatter()
-        return ago(from: f.date(from: iso) ?? g.date(from: iso), to: now)
+        return ago(from: isoFractional.date(from: iso) ?? isoPlain.date(from: iso), to: now)
     }
 
     /// First line of a note as a short title (40 characters at most).
