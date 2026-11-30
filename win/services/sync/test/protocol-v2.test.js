@@ -25,7 +25,7 @@ function device(name, extra = {}) {
   return { svc, dir, notesDir, memoryPath };
 }
 async function pair(A, B, o = {}) {
-  await A.svc.start();
+  if (!A.svc.port) await A.svc.start();
   let setCode; const codeP = new Promise((r) => (setCode = r));
   let setInit; const initP = new Promise((r) => (setInit = r));
   A.svc.openPairing({ onCode: setCode, approve: async () => initP });
