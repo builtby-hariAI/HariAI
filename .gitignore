@@ -37,6 +37,8 @@ venv/
 
 # --- models and big binaries (downloaded by the installer, never committed)
 Models/
+!win/ai/models/
+!win/ai/models/
 Cache/
 Outputs/
 *.safetensors

@@ -60,10 +60,14 @@ class PcManagerLink extends EventEmitter {
     const g = await this._get('/v1/game_mode');
     this.cache = g && typeof g.active === 'boolean'
       ? { active: g.active, since: g.since || null, available: true, at: Date.now() }
-      : { active: false, since: null, available: false, at: Date.now() };
+      // Fail closed: PC Manager stopped answering while Game Mode was on -> stay in Game Mode (local AI stays paused)
+      // until PC Manager answers again or the person resumes (resume()).
+      : { active: was, since: was ? this.cache.since : null, available: false, at: Date.now() };
     if (this.cache.active !== was) this.emit('change', this.cache.active);
     return this.status();
   }
+  /** The person chose to resume while PC Manager is silent: clears the held Game Mode. */
+  resume() { const was = this.cache.active; this.cache = { active: false, since: null, available: this.cache.available, at: Date.now() }; if (was) this.emit('change', false); }
   status() { return { active: this.cache.active, since: this.cache.since, available: this.cache.available }; }
   isOn() { return this.cache.active; }
   /** POST /v1/game_mode {active} on PC Manager's loopback API (the AI can only turn it ON; the user turns it off). */

@@ -46,6 +46,8 @@ function checkPath(p, roots, { allowRoot = false, mustExist = false } = {}) {
     let real; let realRoot;
     try { real = fs.realpathSync.native(abs); realRoot = fs.realpathSync.native(hit); } catch { throw new Error('path not found'); }
     if (!within(real, realRoot)) throw new Error('path resolves outside allowed locations');
+    // The name check above is lexical; a junction or symlinked folder (Documents/alias/key -> Documents/.ssh/key) is caught on the real path too.
+    if (path.relative(realRoot, real).split(path.sep).some((s) => SENSITIVE_NAMES.has(s.toLowerCase()))) throw new Error('that folder holds app or credential data and is off limits');
   }
   return abs;
 }

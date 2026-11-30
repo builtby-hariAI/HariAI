@@ -5,6 +5,11 @@ const os = require('node:os');
 const path = require('node:path');
 
 /** Default discovery file written by PC Manager: %LOCALAPPDATA%\BuiltByHari\PC-Manager\api.json */
+/** Kit discovery file PC Manager registers: %LOCALAPPDATA%HariAppsdiscoverypcmanager.json (the old api.json folder is the fallback). */
+function kitDiscoveryPath() {
+  const base = process.env.HARI_APPS_DIR ? process.env.HARI_APPS_DIR : path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'HariApps');
+  return path.join(base, 'discovery', 'pcmanager.json');
+}
 function defaultDiscoveryPath() {
   const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   return path.join(base, 'BuiltByHari', 'PC-Manager', 'api.json');
@@ -17,15 +22,16 @@ function defaultDiscoveryPath() {
  * @param {{discoveryPath?:string, fetch?:Function, ttlMs?:number, timeoutMs?:number}} [o]
  */
 function createPcManagerGameMode(o = {}) {
-  const discoveryPath = o.discoveryPath || defaultDiscoveryPath();
+  const candidates = o.discoveryPath ? [o.discoveryPath] : [kitDiscoveryPath(), defaultDiscoveryPath()];
   const doFetch = o.fetch || globalThis.fetch;
   const ttl = o.ttlMs ?? 2000;
   const timeoutMs = o.timeoutMs ?? 2500;
   let cache = { on: false, at: 0, available: false };
 
   function discover() {
-    let d;
-    try { d = JSON.parse(fs.readFileSync(discoveryPath, 'utf8')); } catch { return null; }
+    let d = null;
+    for (const f of candidates) { try { d = JSON.parse(fs.readFileSync(f, 'utf8')); break; } catch { /* next */ } }
+    if (!d) return null;
     if (!d || !Number.isInteger(d.port) || d.port < 1 || d.port > 65535) return null;
     if (d.host && !['127.0.0.1', 'localhost', '::1'].includes(d.host)) return null; // loopback only
     if (d.pid && !pidAlive(d.pid)) return null;
@@ -58,7 +64,8 @@ function createPcManagerGameMode(o = {}) {
     /** Re-read the state from PC Manager. Resolves {available, on}. */
     async refresh() {
       const j = await req('GET');
-      cache = j ? { on: j.active, at: Date.now(), available: true } : { on: false, at: Date.now(), available: false };
+      // Fail closed: if Game Mode was on and PC Manager goes quiet, it stays on until PC Manager answers again.
+      cache = j ? { on: j.active, at: Date.now(), available: true } : { on: cache.on, at: Date.now(), available: false };
       return { available: cache.available, on: cache.on };
     },
     /** Synchronous cached answer (false when PC Manager is not there). Kick a background refresh when stale. */
@@ -74,4 +81,4 @@ function createPcManagerGameMode(o = {}) {
     },
   };
 }
-module.exports = { createPcManagerGameMode, defaultDiscoveryPath };
+module.exports = { createPcManagerGameMode, defaultDiscoveryPath, kitDiscoveryPath };

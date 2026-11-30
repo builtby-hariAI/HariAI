@@ -32,7 +32,7 @@ const MAX_MEMORY = 1024 * 1024;
 const MAX_WANTS = 5000;
 const HELD_MAX = 50; // never announce or apply more deletes than this in one session
 const WIPE_ACK_MS = 120000; // the person answers the confirmation on the satellite while the hub waits
-const FEATURES = ['memory', 'notes', 'settings', 'brain', 'voice', 'pc_manager'];
+const FEATURES = ['memory', 'notes', 'settings', 'brain', 'voice', 'pc_manager', 'stats_feed'];
 const cleanFeatures = (c) => (Array.isArray(c) ? c.filter((x) => typeof x === 'string' && FEATURES.includes(x)).slice(0, 20) : []);
 const b64 = (b) => b.toString('base64');
 const unb64 = (s, len) => {
@@ -79,6 +79,7 @@ function createSyncService(opts) {
     provider = null,                         // model provider for the home brain (see brain.js)
     appOpen = () => true, gameMode = () => false, // the host app reports these
     advertisedCaps = () => [],               // extra caps-r features: 'voice', 'pc_manager'
+    statsFeed = null,                        // services/statsfeed: serves `stats-sub`, adds `stats_feed` to caps-r
     probes = {},                             // { model(), voice() } -> true/false/undefined, for capability cards
     onWipe = () => {}, now = Date.now } = opts;
   const allowlist = settings.allowlist || DEFAULT_ALLOWLIST;
@@ -102,7 +103,9 @@ function createSyncService(opts) {
     const cur = readMemory();
     if (text === cur) return false;
     if (cur) fs.copyFileSync(memoryPath, memoryPath + '.bak');
-    fs.writeFileSync(memoryPath, text, 'utf8');
+    const tmp = memoryPath + '.tmp';
+    fs.writeFileSync(tmp, text, 'utf8'); // temp + rename: a crash never leaves a truncated memory.md
+    fs.renameSync(tmp, memoryPath);
     return true;
   }
   const localSettings = () => filterOut(settings.get(), allowlist);
@@ -143,11 +146,12 @@ function createSyncService(opts) {
   const roleFromName = () => (roles.effectiveRole({ setting: 'auto', auto: 'satellite' }, store.self.name, hubNames) === 'hub' ? 'hub' : null);
   const role = () => roles.effectiveRole(store.data.role, store.self.name, hubNames);
   // The role we record for a device we are pairing with: what the person said, else the opposite of ours.
-  const recordedPeerRole = (said) => (roles.ROLES.includes(said) ? said : (role() === 'hub' ? 'satellite' : 'hub'));
+  // Fail closed: when the person did not say, the peer is a satellite. Two satellites exchange nothing, and the person picks the role at pairing.
+  const recordedPeerRole = (said) => (roles.ROLES.includes(said) ? said : 'satellite');
   // Which sensitive categories this device exchanges with a peer in this session (peer.role is our own record).
   function plan(peer) {
     const me = role();
-    const sens = roles.sensitiveAllowed(me, peer.role);
+    const sens = roles.ROLES.includes(peer.role) && roles.sensitiveAllowed(me, peer.role); // an unknown role exchanges nothing
     return { sens, useMem: sens && (me === 'hub' || cache.memory !== false), useNotes: sens && (me === 'hub' || cache.notes !== false) };
   }
 
@@ -222,10 +226,15 @@ function createSyncService(opts) {
     }
     return remote;
   }
-  function mergeMem(localText, remoteText) {
-    const r = mergeMemoryDetailed(localText, remoteText, extensions ? tombs.s.memory : {});
+  // A peer's tombstone batch that would delete a lot of our facts (over HELD_MAX, or half) is held, not applied: the person confirms.
+  function mergeMem(localText, remoteText, summary) {
+    let r = mergeMemoryDetailed(localText, remoteText, extensions ? tombs.s.memory : {});
     const had = new Set(factKeys(localText));
-    for (const e of r.removed) if (had.has(factKey(e))) tombs.trashFact(e);
+    const removed = r.removed.filter((e) => had.has(factKey(e)));
+    if (removed.length && looksLikeMassDelete(removed.length, had.size, factKeys(r.text).length === 0)) {
+      r = mergeMemoryDetailed(localText, remoteText, {}); // no tombstones: every local fact stays
+      if (summary) summary.deletesHeld += removed.length;
+    } else for (const e of removed) tombs.trashFact(e);
     for (const k of r.revived) tombs.revoke('memory', k);
     return r.text;
   }
@@ -261,12 +270,13 @@ function createSyncService(opts) {
     summary.settingsApplied = applySettingsFrom(r.settings);
     if (p.sens && extensions) tombs.mergeIn(r.tombs);
     if (p.useNotes && extensions) summary.deletesHeld += applyNoteTombs();
-    if (p.useMem) summary.memoryChanged = writeMemory(mergeMem(localMem, r.memory));
+    // Re-read right before merging (all synchronous, so nothing can interleave): a fact saved while we waited for the peer must survive.
+    if (p.useMem) summary.memoryChanged = writeMemory(mergeMem(readMemory(), r.memory, summary));
     const localNow = p.useNotes ? notesSync.buildManifest(notesDir) : {};
     const remote = p.useNotes ? reconcileRemote(notesSync.cleanManifest(r.manifest)) : {};
     const base = store.getBase(peer.id);
     await ch.send({ t: 'want', paths: p.useNotes ? notesSync.planWants(localNow, remote, base) : [] });
-    await sendSnapshot(ch, snapshotFiles(r.want));
+    await sendSnapshot(ch, snapshotFiles(p.useNotes ? r.want : [])); // a peer can only fetch files the plan allows
     await receiveFiles(ch, remote, localNow, base, peer.name, summary);
     finishBase(peer.id, p);
     return summary;
@@ -282,7 +292,7 @@ function createSyncService(opts) {
     if (p.sens && extensions) tombs.mergeIn(o.tombs);
     if (p.useNotes && extensions) summary.deletesHeld += applyNoteTombs();
     let merged = '';
-    if (p.useMem) { merged = mergeMem(readMemory(), o.memory); summary.memoryChanged = writeMemory(merged); }
+    if (p.useMem) { merged = mergeMem(readMemory(), o.memory, summary); summary.memoryChanged = writeMemory(merged); }
     const remote = p.useNotes ? reconcileRemote(notesSync.cleanManifest(o.manifest)) : {};
     const local = p.useNotes ? notesSync.buildManifest(notesDir) : {};
     const base = store.getBase(peer.id);
@@ -291,7 +301,7 @@ function createSyncService(opts) {
     await ch.send(reply);
     const w = await ch.recv(30000);
     if (w.t !== 'want' || !Array.isArray(w.paths)) throw new Error('bad want');
-    const outgoing = snapshotFiles(w.paths);
+    const outgoing = snapshotFiles(p.useNotes ? w.paths : []);
     await receiveFiles(ch, remote, local, base, peer.name, summary);
     await sendSnapshot(ch, outgoing);
     finishBase(peer.id, p);
@@ -392,8 +402,9 @@ function createSyncService(opts) {
     const hasModel = !!provider;
     if (hasModel) features.push('brain');
     const extra = [...(advertisedCaps() || [])];
+    if (statsFeed) extra.push('stats_feed');
     if (probes.voice && probes.voice() === true) extra.push('voice');
-    for (const f of extra) if (['voice', 'pc_manager'].includes(f) && !features.includes(f)) features.push(f);
+    for (const f of extra) if (['voice', 'pc_manager', 'stats_feed'].includes(f) && !features.includes(f)) features.push(f);
     return { t: 'caps-r', spec: 1, role: role(), app_version: String(appVersion).slice(0, 40),
       brain: { serving: hasModel && !game && !!appOpen(), models: [], busy: brainPeers.size > 0 },
       game_mode: game, features };
@@ -408,7 +419,7 @@ function createSyncService(opts) {
     try {
       await ch.send({ t: 'caps' });
       const r = await ch.recv(10000);
-      if (r.t !== 'caps-r' || !Number.isInteger(r.spec) || !r.brain || typeof r.brain.serving !== 'boolean') throw new Error('bad caps-r');
+      if (r.t !== 'caps-r' || !Number.isSafeInteger(r.spec) || r.spec < 0 || r.spec > 1e6 || !r.brain || typeof r.brain.serving !== 'boolean') throw new Error('bad caps-r');
       const strings = (a, n) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, n) : []);
       const caps = { spec: r.spec, role: typeof r.role === 'string' ? r.role : '', appVersion: String(r.app_version || '').slice(0, 40),
         brainServing: r.brain.serving, models: strings(r.brain.models, 50), brainBusy: r.brain.busy === true,
@@ -460,6 +471,7 @@ function createSyncService(opts) {
       case 'offer': await runResponder(ch, peer, first); break;
       case 'caps': await ch.send(capsReply()); break;
       case 'brain-req': await serveBrain(ch, peer.id, first); break;
+      case 'stats-sub': if (statsFeed) await statsFeed.serve(ch, peer, first); break;
       case 'wipe': case 'unpair': await applyControl(ch, peer, first.t); break;
       default: break;
     }
@@ -486,8 +498,24 @@ function createSyncService(opts) {
   const closePairing = () => { if (pairing) clearTimeout(pairing.t); pairing = null; };
 
   async function handlePair(conn, first) {
-    const pw = pairing; closePairing(); // one attempt per window
-    if (!pw) throw new Error('pairing not open');
+    // The window survives strangers: it closes when a real attempt reaches the digits stage (or on timeout), not on a bad first message.
+    // Each source gets a few tries a minute, and only one attempt runs at a time.
+    const pw = pairing;
+    if (!pw || pw.busy) throw new Error('pairing not open');
+    const src = unmap(conn.sock ? conn.sock.remoteAddress : '');
+    if (!allowPairAttempt(src)) throw new Error('pairing rate limit');
+    pw.busy = true;
+    try { await handlePairAttempt(conn, first, pw); } finally { pw.busy = false; }
+  }
+  const pairTries = new Map(); // source -> [timestamps]
+  function allowPairAttempt(src) {
+    const t = now(); const list = (pairTries.get(src) || []).filter((x) => t - x < 60000);
+    if (list.length >= 3) { pairTries.set(src, list); return false; }
+    list.push(t); pairTries.set(src, list);
+    if (pairTries.size > 200) for (const [k, v] of pairTries) if (!v.some((x) => t - x < 60000)) pairTries.delete(k);
+    return true;
+  }
+  async function handlePairAttempt(conn, first, pw) {
     const crypto = require('node:crypto');
     const commit = unb64(first.c, 32);
     const eph = C.newEphemeral(); const nR = crypto.randomBytes(16);
@@ -500,6 +528,7 @@ function createSyncService(opts) {
     const keys = C.sessionKeys(secret, Buffer.alloc(0), Buffer.concat([Buffer.from('pair'), T]));
     const ch = new C.SecureChannel(conn, keys.r2i, keys.i2r);
     const sas = C.sasFromTranscript(T);
+    closePairing(); // a real attempt reached the digits: one per window from here
     pw.onCode(sas);
     const msg = await ch.recv(pw.timeoutMs);
     if (msg.t !== 'pair-ok' || !isId(msg.id) || msg.id === store.self.id) throw new Error('bad pair-ok');
@@ -532,30 +561,34 @@ function createSyncService(opts) {
       if (typeof onCode === 'function') onCode(sas); // show this device's digits too, so the other person can confirm them
       const typed = String(await promptCode());
       if (!C.safeEqual(Buffer.from(typed), Buffer.from(sas))) throw new Error('code mismatch: pairing aborted (possible interception)');
-      // Joining a device that was already set up: with the role on auto, this one becomes a satellite.
-      if (store.data.role.setting === 'auto' && !store.listPeers().length && roleFromName() === null) { store.data.role.auto = 'satellite'; store._save(); }
+      // Joining a device that was already set up: with the role on auto, this one becomes a satellite, but only once pairing has worked
+      // (and never when the person said the other device is a satellite, i.e. this one is the hub).
+      const becomeSatellite = store.data.role.setting === 'auto' && !store.listPeers().length && peerRole !== 'satellite' && (peerRole === 'hub' || roleFromName() === null);
       await ch.send({ t: 'pair-ok', id: store.self.id, name: store.self.name });
       const done = await ch.recv(timeoutMs);
       if (done.t !== 'pair-ok' || !isId(done.id)) throw new Error('bad pair-ok');
       const pairKey = C.hkdf(secret, T, 'hariai-pairkey');
       store.addPeer({ id: done.id, name: cleanName(done.name), pairKey: b64(pairKey), host: h, port: p, pairedAt: new Date().toISOString(), pending: null, role: recordedPeerRole(peerRole) });
+      if (becomeSatellite) { store.data.role.auto = 'satellite'; store._save(); }
       return { id: done.id, name: cleanName(done.name) };
     } finally { conn.close(); }
   }
 
   // ---------- listener ----------
+  const perSource = new Map();
   async function onConnection(sock) {
-    if (active >= 8) return sock.destroy();
-    active++;
+    const src = unmap(sock.remoteAddress);
+    if (active >= 8 || (perSource.get(src) || 0) >= 3) return sock.destroy(); // a quiet stranger cannot hold every slot
+    active++; perSource.set(src, (perSource.get(src) || 0) + 1);
     const conn = new C.Conn(sock);
     sock.setNoDelay(true);
     try {
       if (boundTailscale && !ts.isTailscaleIp(unmap(sock.remoteAddress))) return; // tailnet peers only
       if (boundLan && !isPrivateLan(sock.remoteAddress)) return;                  // private LAN peers only
-      const first = await conn.recvJSON(10000);
+      const first = await conn.recvJSON(3000); // a real peer says hello at once
       if (first.t === 'pair-commit') await handlePair(conn, first);
       else if (first.t === 'hello') await handleSync(conn, first);
-    } catch { /* bad or unauthenticated peer: drop silently */ } finally { active--; conn.close(); }
+    } catch { /* bad or unauthenticated peer: drop silently */ } finally { active--; const n = (perSource.get(src) || 1) - 1; if (n) perSource.set(src, n); else perSource.delete(src); conn.close(); }
   }
 
   return {

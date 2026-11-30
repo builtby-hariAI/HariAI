@@ -1,11 +1,12 @@
 {
   "kit": "hari-app-kit",
-  "commit": "2b0ba77418ead943e78d679b83f02b044ddf68bf",
+  "commit": "ee2aec5a2b28a50d87d594a30b22927db34238e1",
   "tag": null,
-  "branch": "main",
+  "branch": "feat/setup-profile",
   "dirty": false,
   "packages": [
-    "updater"
+    "updater",
+    "setup"
   ],
   "spec": false,
   "vendored": "2026-11-30"

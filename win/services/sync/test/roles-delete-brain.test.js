@@ -10,7 +10,8 @@ const C = require('../crypto');
 const { createSyncService, isPrivateLan, looksLikeMassDelete } = require('..');
 const { Store } = require('../store');
 const { Tombstones, TTL_MS, MAX_PER_MESSAGE } = require('../tombstones');
-const { mergeMemory } = require('../memory-merge');
+const { mergeMemory, factKey } = require('../memory-merge');
+const { SecureChannel } = C;
 const { createMockProvider } = require('../brain');
 const keychain = require('../keychain');
 const roles = require('../roles');
@@ -24,7 +25,7 @@ function device(name, extra = {}) {
   return { svc, dir, notesDir, memoryPath };
 }
 // A listens, B pairs into A (so B is the newcomer). Both people read the digits off the OTHER device.
-async function pair(A, B, { peerRoleOnA, peerRoleOnB } = {}) {
+async function pair(A, B, { peerRoleOnA = 'satellite', peerRoleOnB = 'hub' } = {}) {
   await A.svc.start();
   let setCode; const codeP = new Promise((r) => (setCode = r));
   let setInit; const initP = new Promise((r) => (setInit = r));
@@ -198,6 +199,8 @@ test('wipe is accepted only from the peer recorded locally as hub, never from a 
   // P really is the hub, but D recorded it as a satellite (the person said so), so D refuses its wipe even though D confirms everything.
   const P = device('P', E); const D = device('D', { ...E, confirmWipe: async () => true });
   await pair(P, D, { peerRoleOnB: 'satellite' });
+  assert.equal(D.svc.role, 'hub', 'the person said the other one is a satellite, so pairing does not turn this one into a satellite');
+  D.svc.setRole('satellite'); // here the person makes D a satellite anyway
   assert.equal(D.svc.role, 'satellite');
   assert.equal(D.svc.listPeers()[0].role, 'satellite');
   note(D, 'a.md', 'keep me'); // satellite to satellite exchanges nothing, so put the note there directly
@@ -496,4 +499,175 @@ test('Windows DPAPI adapter round-trips through PowerShell and stores only ciphe
   assert.equal(kc.get('pair:test'), 'correct horse battery staple');
   for (const f of fs.readdirSync(dir)) assert.ok(!fs.readFileSync(path.join(dir, f), 'utf8').includes('correct horse'));
   kc.delete('pair:test'); assert.equal(kc.get('pair:test'), null);
+});
+
+// ---------- round 2 review fixes ----------
+const factLine = (i, date = '2026-11-01') => `- fact number ${i} (source: owner, date: ${date})`;
+test('a fact saved while the initiator waits for the peer is not lost by the merge (stale read)', async () => {
+  const A = device('A', E); const B = device('B', E);
+  await pair(A, B);
+  fs.writeFileSync(A.memoryPath, factLine(1) + '\n'); fs.writeFileSync(B.memoryPath, factLine(2) + '\n');
+  const orig = SecureChannel.prototype.recv;
+  SecureChannel.prototype.recv = async function recv(...a) {
+    const m = await orig.apply(this, a);
+    if (m && m.t === 'reply') fs.appendFileSync(B.memoryPath, factLine(3) + '\n'); // the person saves a fact during the sync
+    return m;
+  };
+  try { await syncBA(A, B); } finally { SecureChannel.prototype.recv = orig; }
+  const text = fs.readFileSync(B.memoryPath, 'utf8');
+  for (const n of [1, 2, 3]) assert.ok(text.includes(`fact number ${n} `), 'fact ' + n + ' survives');
+  await stop(A, B);
+});
+
+test('an unreadable peers.json never creates a new identity or clears pairings (fail closed); the .bak recovers the same identity', async () => {
+  const A = device('A'); const B = device('B');
+  await pair(A, B);
+  const dataDir = path.join(B.dir, 'data'); const file = path.join(dataDir, 'sync', 'peers.json');
+  const id = B.svc.deviceId;
+  assert.equal(B.svc.listPeers().length, 1);
+  await stop(A, B);
+  fs.writeFileSync(file, '{ torn write');
+  const again = () => new Store(dataDir, 'B');
+  assert.equal(again().self.id, id, 'the .bak has the identity and the pairing');
+  assert.equal(Object.keys(again().data.peers).length, 1);
+  fs.rmSync(file + '.bak', { force: true });
+  fs.writeFileSync(file, '{ torn write');
+  assert.throws(again, (e) => e.code === 'sync_store_unreadable');
+  assert.equal(fs.readFileSync(file, 'utf8'), '{ torn write', 'the damaged file is left alone, not overwritten');
+});
+
+test('a missing peers.json is a new device (only ENOENT means new)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-new-'));
+  const s = new Store(dir, 'N');
+  assert.ok(s.self.id); assert.equal(s.data.role.setting, 'auto');
+});
+
+test('satellite to satellite: a want list cannot pull notes the plan forbids', async () => {
+  const A = device('A', E); const B = device('B', E);
+  await pair(A, B); A.svc.setRole('satellite'); B.svc.setRole('satellite');
+  note(A, 'secret.md', 'private');
+  const sent = [];
+  const origSend = SecureChannel.prototype.send;
+  SecureChannel.prototype.send = function send(o) { if (o && o.t === 'file') sent.push(o.path); if (o && o.t === 'want') o = { ...o, paths: ['secret.md'] }; return origSend.call(this, o); };
+  try { await syncBA(A, B).catch(() => {}); } finally { SecureChannel.prototype.send = origSend; }
+  assert.deepEqual(sent, [], 'no file is sent between two satellites');
+  assert.equal(has(B, 'secret.md'), false);
+  await stop(A, B);
+});
+
+test('a failed pairing leaves the role alone', async () => {
+  const A = device('A'); const B = device('B');
+  await A.svc.start();
+  let setCode; const codeP = new Promise((r) => (setCode = r));
+  A.svc.openPairing({ onCode: setCode, approve: async () => null }); // the other person declines
+  await assert.rejects(B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: () => {}, promptCode: () => codeP, timeoutMs: 3000 }));
+  assert.equal(B.svc.role, 'hub');
+  assert.equal(B.svc.listPeers().length, 0);
+  await stop(A, B);
+});
+
+test('forgetAll leaves a working service: new identity, role set, pairing works again', async () => {
+  const A = device('A'); const B = device('B'); const C3 = device('C3');
+  await pair(A, B);
+  const before = A.svc.deviceId;
+  A.svc.forgetAll();
+  assert.notEqual(A.svc.deviceId, before); assert.equal(A.svc.role, 'hub'); assert.equal(A.svc.listPeers().length, 0);
+  let setCode; const codeP = new Promise((r) => (setCode = r)); let setInit; const initP = new Promise((r) => (setInit = r));
+  A.svc.openPairing({ onCode: setCode, approve: async () => initP }); // already listening: only the pairing window is reopened
+  await C3.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: () => codeP });
+  assert.equal(A.svc.listPeers().length, 1);
+  await stop(A, B, C3);
+});
+
+test('a peer tombstone batch that would delete most of our facts is held and nothing is deleted', async () => {
+  const A = device('A', E); const B = device('B', E);
+  await pair(A, B);
+  const facts = Array.from({ length: 60 }, (_, i) => factLine(i));
+  fs.writeFileSync(A.memoryPath, facts.join('\n') + '\n'); fs.writeFileSync(B.memoryPath, facts.join('\n') + '\n');
+  const tomb = {};
+  for (let i = 0; i < 60; i++) tomb[factKey({ fact: `fact number ${i}`, source: 'owner', date: '2026-11-01' })] = { d: Date.now(), r: 0 };
+  const orig = SecureChannel.prototype.recv;
+  SecureChannel.prototype.recv = async function recv(...a) { const m = await orig.apply(this, a); if (m && m.t === 'reply') m.tombs = { notes: {}, memory: tomb }; return m; };
+  let res;
+  try { res = await syncBA(A, B); } finally { SecureChannel.prototype.recv = orig; }
+  assert.equal(fs.readFileSync(B.memoryPath, 'utf8').split('\n').filter(Boolean).length, 60, 'no fact was deleted');
+  assert.ok(res.deletesHeld >= 1, 'the held deletes are reported');
+  await stop(A, B);
+});
+
+test('settings sync refuses far-future timestamps and huge values', () => {
+  const { mergeSettings } = require('../settings-sync');
+  const now = Date.now();
+  const patch = mergeSettings({ theme: { value: 'dark', updatedAt: now } }, {
+    theme: { value: 'light', updatedAt: now + 365 * 24 * 3600 * 1000 }, accent: { value: 'x'.repeat(5000), updatedAt: now },
+  }, ['theme', 'accent']);
+  assert.deepEqual(patch, {});
+});
+
+test('a quiet stranger cannot hold every socket, and junk does not burn the pairing window', async () => {
+  const A = device('A'); await A.svc.start();
+  A.svc.openPairing({ onCode: () => {}, approve: async () => '000000', timeoutMs: 60000 });
+  const strangers = [];
+  for (let i = 0; i < 3; i++) { const s = net.connect({ host: '127.0.0.1', port: A.svc.port }); await new Promise((r) => s.once('connect', r)); strangers.push(s); }
+  const sock = net.connect({ host: '127.0.0.1', port: A.svc.port }); // a 4th from the same source is dropped at once
+  await new Promise((r) => sock.once('close', r));
+  for (const s of strangers) s.destroy();
+  await new Promise((r) => setTimeout(r, 100));
+  const s2 = net.connect({ host: '127.0.0.1', port: A.svc.port }); await new Promise((r) => s2.once('connect', r));
+  const conn = new C.Conn(s2); await conn.sendJSON({ t: 'pair-commit', c: 'not base64 32' }); await new Promise((r) => setTimeout(r, 150)); s2.destroy();
+  const B = device('B');
+  let setInit; const initP = new Promise((r) => (setInit = r)); let setCode; const codeP = new Promise((r) => (setCode = r));
+  A.svc.openPairing({ onCode: setCode, approve: async () => initP, timeoutMs: 60000 });
+  await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: () => codeP });
+  assert.equal(A.svc.listPeers().length, 1);
+  await stop(A, B);
+});
+
+test('a peer with no recorded role exchanges nothing; an unspecified role at pairing is recorded as satellite', async () => {
+  const A = device('A', E); const B = device('B', E);
+  await A.svc.start();
+  let setCode; const codeP = new Promise((r) => (setCode = r)); let setInit; const initP = new Promise((r) => (setInit = r));
+  A.svc.openPairing({ onCode: setCode, approve: async () => initP }); // no peerRole given
+  await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: () => codeP }); // none given here either
+  assert.equal(A.svc.listPeers()[0].role, 'satellite');
+  assert.equal(B.svc.listPeers()[0].role, 'satellite');
+  fs.writeFileSync(A.memoryPath, factLine(1) + '\n'); note(A, 'n.md', 'x');
+  await syncBA(A, B);
+  assert.equal(fs.existsSync(B.memoryPath) && fs.readFileSync(B.memoryPath, 'utf8').includes('fact number 1'), false, 'nothing sensitive flowed');
+  B.svc.store.touchPeer(A.svc.deviceId, { role: null }); // an unknown role is also refused
+  await syncBA(A, B);
+  assert.equal(has(B, 'n.md'), false);
+  await stop(A, B);
+});
+
+test('caps-r numbers from a peer are validated (exact integer, in range)', async () => {
+  const A = device('A', E); const B = device('B', E);
+  await pair(A, B);
+  const orig = SecureChannel.prototype.recv;
+  SecureChannel.prototype.recv = async function recv(...a) { const m = await orig.apply(this, a); if (m && m.t === 'caps-r') m.spec = '1'; return m; };
+  try { await assert.rejects(B.svc.queryCaps(A.svc.deviceId), /bad caps-r/); } finally { SecureChannel.prototype.recv = orig; }
+  SecureChannel.prototype.recv = async function recv(...a) { const m = await orig.apply(this, a); if (m && m.t === 'caps-r') m.spec = 1e12; return m; };
+  try { await assert.rejects(B.svc.queryCaps(A.svc.deviceId), /bad caps-r/); } finally { SecureChannel.prototype.recv = orig; }
+  assert.equal((await B.svc.queryCaps(A.svc.deviceId)).spec, 1);
+  await stop(A, B);
+});
+
+test('a provider that ignores the cancel and never yields cannot keep the peer busy', async () => {
+  const brainMod = require('../brain');
+  const sent = []; let cancelNow;
+  const cancelled = new Promise((r) => (cancelNow = r));
+  const ch = { send: async (m) => { sent.push(m); }, recv: async () => { await cancelled; return { t: 'brain-cancel', id: 'abc123' }; } };
+  const provider = { name: 'stuck', stream: () => ({ [Symbol.asyncIterator]() { return { next: () => new Promise(() => {}) }; } }) };
+  const run = brainMod.serve(ch, { t: 'brain-req', id: 'abc123', messages: [{ role: 'user', content: 'hi' }], max_tokens: 10, stream: true }, { provider, appOpen: () => true, gameMode: () => false, busy: false });
+  setTimeout(cancelNow, 50);
+  await Promise.race([run, new Promise((_, rej) => setTimeout(() => rej(new Error('serve never returned: the peer would stay busy')), 3000))]);
+  assert.equal(sent.at(-1).ev, 'stop'); assert.equal(sent.at(-1).stop_reason, 'cancelled');
+});
+
+test('a junction or symlinked folder to a sensitive folder is refused by the path check', { skip: process.platform !== 'win32' && process.platform !== 'darwin' && process.platform !== 'linux' }, () => {
+  const { checkPath } = require('../../../ai/core/src/safepath');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-sp-'));
+  fs.mkdirSync(path.join(root, '.ssh')); fs.writeFileSync(path.join(root, '.ssh', 'key'), 'k');
+  try { fs.symlinkSync(path.join(root, '.ssh'), path.join(root, 'alias'), 'junction'); } catch { return; } // no link rights: nothing to test
+  assert.throws(() => checkPath(path.join(root, 'alias', 'key'), [root], { mustExist: true }));
 });

@@ -86,14 +86,21 @@ async function serve(ch, msg, ctx) {
   const finish = async (e) => { ac.abort(); await ch.send(e); };
   try {
     await ch.send(evt('start'));
-    let whole = ''; let out = 0;
-    for await (const text of ctx.provider.stream({ messages: req.messages, system: req.system, maxTokens: req.maxTokens, signal: ac.signal })) {
-      if (ac.signal.aborted) return await finish(evt('stop', { stop_reason: 'cancelled' }));
-      if (ctx.gameMode()) return await finish(evt('error', { code: 'game_mode', message: 'The computer went into Game Mode.' })); // started mid-answer
-      out++;
-      if (req.stream) await ch.send(evt('delta', { text: String(text) })); else whole += String(text);
-    }
-    if (ac.signal.aborted) return await finish(evt('stop', { stop_reason: 'cancelled' }));
+    let whole = ''; let out = 0; let gameStop = false;
+    // The generation runs beside a cancel watcher: a provider that ignores the signal and never yields cannot keep this peer "busy".
+    const work = (async () => {
+      for await (const text of ctx.provider.stream({ messages: req.messages, system: req.system, maxTokens: req.maxTokens, signal: ac.signal })) {
+        if (ac.signal.aborted) return;
+        if (ctx.gameMode()) { gameStop = true; return; } // started mid-answer
+        out++;
+        if (req.stream) await ch.send(evt('delta', { text: String(text) })); else whole += String(text);
+      }
+    })();
+    work.catch(() => {}); // after a cancel the abandoned generation may still fail; nobody is waiting for it
+    const cancelled = new Promise((res) => { if (ac.signal.aborted) res('cancelled'); else ac.signal.addEventListener('abort', () => res('cancelled'), { once: true }); });
+    const how = await Promise.race([work.then(() => 'done'), cancelled]);
+    if (how === 'cancelled' || ac.signal.aborted) return await finish(evt('stop', { stop_reason: 'cancelled' }));
+    if (gameStop) return await finish(evt('error', { code: 'game_mode', message: 'The computer went into Game Mode.' }));
     if (!req.stream && whole) await ch.send(evt('delta', { text: whole }));
     await finish(evt('stop', { stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: out } }));
   } catch {

@@ -27,7 +27,7 @@ function createEngine(cfg) {
   const memory = new Memory(path.join(dataDir, 'memory.md'), cfg.memoryIo, () => adoptedData().facts);
   const notes = new Notes(cfg.notesDir || path.join(dataDir, 'notes'), () => adoptedData().notes);
   const log = new ActionLog(path.join(dataDir, 'actions.log'));
-  const brain = cfg.brain || new OllamaBrain({ host: cfg.host, model: cfg.model, keepAlive: cfg.keepAlive, fetch: cfg.fetch });
+  const brain = cfg.brain || new OllamaBrain({ host: cfg.host, model: cfg.model, keepAlive: cfg.keepAlive ?? '10m', fetch: cfg.fetch });
   const gameMode = cfg.gameMode || createPcManagerGameMode(cfg.pcManager || {});
   const toolbox = createToolbox({
     platform: cfg.platform || createPlatform(), notes, memory, log, stats: cfg.stats, gameMode, nearby: cfg.nearby,

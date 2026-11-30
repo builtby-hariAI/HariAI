@@ -57,12 +57,13 @@ function classifySource(addr, { bound = [], lanMode = false } = {}) {
 function createBrainServer(opts) {
   const { dataDir, model, gameMode = () => false, appOpen = () => true, lanMode = false, host: explicitHost, port = DEFAULT_PORT,
     tailscale = {}, lanIps = privateLanIps, now = Date.now, phoneDir = PHONE_DIR, allowedHosts = [],
-    legacyCodePairing = false, requirePeerIdentity = true, whois: whoisFn, remoteAddress = (socket) => socket.remoteAddress /* tests only */,
+    control = null, devices: injectedDevices = null, legacyCodePairing = false, requirePeerIdentity = true, whois: whoisFn, remoteAddress = (socket) => socket.remoteAddress /* tests only */,
     chatLimit = { max: 20, windowMs: 60000 }, pairLimit = { max: 10, windowMs: 60000 }, maxStreams = 2, idleTimeoutMs = 120000 } = opts;
   if (!model || typeof model.stream !== 'function') throw new Error('model.stream required');
   if (explicitHost && isWildcard(explicitHost)) throw new Error('refusing to bind a wildcard address');
 
-  const devices = new DeviceStore(dataDir);
+  // ONE device store: the host may inject control.devices (a DeviceStore subclass on the same devices.json).
+  const devices = injectedDevices || (control && control.devices) || new DeviceStore(dataDir);
   const chatLimiter = createLimiter({ ...chatLimit, now });
   const pairLimiter = createLimiter({ ...pairLimit, now });
   const servers = [];
@@ -81,12 +82,14 @@ function createBrainServer(opts) {
     pairing = { code: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), expires: now() + ttlMs, tries: 0 };
     return { code: pairing.code, expiresAt: pairing.expires };
   }
-  const cancelPairing = () => { pairing = null; win = null; sessions.clear(); };
+  const cancelPairing = () => { pairing = null; win = null; sessions.clear(); if (control) control.closePairing(); };
 
   // Safe pairing window. onCode(sas) shows the 6 digits on this PC; approve(sas) resolves to the digits the person read off the
   // phone (null/undefined declines). One attempt per window.
   function openPairing({ ttlMs = 120000, onCode, approve } = {}) {
     if (typeof onCode !== 'function' || typeof approve !== 'function') throw new Error('onCode and approve required');
+    // With hub control attached, control owns the one commit-then-reveal flow (same exchange, same store); we only open its window.
+    if (control) { control.openPairing({ ttlMs, onCode, approve }); return { expiresAt: now() + ttlMs }; }
     sessions.clear();
     win = { onCode, approve, expires: now() + ttlMs };
     return { expiresAt: win.expires };
@@ -158,12 +161,15 @@ function createBrainServer(opts) {
       default: return json(res, 404, { error: 'not_found' });
     }
   }
-  function tryPair(code, name) {
+  // Wrong guesses are counted per source address, so a stranger cannot burn the code the owner is about to use.
+  function tryPair(code, name, src = '') {
     if (!pairing || now() > pairing.expires) { pairing = null; return null; }
+    pairing.bySrc = pairing.bySrc || new Map();
+    if ((pairing.bySrc.get(src) || 0) >= 5) return null;
     pairing.tries++;
     const given = String(code || '');
     const ok = given.length === 6 && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(pairing.code));
-    if (!ok) { if (pairing.tries >= 5) pairing = null; return null; }
+    if (!ok) { pairing.bySrc.set(src, (pairing.bySrc.get(src) || 0) + 1); if (pairing.tries >= 100) pairing = null; return null; }
     pairing = null; // one device per code
     return devices.add(name);
   }
@@ -230,6 +236,9 @@ function createBrainServer(opts) {
   }
 
   async function api(req, res, url, tailnetPeer) {
+    // Hub control answers caps/control/pair routes first. It still answers in Game Mode (the phone must be able to end it), so it runs before refusal().
+    if (!appOpen()) return json(res, 503, { error: 'app_closed' });
+    if (control && await control.serve(req, res)) return;
     const r = refusal();
     if (r) return json(res, r[0], { error: r[1] });
     if (req.method === 'POST' && url.pathname.startsWith('/api/pair/')) return safePair(req, res, url, tailnetPeer);
@@ -240,7 +249,7 @@ function createBrainServer(opts) {
       const lim2 = pairLimiter.take(stripV6(peerOf(req)));
       if (!lim.ok || !lim2.ok) return json(res, 429, { error: 'rate_limited' });
       let body; try { body = await readBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
-      const d = tryPair(body.code, body.name);
+      const d = tryPair(body.code, body.name, stripV6(peerOf(req)));
       return d ? json(res, 200, { token: d.token, id: d.id }) : json(res, 403, { error: 'bad_code' });
     }
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');

@@ -104,7 +104,7 @@ function createHubControl(o) {
         }
         const token = await pairing.confirm(body.sid, body.code);
         if (!token) return err(403, 'bad_code');
-        return ok({ id: devices.addDerived(token, body.name, node, now()) });
+        return ok({ id: devices.addDerived(token, body.name, node) });
       }
       default: return err(404, 'not_found');
     }
