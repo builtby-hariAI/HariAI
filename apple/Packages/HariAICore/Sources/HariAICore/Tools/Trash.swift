@@ -70,13 +70,15 @@ public enum PathPolicy {
             guard fm.fileExists(atPath: wanted.path) || (try? fm.destinationOfSymbolicLink(atPath: wanted.path)) != nil else {
                 throw ToolError.invalid("That file or folder does not exist.")
             }
-            let isLink = (try? fm.attributesOfItem(atPath: wanted.path))?[.type] as? FileAttributeType == .typeSymbolicLink
-            // A symlink is trashed as the LINK (its own place), never as its target.
-            if isLink { return wanted }
+            // The PARENT is always resolved and checked, for symlink leaves too. A symlink leaf is trashed as the LINK itself
+            // (realParent + its name), never as its target, but its parent folder must still be inside the allowed root.
             let realRoot = rootURL.resolvingSymlinksInPath()
             let realParent = wanted.deletingLastPathComponent().resolvingSymlinksInPath()
-            guard partsBelow(root: parts(realRoot), path: parts(realParent) + [wanted.lastPathComponent]) != nil else {
+            guard let realBelow = partsBelow(root: parts(realRoot), path: parts(realParent) + [wanted.lastPathComponent]) else {
                 throw ToolError.denied("That path leads outside the allowed folders.")
+            }
+            if realBelow.contains(where: { sensitiveNames.contains($0.lowercased()) }) {
+                throw ToolError.denied("That folder holds app or credential data and is protected.")
             }
             return realParent.appendingPathComponent(wanted.lastPathComponent)
         }

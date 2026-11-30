@@ -212,10 +212,10 @@ final class SyncEndToEndTests: XCTestCase {
 
     /// Pair `joiner` into `host` (the device that shows the code).
     @discardableResult
-    private func pair(_ joiner: Device, into host: Device, hostRecordsJoinerAs: DeviceRole? = nil,
-                      joinerRecordsHostAs: DeviceRole? = nil) async throws -> PeerRecord {
+    private func pair(_ joiner: Device, into host: Device, hostRecordsJoinerAs: DeviceRole? = .satellite,
+                      joinerRecordsHostAs: DeviceRole? = .hub) async throws -> PeerRecord {
         let code = Box<String>()
-        try await host.service.openPairing(peerRole: hostRecordsJoinerAs, onCode: { code.set($0) }, approve: { _, _ in true })
+        try await host.service.openPairing(peerRole: hostRecordsJoinerAs, onCode: { code.set($0) }, enterCode: { _ in await code.wait() })
         return try await joiner.service.pair(host: host.name, peerRole: joinerRecordsHostAs, promptCode: { await code.wait() ?? "" })
     }
 
@@ -234,11 +234,92 @@ final class SyncEndToEndTests: XCTestCase {
         XCTAssertEqual(phone.store.pairKey(hub.store.selfID)?.count, 32)
     }
 
+    // MARK: review fixes (mac-review-4bugs)
+
+    func testTwoSatellitesNeverRecordEachOtherAsHub() async throws {
+        let a = device("tablet-a"), b = device("phone-b")
+        let rec = try await pair(b, into: a, hostRecordsJoinerAs: nil, joinerRecordsHostAs: nil)   // nobody chose a role
+        XCTAssertEqual(rec.role, .satellite)
+        XCTAssertEqual(a.store.listPeers().first?.role, .satellite)
+        XCTAssertEqual(SyncService.recordedPeerRole(me: .satellite, chosen: nil), .satellite)
+        XCTAssertEqual(SyncService.recordedPeerRole(me: .hub, chosen: nil), .satellite)
+        XCTAssertEqual(SyncService.recordedPeerRole(me: .satellite, chosen: .hub), .hub, "an explicit choice by the person is kept")
+    }
+
+    func testTypedCodeMustMatchAndTriesAreLimited() async throws {
+        let hub = device("hub-mac", hubNames: ["mac"])
+        let phone = device("phone")
+        let code = Box<String>()
+        let asked = Box<Int>(); asked.set(0)
+        try await hub.service.openPairing(onCode: { code.set($0) }, enterCode: { _ in asked.set((asked.get() ?? 0) + 1); return "000000" })
+        do { _ = try await phone.service.pair(host: hub.name, peerRole: .hub, promptCode: { await code.wait() ?? "" }); XCTFail("expected failure") } catch {}
+        XCTAssertEqual(asked.get(), 3, "three tries, then the exchange is dropped")
+        XCTAssertTrue(hub.store.listPeers().isEmpty)
+        XCTAssertTrue(phone.store.listPeers().isEmpty)
+    }
+
+    func testTypedCodeCanBeCorrectedOnTheSecondTry() async throws {
+        let hub = device("hub-mac", hubNames: ["mac"])
+        let phone = device("phone")
+        let code = Box<String>()
+        let asked = Box<Int>(); asked.set(0)
+        try await hub.service.openPairing(onCode: { code.set($0) }, enterCode: { _ in
+            let n = (asked.get() ?? 0) + 1; asked.set(n)
+            return n == 1 ? "000000" : await code.wait()
+        })
+        _ = try await phone.service.pair(host: hub.name, peerRole: .hub, promptCode: { await code.wait() ?? "" })
+        XCTAssertEqual(asked.get(), 2)
+        XCTAssertEqual(hub.store.listPeers().count, 1)
+    }
+
+    func testCapsWithAbsurdSpecNumberIsRefusedNotATrap() throws {
+        func caps(_ spec: Double) -> JSONValue {
+            .object(["t": .string("caps-r"), "spec": .number(spec), "role": .string("hub"),
+                     "brain": .object(["serving": .bool(false)])])
+        }
+        for bad in [1e100, Double.nan, Double.infinity, -1, 1.5, 1e7] {
+            XCTAssertThrowsError(try SyncService.parseCaps(caps(bad)), "\(bad)")
+        }
+        XCTAssertEqual(try SyncService.parseCaps(caps(1)).spec, 1)
+    }
+
+    private func waitNotBusy(_ phone: Device, _ hub: Device) async throws -> Bool {
+        var isBusy = true
+        for _ in 0..<100 where isBusy {
+            let s = try await rawSession(from: phone, to: hub)
+            try await s.send(.object(["t": .string("caps")]))
+            isBusy = try await s.recv(timeout: 5)["brain"]?["busy"]?.bool ?? true
+            if isBusy { try await Task.sleep(nanoseconds: 50_000_000) }
+        }
+        return !isBusy
+    }
+
+    func testStalledProviderIsNotBusyForeverAfterCancel() async throws {
+        let (hub, phone) = try await hubAndPhone(provider: StallBrain())
+        let ch = try await rawSession(from: phone, to: hub)
+        try await ch.send(.object(brainReq("s1")))
+        let start = try await ch.recv(timeout: 5)
+        XCTAssertEqual(start["ev"]?.string, "start")
+        try await ch.send(.object(["t": .string("brain-cancel"), "id": .string("s1")]))
+        let released = try await waitNotBusy(phone, hub)
+        XCTAssertTrue(released, "a provider that never yields must not keep the peer busy after a cancel")
+    }
+
+    func testStalledProviderIsReleasedWhenTheConnectionDrops() async throws {
+        let (hub, phone) = try await hubAndPhone(provider: StallBrain())
+        let ch = try await rawSession(from: phone, to: hub)
+        try await ch.send(.object(brainReq("s2")))
+        _ = try await ch.recv(timeout: 5)
+        ch.conn.close()
+        let released = try await waitNotBusy(phone, hub)
+        XCTAssertTrue(released)
+    }
+
     func testWrongCodeAbortsPairing() async throws {
         let hub = device("hub-mac", hubNames: ["mac"])
         let phone = device("phone")
-        try await hub.service.openPairing(onCode: { _ in }, approve: { _, _ in true })
-        do { _ = try await phone.service.pair(host: hub.name, promptCode: { "not-the-code" }); XCTFail("expected mismatch") }
+        try await hub.service.openPairing(onCode: { _ in }, enterCode: { _ in "000000" })
+        do { _ = try await phone.service.pair(host: hub.name, peerRole: .hub, promptCode: { "not-the-code" }); XCTFail("expected mismatch") }
         catch { XCTAssertEqual(error as? SyncError, .codeMismatch) }
         XCTAssertTrue(phone.store.listPeers().isEmpty)
         XCTAssertTrue(hub.store.listPeers().isEmpty)
@@ -248,7 +329,7 @@ final class SyncEndToEndTests: XCTestCase {
         let hub = device("hub-mac", hubNames: ["mac"])
         let phone = device("phone")
         let code = Box<String>()
-        try await hub.service.openPairing(onCode: { code.set($0) }, approve: { _, _ in false })
+        try await hub.service.openPairing(onCode: { code.set($0) }, enterCode: { _ in nil })
         do { _ = try await phone.service.pair(host: hub.name, promptCode: { await code.wait() ?? "" }); XCTFail("expected failure") } catch {}
         XCTAssertTrue(hub.store.listPeers().isEmpty)
         // The window is used up: a second attempt gets nothing.
@@ -264,7 +345,7 @@ final class SyncEndToEndTests: XCTestCase {
         let svc = SyncService(store: store, config: config, enabled: false, connector: net.connector())
         do { _ = try await svc.pair(host: "x", promptCode: { "" }); XCTFail("expected disabled") }
         catch { XCTAssertEqual(error as? SyncError, .disabled) }
-        do { try await svc.openPairing(onCode: { _ in }, approve: { _, _ in true }); XCTFail("expected disabled") }
+        do { try await svc.openPairing(onCode: { _ in }, enterCode: { _ in "000000" }); XCTFail("expected disabled") }
         catch { XCTAssertEqual(error as? SyncError, .disabled) }
     }
 
@@ -680,5 +761,13 @@ final class SlowBrain: Brain, @unchecked Sendable {
             c.onTermination = { _ in task.cancel() }
         }
     }
+    func probe() async -> Bool { true }
+}
+
+/// A model that accepts the request and then never yields or finishes.
+final class StallBrain: Brain, @unchecked Sendable {
+    let id = "stall"
+    let kind: BrainKind = .local
+    func stream(_ request: BrainRequest) -> AsyncThrowingStream<String, Error> { AsyncThrowingStream { _ in } }
     func probe() async -> Bool { true }
 }

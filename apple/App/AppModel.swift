@@ -51,9 +51,9 @@ final class AppModel: ObservableObject {
     private(set) var router = BrainRouter(brains: [:])
     private var toolRunner: ToolRunner!
     private var sendTask: Task<Void, Never>?
-    private var confirmContinuation: CheckedContinuation<Bool, Never>?
+    private var confirmContinuation: CheckedContinuation<String?, Never>?
     private var codeContinuation: CheckedContinuation<String, Never>?
-    private var approvalContinuation: CheckedContinuation<Bool, Never>?
+    private var approvalContinuation: CheckedContinuation<String?, Never>?
     private(set) var sync: SyncService?
 
     static var isPhone: Bool {
@@ -237,8 +237,8 @@ final class AppModel: ObservableObject {
         confirmContinuation?.resume(returning: false)
         confirmContinuation = nil
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
-                if Task.isCancelled { cont.resume(returning: false); return }
+            await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
+                if Task.isCancelled { cont.resume(returning: nil); return }
                 pendingConfirm = message
                 confirmContinuation = cont
             }
@@ -338,51 +338,52 @@ final class AppModel: ObservableObject {
     }
 
     /// Show a code on this device so another device can join it.
-    func startPairingAsHost() {
+    func startPairingAsHost(peerRole: DeviceRole) {
         guard let sync else { return }
         pairingCode = nil
         Task {
             do {
-                try await sync.openPairing(onCode: { [weak self] code in Task { @MainActor in self?.pairingCode = code } },
-                                           approve: { [weak self] code, name in await self?.approvePairing(code: code, name: name) ?? false })
+                try await sync.openPairing(peerRole: peerRole, onCode: { [weak self] code in Task { @MainActor in self?.pairingCode = code } },
+                                           enterCode: { [weak self] name in await self?.approvePairing(code: "", name: name) })
                 syncStatus = "Waiting for another device. Enter the code it shows."
             } catch { syncStatus = "Turn on Devices first." }
         }
     }
 
-    private func approvePairing(code: String, name: String) async -> Bool {
-        approvalContinuation?.resume(returning: false)
+    private func approvePairing(code: String, name: String) async -> String? {
+        approvalContinuation?.resume(returning: nil)
         approvalContinuation = nil
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
-                if Task.isCancelled { cont.resume(returning: false); return }
+            await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
+                if Task.isCancelled { cont.resume(returning: nil); return }
                 pairApproval = PairApproval(code: code, peerName: name)
                 approvalContinuation = cont
                 // The pairing window lasts two minutes; an unanswered prompt is a "no" and must not stay on screen.
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(nanoseconds: 125_000_000_000)
-                    if self?.pairApproval?.code == code { self?.answerPairApproval(false) }
+                    if self?.pairApproval?.peerName == name { self?.answerPairApproval(nil) }
                 }
             }
         } onCancel: {
-            Task { @MainActor [weak self] in self?.answerPairApproval(false) }
+            Task { @MainActor [weak self] in self?.answerPairApproval(nil) }
         }
     }
 
-    func answerPairApproval(_ yes: Bool) {
+    /// `typed` is the code the person typed, or nil for cancel. The service compares it; a wrong code is asked again (3 tries).
+    func answerPairApproval(_ typed: String?) {
         pairApproval = nil
-        pairingCode = nil
-        approvalContinuation?.resume(returning: yes)
+        if typed == nil { pairingCode = nil }
+        approvalContinuation?.resume(returning: typed)
         approvalContinuation = nil
         Task { await refreshPeers() }
     }
 
     /// Join a device that is showing a code. The person types the code when asked.
-    func pair(with host: String) {
+    func pair(with host: String, peerRole: DeviceRole) {
         guard let sync else { return }
         Task {
             do {
-                _ = try await sync.pair(host: host.trimmingCharacters(in: .whitespaces), promptCode: { [weak self] in
+                _ = try await sync.pair(host: host.trimmingCharacters(in: .whitespaces), peerRole: peerRole, promptCode: { [weak self] in
                     await self?.askForCode() ?? ""
                 })
                 syncStatus = "Paired."
