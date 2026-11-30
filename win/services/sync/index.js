@@ -630,7 +630,10 @@ function createSyncService(opts) {
   const closePairing = () => { if (pairing) clearTimeout(pairing.t); pairing = null; };
 
   // Pairing v2: BOTH sides commit to their key share before either reveals, so neither can pick its share after seeing the other's.
-  //   I -> R {pair-commit, v:2, c: H(label-I, eph_I, n_I)}   R -> I {pair-commit-r, v:2, c: H(label-R, eph_R, n_R)}
+  //   I -> R {pair-commit, v:2, c: sha256(eph_I, n_I)}       R -> I {pair-commit-r, v:2, c: H(label-R, eph_R, n_R)}
+  // The version is announced in the FIRST message (`v:2`) and the initiator's commitment is the v1 hash, so a v1 responder can
+  // still verify it and the initiator simply continues in v1 (no restart: a pairing window allows one attempt). A v2 responder
+  // that is NOT told `v:2` answers the v1 way but marks its reveal `max:2`; a v2 initiator refuses that reply (downgrade refused).
   //   I -> R {pair-i, eph, n}  (reveal)                      R -> I {pair-r, eph, n}  (reveal)
   // Each side checks the reveal against the commitment (mismatch: abort). A reveal that is already waiting before the receiver
   // has sent its own commitment (responder) or its own reveal (initiator) arrived early: abort. Then the 6 digits are derived
@@ -646,7 +649,7 @@ function createSyncService(opts) {
     const m = await conn.recvJSON(10000);
     if (m.t !== 'pair-i') throw new Error('bad pair message');
     const ephI = unb64(m.eph, 32); const nI = unb64(m.n, 16);
-    if (!C.safeEqual(pairCommit('hariai-pair2-I', ephI, nI), cI)) throw new Error('commitment mismatch');
+    if (!C.safeEqual(C.sha256(ephI, nI), cI)) throw new Error('commitment mismatch');
     await conn.sendJSON({ t: 'pair-r', eph: b64(eph.pub), n: b64(nR) });
     const T = Buffer.concat([ephI, nI, eph.pub, nR]);
     const secret = C.dh(eph.privateKey, ephI);
@@ -672,7 +675,8 @@ function createSyncService(opts) {
     const crypto = require('node:crypto');
     const commit = unb64(first.c, 32);
     const eph = C.newEphemeral(); const nR = crypto.randomBytes(16);
-    await conn.sendJSON({ t: 'pair-r', eph: b64(eph.pub), n: b64(nR) });
+    // `max:2` tells a v2 initiator that this responder speaks v2 (it was not told the initiator does): the initiator refuses the downgrade.
+    await conn.sendJSON(protocolVersion >= 2 ? { t: 'pair-r', eph: b64(eph.pub), n: b64(nR), max: 2 } : { t: 'pair-r', eph: b64(eph.pub), n: b64(nR) });
     const m = await conn.recvJSON(10000);
     const ephI = unb64(m.eph, 32); const nI = unb64(m.n, 16);
     if (m.t !== 'pair-i' || !C.safeEqual(C.sha256(ephI, nI), commit)) throw new Error('commitment mismatch');
@@ -691,7 +695,7 @@ function createSyncService(opts) {
     try {
       const eph = C.newEphemeral(); const nI = crypto.randomBytes(16);
       const v2 = protocolVersion >= 2;
-      await conn.sendJSON(v2 ? { t: 'pair-commit', v: 2, c: b64(pairCommit('hariai-pair2-I', eph.pub, nI)) } : { t: 'pair-commit', c: b64(C.sha256(eph.pub, nI)) });
+      await conn.sendJSON(v2 ? { t: 'pair-commit', v: 2, c: b64(C.sha256(eph.pub, nI)) } : { t: 'pair-commit', c: b64(C.sha256(eph.pub, nI)) });
       const r = await conn.recvJSON(10000);
       let ephR; let nR; let proto = 1;
       if (v2 && r.t === 'pair-commit-r' && r.v === 2) {
@@ -707,6 +711,7 @@ function createSyncService(opts) {
       } else {
         // A v1 peer answers with its reveal at once (it does not commit). Allowed unless this device requires v2.
         if (r.t !== 'pair-r' || requireV2Pairing) throw new Error('bad pair reply');
+        if (v2 && r.max === 2) throw new Error('downgrade refused: both devices speak v2');
         ephR = unb64(r.eph, 32); nR = unb64(r.n, 16);
         await conn.sendJSON({ t: 'pair-i', eph: b64(eph.pub), n: b64(nI) });
       }

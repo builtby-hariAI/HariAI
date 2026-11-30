@@ -71,5 +71,10 @@ test('recorded v2 wire shapes: version in caps, two-sided pairing commit, tombst
   assert.equal(S.caps_v2.find((m) => m.t === 'caps-r').protocolVersion, 2);
   assert.ok(S.sync_v2_tombstone.some((m) => m.tombKinds.includes('n:dhkpr')), 'note tombstone items carry k,p,d,r,h');
   for (const r of w.brainNullId) { assert.equal(r.v2Reply.id, null); assert.equal(r.v2Reply.code, 'bad_request'); assert.equal(r.v1Reply.id, 'invalid'); }
+  const N = w.pairingNegotiation;
+  assert.deepEqual(N.map((c) => c.plain.map((m) => m.t).join()), ['pair-commit,pair-commit-r,pair-i,pair-r', 'pair-commit,pair-r,pair-i', 'pair-commit,pair-r,pair-i', 'pair-commit,pair-r,pair-i', 'pair-r']);
+  assert.equal(N[0].plain[0].v, 2); assert.equal(N[1].plain[0].v, 2, 'a v2 initiator announces v2 in its first frame');
+  assert.deepEqual(N.slice(0, 4).map((c) => c.agreed), [2, 1, 1, 1]);
+  assert.equal(N[1].plain[1].max, undefined, 'a v1 responder never marks its reveal'); assert.equal(N[4].plain[0].max, 2);
   assert.equal(w.wipeAckMs, 120000);
 });

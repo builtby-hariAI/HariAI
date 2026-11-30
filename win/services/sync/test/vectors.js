@@ -86,8 +86,12 @@ function brainCases() {
   ];
   return cases.map(([name, msg]) => {
     const r = brain.parseRequest(msg);
-    const input = msg.messages && msg.messages.length > 5 ? { messagesGenerated: { count: msg.messages.length, role: 'user', content: msg.messages[0].content }, max_tokens: msg.max_tokens }
-      : (JSON.stringify(msg).length > 5000 ? { messagesGenerated: { count: msg.messages.length, role: 'user', contentBytes: msg.messages[0].content.length }, max_tokens: msg.max_tokens } : msg);
+    // Big inputs are stored as a recipe. Every other field of the request (system, stream, ...) is kept, so no case loses an input.
+    const { messages: _m, ...rest } = msg;
+    if (typeof rest.system === 'string' && rest.system.length > 1000) rest.systemGenerated = { char: rest.system[0], count: rest.system.length }, delete rest.system;
+    const input = msg.messages && msg.messages.length > 5 ? { messagesGenerated: { count: msg.messages.length, role: 'user', content: msg.messages[0].content }, ...rest }
+      : (JSON.stringify(msg).length > 5000 ? { messagesGenerated: { count: msg.messages.length, role: 'user', contentBytes: msg.messages[0].content.length }, ...rest }
+        : (rest.systemGenerated ? { messages: msg.messages, ...rest } : msg));
     return { name, input, expect: r.ok ? { ok: true, req: r.req } : { ok: false, code: r.code } };
   });
 }
@@ -263,6 +267,43 @@ async function liveShapesV2() {
   }
   return out;
 }
+// Pairing negotiation (docs/proposals/sync-protocol-v2.md section 2): which plaintext frames each combination produces. Recorded from real runs.
+async function pairingNegotiation() {
+  const origP = C.Conn.prototype.sendJSON;
+  let rec = null; const made = [];
+  C.Conn.prototype.sendJSON = function sendJSON(o) { if (rec) rec.push(o); return origP.call(this, o); };
+  const dev = (name, extra) => {
+    const dir = tmp(`vec2n-${name}-`); const notesDir = path.join(dir, 'notes'); fs.mkdirSync(notesDir);
+    const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath: path.join(dir, 'memory.md'), notesDir, host: '127.0.0.1', enabled: true, now: () => NOW,
+      settings: { allowlist: ['theme'], get: () => ({}), apply: () => {} }, ...extra });
+    made.push(svc); return svc;
+  };
+  const shape = (m) => ({ t: m.t, keys: Object.keys(m).sort().join(','), ...(m.v !== undefined ? { v: m.v } : {}), ...(m.max !== undefined ? { max: m.max } : {}) });
+  const out = [];
+  try {
+    for (const [name, initV, respV, requireV2] of [['v2 initiator, v2 responder', 2, 2, false], ['v2 initiator, v1 responder (falls back, no restart)', 2, 1, false], ['v1 initiator, v2 responder', 1, 2, false], ['v1 initiator, v1 responder', 1, 1, false]]) {
+      const R = dev('R', { protocolVersion: respV }); const I = dev('I', { protocolVersion: initV, requireV2Pairing: requireV2 });
+      await R.start();
+      let setCode; const codeP = new Promise((r) => (setCode = r)); let setInit; const initP = new Promise((r) => (setInit = r));
+      R.openPairing({ onCode: setCode, approve: async () => initP });
+      rec = [];
+      await I.pairWith({ host: '127.0.0.1', port: R.port, onCode: setInit, promptCode: () => codeP });
+      const plain = rec.filter((m) => /^pair-(commit|commit-r|i|r)$/.test(m.t)).map(shape); rec = null;
+      out.push({ name, initiatorVersion: initV, responderVersion: respV, outcome: 'paired', agreed: Math.min(initV, respV), plain });
+    }
+    // downgrade refused: a v2 responder marks the v1-style reveal max:2; a v2 initiator that gets it aborts before revealing
+    const R = dev('R', { protocolVersion: 2 }); await R.start();
+    R.openPairing({ onCode: () => {}, approve: async () => '000000' });
+    rec = [];
+    const sock = require('node:net').connect({ host: '127.0.0.1', port: R.port }); await new Promise((r) => sock.once('connect', r));
+    const conn = new C.Conn(sock);
+    const e = C.newEphemeral(); await conn.sendJSON({ t: 'pair-commit', c: C.sha256(e.pub, Buffer.alloc(16, 3)).toString('base64') });
+    await conn.recvJSON(5000); conn.close();
+    out.push({ name: 'announcement stripped: v2 responder answers v1-style and marks max:2', plain: rec.filter((m) => m.t === 'pair-r').map(shape), initiatorRule: 'a v2 initiator that receives pair-r with max:2 aborts with "downgrade refused" before it reveals (also with requireV2Pairing: any pair-r aborts)' });
+    rec = null;
+  } finally { C.Conn.prototype.sendJSON = origP; for (const s of made) await s.stop(); }
+  return out;
+}
 const brainNullId = () => {
   const sent = [];
   const ch = { send: async (m) => { sent.push(m); }, recv: async () => { throw new Error('closed'); } };
@@ -282,7 +323,7 @@ async function buildV2() {
     'tombstones-v2.json': { spec: 2, note: 'Tombstones are paged: at most pageSize items per message, tombs_next/cursor (decimal offset) to continue with tombs-req/tombs.', ...tombPagingV2() },
     'notes-v2.json': { spec: 2, ...notesV2Cases() },
     'wire-v2.json': { spec: 2, note: 'Key sets of real v2 messages in send order. protocolVersion is announced in caps (request and answer); v2 is used only when both say 2.',
-      scenarios: await liveShapesV2(), brainNullId: await brainNullId(), wipeAckMs: 120000, confirmMs: 110000 },
+      scenarios: await liveShapesV2(), pairingNegotiation: await pairingNegotiation(), brainNullId: await brainNullId(), wipeAckMs: 120000, confirmMs: 110000 },
   };
 }
 

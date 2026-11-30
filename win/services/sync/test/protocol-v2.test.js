@@ -115,7 +115,7 @@ test('pairing v2 rejects a reveal that does not match its commitment, and one th
   sock = net.connect({ host: '127.0.0.1', port: R.svc.port }); await new Promise((r) => sock.once('connect', r));
   conn = new C.Conn(sock);
   const e = C.newEphemeral(); const n = Buffer.alloc(16, 2);
-  const c = C.sha256(Buffer.from('hariai-pair2-I'), e.pub, n).toString('base64');
+  const c = C.sha256(e.pub, n).toString('base64');
   await conn.sendJSON({ t: 'pair-commit', v: 2, c });
   await conn.sendJSON({ t: 'pair-i', eph: e.pub.toString('base64'), n: n.toString('base64') });
   await assert.rejects(conn.recv(2000));
@@ -154,6 +154,45 @@ test('pairing v2 rejects a reveal that does not match its commitment, and one th
   await assert.rejects(I.svc.pairWith({ host: '127.0.0.1', port: fake2.address().port, promptCode: async () => '000000' }), /before ours|bad pair/);
   assert.equal(I.svc.listPeers().length, 0);
   fake.close(); fake2.close();
+  await stop(R, I);
+});
+
+test('a v2 initiator pairs with a v1 responder (no restart: its commitment is the v1 hash), then syncs as v1', async () => {
+  const R = device('R', { protocolVersion: 1 }); const I = device('I');
+  const rec = await recordPlain(() => pair(R, I));
+  const plain = rec.filter((m) => /^pair/.test(m.t)).map((m) => m.t);
+  assert.deepEqual(plain.slice(0, 3), ['pair-commit', 'pair-r', 'pair-i']);
+  assert.equal(rec.find((m) => m.t === 'pair-commit').v, 2, 'the initiator still announces v2');
+  assert.ok(!('max' in rec.find((m) => m.t === 'pair-r')), 'a v1 responder does not mark its reveal');
+  assert.equal(I.svc.peerProtocol(R.svc.deviceId), 1);
+  fs.writeFileSync(R.memoryPath, line('likes tea'));
+  await I.svc.syncWith(R.svc.deviceId);
+  assert.match(mem(I), /likes tea/);
+  await stop(R, I);
+});
+
+test('a v2 responder told nothing of v2 marks its reveal max:2; a v2 initiator refuses that (downgrade refused), a v1 initiator is served', async () => {
+  const R = device('R'); await R.svc.start();
+  // a v2 initiator whose announcement was stripped on the way: the responder answers v1-style with max:2
+  R.svc.openPairing({ onCode: () => {}, approve: async () => '000000' });
+  const sock = net.connect({ host: '127.0.0.1', port: R.svc.port }); await new Promise((r) => sock.once('connect', r));
+  const conn = new C.Conn(sock);
+  const e = C.newEphemeral(); const n = Buffer.alloc(16, 3);
+  await conn.sendJSON({ t: 'pair-commit', c: C.sha256(e.pub, n).toString('base64') });
+  const reply = await conn.recvJSON(5000);
+  assert.equal(reply.t, 'pair-r'); assert.equal(reply.max, 2);
+  conn.close();
+  // a real v2 initiator that receives such a reply aborts before revealing
+  const fake = net.createServer(async (s) => {
+    const fc = new C.Conn(s);
+    try { await fc.recvJSON(5000); await fc.sendJSON({ t: 'pair-r', eph: C.newEphemeral().pub.toString('base64'), n: Buffer.alloc(16, 9).toString('base64'), max: 2 }); await fc.recvJSON(1000); }
+    catch { /* closed: the initiator never revealed */ } finally { setTimeout(() => s.destroy(), 100); }
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const I = device('I');
+  await assert.rejects(I.svc.pairWith({ host: '127.0.0.1', port: fake.address().port, promptCode: async () => '000000' }), /downgrade refused/);
+  assert.equal(I.svc.listPeers().length, 0);
+  fake.close();
   await stop(R, I);
 });
 

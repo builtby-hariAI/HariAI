@@ -113,6 +113,111 @@
       }
     ]
   },
+  "pairingNegotiation": [
+    {
+      "name": "v2 initiator, v2 responder",
+      "initiatorVersion": 2,
+      "responderVersion": 2,
+      "outcome": "paired",
+      "agreed": 2,
+      "plain": [
+        {
+          "t": "pair-commit",
+          "keys": "c,t,v",
+          "v": 2
+        },
+        {
+          "t": "pair-commit-r",
+          "keys": "c,t,v",
+          "v": 2
+        },
+        {
+          "t": "pair-i",
+          "keys": "eph,n,t"
+        },
+        {
+          "t": "pair-r",
+          "keys": "eph,n,t"
+        }
+      ]
+    },
+    {
+      "name": "v2 initiator, v1 responder (falls back, no restart)",
+      "initiatorVersion": 2,
+      "responderVersion": 1,
+      "outcome": "paired",
+      "agreed": 1,
+      "plain": [
+        {
+          "t": "pair-commit",
+          "keys": "c,t,v",
+          "v": 2
+        },
+        {
+          "t": "pair-r",
+          "keys": "eph,n,t"
+        },
+        {
+          "t": "pair-i",
+          "keys": "eph,n,t"
+        }
+      ]
+    },
+    {
+      "name": "v1 initiator, v2 responder",
+      "initiatorVersion": 1,
+      "responderVersion": 2,
+      "outcome": "paired",
+      "agreed": 1,
+      "plain": [
+        {
+          "t": "pair-commit",
+          "keys": "c,t"
+        },
+        {
+          "t": "pair-r",
+          "keys": "eph,max,n,t",
+          "max": 2
+        },
+        {
+          "t": "pair-i",
+          "keys": "eph,n,t"
+        }
+      ]
+    },
+    {
+      "name": "v1 initiator, v1 responder",
+      "initiatorVersion": 1,
+      "responderVersion": 1,
+      "outcome": "paired",
+      "agreed": 1,
+      "plain": [
+        {
+          "t": "pair-commit",
+          "keys": "c,t"
+        },
+        {
+          "t": "pair-r",
+          "keys": "eph,n,t"
+        },
+        {
+          "t": "pair-i",
+          "keys": "eph,n,t"
+        }
+      ]
+    },
+    {
+      "name": "announcement stripped: v2 responder answers v1-style and marks max:2",
+      "plain": [
+        {
+          "t": "pair-r",
+          "keys": "eph,max,n,t",
+          "max": 2
+        }
+      ],
+      "initiatorRule": "a v2 initiator that receives pair-r with max:2 aborts with \"downgrade refused\" before it reveals (also with requireV2Pairing: any pair-r aborts)"
+    }
+  ],
   "brainNullId": [
     {
       "name": "missing id",
