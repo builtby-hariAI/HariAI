@@ -289,13 +289,17 @@ test('delete via deleteNote on the satellite reaches the hub; an edit made after
   await stop(H);
 });
 
-test('without extensions deletes are not announced: the note comes back (spec 1 behaviour)', async () => {
+test('without extensions a delete is still kept and honored locally (the note does not come back), but it is not announced', async () => {
   const H = device('H'); const S = device('S');
   await pair(H, S);
   note(H, 'a.md', 'one'); await syncBA(H, S);
   fs.rmSync(path.join(H.notesDir, 'a.md'));
   await syncBA(H, S);
-  assert.equal(has(H, 'a.md'), true);
+  assert.equal(has(H, 'a.md'), false, 'the peer still has it, but it must not be fetched back');
+  assert.ok(stateOf(H).notes['a.md'] && stateOf(H).notes['a.md'].d > 0, 'tombstone kept');
+  assert.equal(has(S, 'a.md'), true, 'spec 1 does not announce the delete');
+  await syncBA(H, S);
+  assert.equal(has(H, 'a.md'), false);
   await stop(H);
 });
 

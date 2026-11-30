@@ -189,7 +189,9 @@ function createSyncService(opts) {
     try { onWipe(); } catch { /* host hook */ }
   }
 
-  // ---------- deletes: tombstones + Trash (extensions only) ----------
+  // ---------- deletes: tombstones + Trash ----------
+  // Tombstones are always kept and honored locally (otherwise a delete comes back from a peer that still has the file);
+  // only SENDING them to a v1 peer, wipe and unpair stay behind `extensions`.
   const factKeys = (text) => parseMemory(text).entries.map(factKey);
   // Returns how many deletes were held back instead of announced.
   function detectLocalDeletes(v2 = false) {
@@ -230,7 +232,6 @@ function createSyncService(opts) {
   }
   // Drop manifest entries the peer still has but we know were deleted; a newer remote edit revokes the delete.
   function reconcileRemote(remote) {
-    if (!extensions) return remote;
     for (const [p, R] of Object.entries(remote)) {
       const T = tombs.activeNote(p);
       if (!T) continue;
@@ -241,7 +242,7 @@ function createSyncService(opts) {
   }
   // A peer's tombstone batch that would delete a lot of our facts (over HELD_MAX, or half) is held, not applied: the person confirms.
   function mergeMem(localText, remoteText, summary) {
-    let r = mergeMemoryDetailed(localText, remoteText, extensions ? tombs.s.memory : {});
+    let r = mergeMemoryDetailed(localText, remoteText, tombs.s.memory);
     const had = new Set(factKeys(localText));
     const removed = r.removed.filter((e) => had.has(factKey(e)));
     if (removed.length && looksLikeMassDelete(removed.length, had.size, factKeys(r.text).length === 0)) {
@@ -271,7 +272,7 @@ function createSyncService(opts) {
   async function runInitiator(ch, peer) {
     const summary = newSummary();
     const p = plan(peer);
-    if (p.sens && extensions) summary.deletesHeld += detectLocalDeletes();
+    if (p.sens) summary.deletesHeld += detectLocalDeletes();
     const localMem = readMemory();
     const local = notesSync.buildManifest(notesDir);
     const offer = { t: 'offer', memory: p.sens ? localMem : '', manifest: p.sens ? local : {}, settings: localSettings() };
@@ -281,8 +282,8 @@ function createSyncService(opts) {
     if (extensions && (r.t === 'wipe' || r.t === 'unpair')) { await applyControl(ch, peer, r.t); return { ...summary, ended: r.t }; }
     if (r.t !== 'reply' || typeof r.memory !== 'string' || r.memory.length > MAX_MEMORY) throw new Error('bad reply');
     summary.settingsApplied = applySettingsFrom(r.settings);
-    if (p.sens && extensions) tombs.mergeIn(r.tombs);
-    if (p.useNotes && extensions) summary.deletesHeld += applyNoteTombs();
+    if (p.sens) tombs.mergeIn(r.tombs);
+    if (p.useNotes) summary.deletesHeld += applyNoteTombs();
     // Re-read right before merging (all synchronous, so nothing can interleave): a fact saved while we waited for the peer must survive.
     if (p.useMem) summary.memoryChanged = writeMemory(mergeMem(readMemory(), r.memory, summary));
     const localNow = p.useNotes ? notesSync.buildManifest(notesDir) : {};
@@ -299,11 +300,11 @@ function createSyncService(opts) {
     const summary = newSummary();
     if (typeof o.memory !== 'string' || o.memory.length > MAX_MEMORY) throw new Error('bad offer');
     const p = plan(peer);
-    if (p.sens && extensions) summary.deletesHeld += detectLocalDeletes();
+    if (p.sens) summary.deletesHeld += detectLocalDeletes();
     const mySettings = localSettings();
     summary.settingsApplied = applySettingsFrom(o.settings);
-    if (p.sens && extensions) tombs.mergeIn(o.tombs);
-    if (p.useNotes && extensions) summary.deletesHeld += applyNoteTombs();
+    if (p.sens) tombs.mergeIn(o.tombs);
+    if (p.useNotes) summary.deletesHeld += applyNoteTombs();
     let merged = '';
     if (p.useMem) { merged = mergeMem(readMemory(), o.memory, summary); summary.memoryChanged = writeMemory(merged); }
     const remote = p.useNotes ? reconcileRemote(notesSync.cleanManifest(o.manifest)) : {};
@@ -657,7 +658,7 @@ function createSyncService(opts) {
   // has sent its own commitment (responder) or its own reveal (initiator) arrived early: abort. Then the 6 digits are derived
   // from the whole transcript and shown on BOTH devices; the person confirms on both (see below).
   const pairCommit = (label, eph, n) => C.sha256(Buffer.from(label), eph, n);
-  const pendingFrames = (conn) => conn.queue.length > 0 || conn.buf.length > 0;
+  const pendingFrames = (conn) => conn.queue.length > 0 || conn.have > 0;
   async function handlePairV2(conn, first, pw) {
     const crypto = require('node:crypto');
     const cI = unb64(first.c, 32);

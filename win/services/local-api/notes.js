@@ -2,6 +2,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { isSafePath } = require('./safe-name');
 
 const EXT = new Set(['.md', '.txt']);
 const MAX_NOTE_BYTES = 2 * 1024 * 1024;
@@ -13,6 +14,7 @@ function safeRelPath(rel) {
   if (rel.includes('\\') || rel.startsWith('/') || /^[a-zA-Z]:/.test(rel)) return null;
   const parts = rel.split('/');
   if (parts.some((p) => p === '' || p === '.' || p === '..' || p.startsWith('.'))) return null;
+  if (!isSafePath(rel)) return null;
   if (!EXT.has(path.extname(rel).toLowerCase())) return null;
   return parts.join('/');
 }

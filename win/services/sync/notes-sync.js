@@ -8,6 +8,9 @@ const crypto = require('node:crypto');
 const { listNotes, safeRelPath, resolveNote, MAX_NOTE_BYTES } = require('../local-api/notes');
 const { vvBump, vvCompare, vvMerge } = require('./hlc');
 
+class NoteSyncError extends Error {
+  constructor(code, message) { super(message || code); this.name = 'NoteSyncError'; this.code = code; }
+}
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 function buildManifest(dir) {
@@ -19,12 +22,16 @@ function buildManifest(dir) {
   return out;
 }
 
+// Strict, no coercion: h must be a string hash, m and s must already be numbers (a string "5" or null is rejected, not converted).
+const validMeta = (p, v) => !!safeRelPath(p) && !!v && typeof v === 'object' && typeof v.h === 'string' && /^[0-9a-f]{64}$/.test(v.h)
+  && typeof v.m === 'number' && Number.isFinite(v.m) && typeof v.s === 'number' && v.s >= 0 && v.s <= MAX_NOTE_BYTES;
+
 // Never trust the remote manifest: validate paths, sizes and hash shape.
 function cleanManifest(m) {
   const out = {};
   if (!m || typeof m !== 'object') return out;
   for (const [p, v] of Object.entries(m)) {
-    if (!safeRelPath(p) || !v || !/^[0-9a-f]{64}$/.test(v.h) || !Number.isFinite(v.m) || !(v.s >= 0 && v.s <= MAX_NOTE_BYTES)) continue;
+    if (!validMeta(p, v)) continue;
     out[p] = { h: v.h, m: Math.floor(v.m), s: v.s };
   }
   return out;
@@ -66,8 +73,9 @@ function writeAtomic(dir, rel, buf, mtimeMs) {
 
 // Apply one received file. Returns what happened.
 function applyFile(dir, rel, content, remoteMeta, local, base, names) {
-  if (!safeRelPath(rel) || content.length > MAX_NOTE_BYTES) return 'rejected';
-  if (sha(content) !== remoteMeta.h) return 'rejected';
+  if (!safeRelPath(rel)) throw new NoteSyncError('unsafe_path', 'unsafe note path');
+  if (!Buffer.isBuffer(content) || content.length > MAX_NOTE_BYTES) throw new NoteSyncError('too_large', 'note too large');
+  if (!remoteMeta || sha(content) !== remoteMeta.h) throw new NoteSyncError('hash_mismatch', 'note content does not match its hash');
   const L = local[rel];
   if (!L || base[rel] === L.h) { writeAtomic(dir, rel, content, remoteMeta.m); return 'updated'; }
   // Conflict: both changed since the last sync.
@@ -127,7 +135,7 @@ function cleanManifestV2(m) {
   if (!m || typeof m !== 'object') return out;
   for (const [p, v] of Object.entries(m)) {
     const vv = v && cleanVV(v.vv);
-    if (!vv || !safeRelPath(p) || !/^[0-9a-f]{64}$/.test(v.h) || !Number.isFinite(v.m) || !(v.s >= 0 && v.s <= MAX_NOTE_BYTES)) continue;
+    if (!vv || !validMeta(p, v)) continue;
     out[p] = { h: v.h, m: Math.floor(v.m), s: v.s, vv };
   }
   return out;
@@ -151,8 +159,9 @@ function mergeEqualVV(local, remote, versions) {
   }
 }
 function applyFileV2(dir, rel, content, remoteMeta, local, names, versions) {
-  if (!safeRelPath(rel) || content.length > MAX_NOTE_BYTES) return 'rejected';
-  if (sha(content) !== remoteMeta.h) return 'rejected';
+  if (!safeRelPath(rel)) throw new NoteSyncError('unsafe_path', 'unsafe note path');
+  if (!Buffer.isBuffer(content) || content.length > MAX_NOTE_BYTES) throw new NoteSyncError('too_large', 'note too large');
+  if (!remoteMeta || sha(content) !== remoteMeta.h) throw new NoteSyncError('hash_mismatch', 'note content does not match its hash');
   const L = local[rel];
   const cmp = L ? vvCompare(L.vv, remoteMeta.vv) : 'before';
   if (cmp === 'after') return 'kept';
@@ -173,5 +182,5 @@ function applyFileV2(dir, rel, content, remoteMeta, local, names, versions) {
   return 'conflict';
 }
 
-module.exports = { buildManifest, cleanManifest, planWants, applyFile, conflictName, localWins, sha,
+module.exports = { NoteSyncError, buildManifest, cleanManifest, planWants, applyFile, conflictName, localWins, sha,
   NoteVersions, buildManifestV2, cleanManifestV2, planWantsV2, mergeEqualVV, applyFileV2 };

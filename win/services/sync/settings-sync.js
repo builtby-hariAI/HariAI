@@ -2,6 +2,7 @@
 'use strict';
 // Settings sync: only keys on an explicit allowlist, per-key last-writer-wins.
 // Anything that smells like a secret, log or model is refused even if someone allowlists it.
+const { isSafeSegment } = require('../local-api/safe-name');
 const DEFAULT_ALLOWLIST = ['theme', 'accent', 'showBuiltByHari', 'locale', 'launchPad'];
 const FORBIDDEN = /token|secret|password|key|log|model|path|dir|auth/i;
 
@@ -13,7 +14,7 @@ function sane(v, now = Date.now()) {
 }
 
 function allowed(allowlist, k) {
-  return allowlist.includes(k) && !FORBIDDEN.test(k);
+  return allowlist.includes(k) && !FORBIDDEN.test(k) && isSafeSegment(k);
 }
 
 // settings shape: { key: { value, updatedAt(ms) } }

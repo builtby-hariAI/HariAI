@@ -8,6 +8,7 @@
 // date is later than the day it was deleted (a deliberate re-add wins). Dates are whole days, so
 // a re-add on the same day as the delete loses; use restore (which revokes the tombstone) instead.
 const { parseMemory, formatEntry } = require('../local-api/memory');
+const { isCleanText } = require('../local-api/safe-name');
 
 const RANK = { owner: 3, claude: 2, local: 1 };
 // Spec (memory-and-actions.md): only U+0020 and U+0009 are trimmed/collapsed (NBSP is an ordinary character), and every
@@ -26,6 +27,11 @@ function better(a, b) {
 function mergeMemoryDetailed(localText, remoteText, tombs = {}) {
   const L = parseMemory(localText);
   const R = parseMemory(remoteText);
+  // Control characters (NUL etc.) never merge in from a peer: drop those entries and lines.
+  for (const side of [L, R]) {
+    side.entries = side.entries.filter((e) => isCleanText(e.fact));
+    side.other = side.other.filter(isCleanText);
+  }
   const byKey = new Map();
   for (const e of [...L.entries, ...R.entries]) {
     const k = key(e);
