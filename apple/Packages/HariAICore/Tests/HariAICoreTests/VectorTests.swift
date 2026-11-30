@@ -209,8 +209,10 @@ final class BrainVectorTests: XCTestCase {
                 input["messages"] = .array(Array(repeating: .object(["role": .string(g["role"]?.string ?? "user"), "content": .string(content)]), count: Int(num(g["count"]))))
                 input["messagesGenerated"] = nil
             }
-            // The generator dropped `system` from this input (it only kept a size summary); the rule under test is a 100001-character system.
-            if name == "system too long" { input["system"] = .string(String(repeating: "s", count: 100_001)) }
+            if let g = input["systemGenerated"] {
+                input["system"] = .string(String(repeating: g["char"]?.string ?? "s", count: Int(num(g["count"]))))
+                input["systemGenerated"] = nil
+            }
             let result = await svc.parseBrainReq(.object(input))
             let e = c["expect"]!
             switch result {

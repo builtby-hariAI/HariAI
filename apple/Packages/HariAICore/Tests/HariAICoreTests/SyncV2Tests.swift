@@ -205,7 +205,7 @@ final class SyncV2Tests: XCTestCase {
     }
 
     private func commitI(_ e: SyncCrypto.Ephemeral, _ n: Data) -> JSONValue {
-        .object(["t": .string("pair-commit"), "v": .number(2), "c": b64(SyncCrypto.sha256(Data("hariai-pair2-I".utf8), e.pub, n))])
+        .object(["t": .string("pair-commit"), "v": .number(2), "c": b64(SyncCrypto.sha256(e.pub, n))])
     }
 
     func testResponderRejectsMismatchedEarlyAndMisplacedReveals() async throws {
@@ -263,6 +263,53 @@ final class SyncV2Tests: XCTestCase {
         // a commitment, then a matching reveal after ours, then nothing wrong: it fails only at the digits (no pairing without the right code)
         let fine = await attempt([(commitR, 1), (right, 2)])
         XCTAssertEqual(fine as? SyncError, .codeMismatch)
+    }
+
+    func testV2InitiatorPairsWithAV1ResponderWithoutRestart() async throws {
+        let v1 = device("OLD", protocolVersion: 1), v2 = device("NEW")
+        let rec = Recorder(); rec.start()
+        try await pair(v2, into: v1)
+        let frames = rec.stop().filter { ($0["t"]?.string ?? "").hasPrefix("pair-") && $0["t"]?.string != "pair-ok" }
+        XCTAssertEqual(frames.map { $0["t"]?.string }, ["pair-commit", "pair-r", "pair-i"])
+        XCTAssertEqual(frames[0]["v"]?.number, 2, "the initiator still announces v2")
+        XCTAssertNil(frames[1]["max"], "a v1 responder never marks its reveal")
+        XCTAssertNil(v2.store.peer(v1.store.selfID)?.proto)
+        try v1.memory.write(memLine("likes tea", "2026-11-01"))
+        _ = try await v2.service.sync(with: v1.store.selfID)
+        XCTAssertTrue(v2.memory.read().contains("likes tea"))
+    }
+
+    func testV2ResponderMarksV1StyleRevealAndV2InitiatorRefusesIt() async throws {
+        // a v2 responder that is not told v2 (a v1 initiator, or an announcement removed on the way) marks its reveal max:2
+        let r = device("R")
+        try await r.service.openPairing(onCode: { _ in }, enterCode: { _ in "000000" })
+        let (a, b) = MemoryConnection.pair()
+        let e = SyncCrypto.Ephemeral()
+        try await a.sendJSON(.object(["t": .string("pair-commit"), "c": b64(SyncCrypto.sha256(e.pub, Data(repeating: 3, count: 16)))]))
+        await r.service.handleIncoming(b)
+        let reply = try await a.recvJSON(timeout: 2)
+        XCTAssertEqual(reply["t"]?.string, "pair-r"); XCTAssertEqual(reply["max"]?.number, 2)
+        // a v2 initiator that gets such a reply aborts before it reveals
+        let fake: JSONValue = .object(["t": .string("pair-r"), "eph": b64(SyncCrypto.Ephemeral().pub), "n": b64(Data(repeating: 9, count: 16)), "max": .number(2)])
+        let conn = ScriptedConnection([(fake, 1)])
+        let istore = SyncStore(dir: tempDir("v2-dg"), deviceName: "I", secrets: InMemorySecretStore())
+        let svc = SyncService(store: istore,
+                              config: SyncService.Config(memory: MemoryStore(url: tempDir("v2dm").appendingPathComponent("m.md")),
+                                                          notes: NotesStore(dir: tempDir("v2dn")),
+                                                          settings: SettingsStoreSyncAdapter(store: SettingsStore(url: nil))),
+                              enabled: true, connector: { _, _ in conn })
+        do { _ = try await svc.pair(host: "x", promptCode: { "000000" }); XCTFail("expected a refusal") }
+        catch { XCTAssertEqual(error as? SyncError, .badMessage("downgrade refused: both devices speak v2")) }
+        XCTAssertTrue(istore.listPeers().isEmpty)
+    }
+
+    func testPairingNegotiationVectors() throws {
+        let v = try VectorFiles.load("wire-v2.json")
+        let n = v["pairingNegotiation"]?.array ?? []
+        XCTAssertEqual(n.count, 5)
+        XCTAssertEqual(n.map { ($0["plain"]?.array ?? []).compactMap { $0["t"]?.string }.joined(separator: ",") },
+                       ["pair-commit,pair-commit-r,pair-i,pair-r", "pair-commit,pair-r,pair-i", "pair-commit,pair-r,pair-i", "pair-commit,pair-r,pair-i", "pair-r"])
+        XCTAssertEqual(n[4]["plain"]?.array?.first?["max"]?.number, 2)
     }
 
     func testRequireV2PairingRefusesAV1Responder() async throws {

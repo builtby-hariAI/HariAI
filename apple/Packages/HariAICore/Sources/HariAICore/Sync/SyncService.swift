@@ -1076,7 +1076,10 @@ public actor SyncService {
         let commit = try unb64(first["c"], len: 32)
         let eph = SyncCrypto.Ephemeral()
         let nR = SyncCrypto.randomBytes(16)
-        try await conn.sendJSON(.object(["t": .string("pair-r"), "eph": b64(eph.pub), "n": b64(nR)]))
+        // `max: 2` tells a v2 initiator that this responder speaks v2 (it was not told the initiator does): the initiator refuses the downgrade.
+        var reveal: [String: JSONValue] = ["t": .string("pair-r"), "eph": b64(eph.pub), "n": b64(nR)]
+        if config.protocolVersion >= 2 { reveal["max"] = .number(2) }
+        try await conn.sendJSON(.object(reveal))
         let m = try await conn.recvJSON(timeout: 10)
         let ephI = try unb64(m["eph"], len: 32), nI = try unb64(m["n"], len: 16)
         guard m["t"]?.string == "pair-i", SyncCrypto.safeEqual(SyncCrypto.sha256(ephI, nI), commit) else { throw SyncError.badMessage("commitment mismatch") }
@@ -1088,6 +1091,9 @@ public actor SyncService {
                                       pairKey: SyncCrypto.hkdf(secret, salt: t, info: Data("hariai-pairkey".utf8)), proto: nil)
     }
 
+    /// Pairing negotiation: the version is announced in the first frame (`v: 2`) and the initiator's commitment is the v1 hash
+    /// sha256(eph || n), so a v1 responder verifies it and no restart is needed. A v2 responder that was not told `v: 2` answers
+    /// v1-style but marks its reveal `max: 2`; a v2 initiator refuses that reply (downgrade refused).
     /// Pairing v2, responder side: I -> R pair-commit; R -> I pair-commit-r; I -> R pair-i (reveal); R verifies it against the
     /// commitment, then R -> I pair-r (reveal). A reveal that does not match its commitment, or that is already waiting before we
     /// sent our own commitment, aborts the pairing.
@@ -1100,7 +1106,7 @@ public actor SyncService {
         let m = try await conn.recvJSON(timeout: 10)
         guard m["t"]?.string == "pair-i" else { throw SyncError.badMessage("bad pair message") }
         let ephI = try unb64(m["eph"], len: 32), nI = try unb64(m["n"], len: 16)
-        guard SyncCrypto.safeEqual(pairCommit("hariai-pair2-I", ephI, nI), cI) else { throw SyncError.badMessage("commitment mismatch") }
+        guard SyncCrypto.safeEqual(SyncCrypto.sha256(ephI, nI), cI) else { throw SyncError.badMessage("commitment mismatch") }
         try await conn.sendJSON(.object(["t": .string("pair-r"), "eph": b64(eph.pub), "n": b64(nR)]))
         let t = ephI + nI + eph.pub + nR
         let secret = try SyncCrypto.dh(eph.privateKey, ephI)
@@ -1150,7 +1156,7 @@ public actor SyncService {
         let nI = SyncCrypto.randomBytes(16)
         let v2 = config.protocolVersion >= 2
         try await conn.sendJSON(v2
-            ? .object(["t": .string("pair-commit"), "v": .number(2), "c": b64(pairCommit("hariai-pair2-I", eph.pub, nI))])
+            ? .object(["t": .string("pair-commit"), "v": .number(2), "c": b64(SyncCrypto.sha256(eph.pub, nI))])
             : .object(["t": .string("pair-commit"), "c": b64(SyncCrypto.sha256(eph.pub, nI))]))
         let r = try await conn.recvJSON(timeout: 10)
         let ephR: Data, nR: Data
@@ -1168,6 +1174,7 @@ public actor SyncService {
         } else {
             // A v1 peer answers with its reveal at once (it does not commit). Allowed unless this device requires v2.
             guard r["t"]?.string == "pair-r", !config.requireV2Pairing else { throw SyncError.badMessage("bad pair reply") }
+            if v2, r["max"]?.number == 2 { throw SyncError.badMessage("downgrade refused: both devices speak v2") }
             ephR = try unb64(r["eph"], len: 32); nR = try unb64(r["n"], len: 16)
             try await conn.sendJSON(.object(["t": .string("pair-i"), "eph": b64(eph.pub), "n": b64(nI)]))
         }
