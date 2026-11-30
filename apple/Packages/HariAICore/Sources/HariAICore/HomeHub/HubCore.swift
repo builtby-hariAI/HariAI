@@ -29,6 +29,8 @@ public protocol HubHost: Sendable {
     /// This Mac's Game Mode (PC Manager's flag or the full-screen check). Chat is refused while it is on.
     func isGameMode() async -> Bool
     var appVersion: String { get }
+    /// Role and display name for the unauthenticated `GET /api/hello` discovery hint. Default: standalone, no name.
+    func helloInfo() async -> HubHelloInfo
     /// Advertised in the capabilities answer, for example "memory", "notes", "settings", "brain", "voice".
     func features() async -> [String]
     func controlTargets() async -> [HubTarget]
@@ -43,6 +45,7 @@ public protocol HubHost: Sendable {
 }
 
 extension HubHost {
+    public func helloInfo() async -> HubHelloInfo { HubHelloInfo() }
     public func audit(action: String, target: String, result: String, deviceID: String) async {}
     public func features() async -> [String] { ["brain"] }
     public func controlTargets() async -> [HubTarget] { [] }
@@ -128,6 +131,7 @@ public actor HubCore {
     private var pairLimiter: HubRateLimiter
     private var pairGlobalLimiter: HubRateLimiter
     private var controlLimiter: HubRateLimiter
+    private var helloLimiter = HubRateLimiter(max: HubHello.perMinute)
     private var pairing: (code: String, expires: Int, tries: Int)?
     private var streams = 0
     private var bound: [String] = []
@@ -198,6 +202,7 @@ public actor HubCore {
     // MARK: entry point
 
     public func handle(_ req: HubRequest) async -> HubResponse {
+        if req.path == "/api/hello" { return await hello(req) }
         switch HubAddress.classify(req.remoteAddress, bound: bound, lanMode: config.lanMode,
                                    httpsRequiredForTailnet: config.httpsRequiredForTailnet) {
         case .refuse: return .drop
@@ -213,6 +218,17 @@ public actor HubCore {
         let a = HubAddress.stripV6(req.remoteAddress)
         let tailnetPeer = Tailscale.isTailscaleIP(a) && !bound.contains(a)
         return await api(req, tailnetPeer: tailnetPeer)
+    }
+
+    /// Unauthenticated discovery hint. Only a tailnet peer may ask (a LAN peer only with LAN mode on); everyone else gets nothing.
+    private func hello(_ req: HubRequest) async -> HubResponse {
+        let a = HubAddress.stripV6(req.remoteAddress)
+        guard Tailscale.isTailscaleIP(a) || HubHostPolicy.isTailscaleIPv6(a) || (config.lanMode && Tailscale.isPrivateLAN(a)) else { return .drop }
+        guard req.method == "GET" else { return .error(404, .notFound) }
+        guard helloLimiter.take(a, nowMs: clock()).ok else { return .error(429, .rateLimited) }
+        let pairingOpen = pairing.map { clock() <= $0.expires } ?? false
+        let open = await pairingSessions.isOpen(now: clock()) || pairingOpen
+        return .json(200, HubHello.reply(await host.helloInfo(), pairingOpen: open))
     }
 
     private func api(_ req: HubRequest, tailnetPeer: Bool) async -> HubResponse {

@@ -58,6 +58,7 @@ actor HubPairing {
         window = Window(onCode: onCode, approve: approve, expires: expires)
     }
     func close() { window = nil; sessions.removeAll() }
+    func isOpen(now: Int) -> Bool { guard let w = window else { return false }; return now <= w.expires }
 
     func commit(_ c: Data, now: Int) -> (sid: String, eph: Data, n: Data)? {
         // A stranger's bad or late commit must not burn the window the person at the keyboard just opened:
