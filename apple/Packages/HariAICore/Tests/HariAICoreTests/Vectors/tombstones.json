@@ -1,0 +1,214 @@
+{
+  "spec": 1,
+  "ttlMs": 7776000000,
+  "maxPerMessage": 500,
+  "maxTotal": 20000,
+  "mergeIn": [
+    {
+      "name": "valid entries, fractional ms floored, bad hash dropped",
+      "now": 1800000000000,
+      "local": {},
+      "remote": {
+        "notes": {
+          "a.md": {
+            "d": 1000.9,
+            "r": 0,
+            "h": "abababababababababababababababababababababababababababababababab"
+          },
+          "b.md": {
+            "d": 5,
+            "r": 0,
+            "h": "zz"
+          }
+        },
+        "memory": {
+          "likes tea": {
+            "d": 7,
+            "r": 9
+          }
+        }
+      },
+      "expect": {
+        "notes": {
+          "a.md": {
+            "d": 1000,
+            "r": 0,
+            "h": "abababababababababababababababababababababababababababababababab"
+          },
+          "b.md": {
+            "d": 5,
+            "r": 0,
+            "h": ""
+          }
+        },
+        "memory": {
+          "likes tea": {
+            "d": 7,
+            "r": 9,
+            "h": ""
+          }
+        }
+      }
+    },
+    {
+      "name": "unsafe note paths and bad fact keys rejected",
+      "now": 1800000000000,
+      "local": {},
+      "remote": {
+        "notes": {
+          "../evil.md": {
+            "d": 1,
+            "r": 0
+          },
+          "/abs.md": {
+            "d": 1,
+            "r": 0
+          },
+          "ok.md": {
+            "d": "x"
+          }
+        },
+        "memory": {
+          "": {
+            "d": 1
+          },
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": {
+            "d": 1
+          }
+        }
+      },
+      "expect": {
+        "notes": {},
+        "memory": {}
+      }
+    },
+    {
+      "name": "clock horizon is now + 24h inclusive",
+      "now": 1800000000000,
+      "local": {},
+      "remote": {
+        "notes": {
+          "in.md": {
+            "d": 1800086400000,
+            "r": 0
+          },
+          "out.md": {
+            "d": 1800086400001,
+            "r": 0
+          }
+        },
+        "memory": {}
+      },
+      "expect": {
+        "notes": {
+          "in.md": {
+            "d": 1800086400000,
+            "r": 0,
+            "h": ""
+          }
+        },
+        "memory": {}
+      }
+    },
+    {
+      "name": "merge keeps the larger d, the larger r, and fills a missing hash",
+      "now": 1800000000000,
+      "local": {
+        "notes": {
+          "a.md": {
+            "d": 100,
+            "r": 0,
+            "h": ""
+          }
+        }
+      },
+      "remote": {
+        "notes": {
+          "a.md": {
+            "d": 200,
+            "r": 150,
+            "h": "abababababababababababababababababababababababababababababababab"
+          }
+        },
+        "memory": {}
+      },
+      "expect": {
+        "notes": {
+          "a.md": {
+            "d": 200,
+            "r": 150,
+            "h": "abababababababababababababababababababababababababababababababab"
+          }
+        },
+        "memory": {}
+      }
+    },
+    {
+      "name": "an older remote delete does not move d back",
+      "now": 1800000000000,
+      "local": {
+        "notes": {
+          "a.md": {
+            "d": 300,
+            "r": 0,
+            "h": "abababababababababababababababababababababababababababababababab"
+          }
+        }
+      },
+      "remote": {
+        "notes": {
+          "a.md": {
+            "d": 200,
+            "r": 250
+          }
+        },
+        "memory": {}
+      },
+      "expect": {
+        "notes": {
+          "a.md": {
+            "d": 300,
+            "r": 250,
+            "h": "abababababababababababababababababababababababababababababababab"
+          }
+        },
+        "memory": {}
+      }
+    },
+    {
+      "name": "cap: 500 per message, code-unit order (upper case sorts before lower case)",
+      "now": 1800000000000,
+      "generated": {
+        "notes": {
+          "upper": {
+            "prefix": "A",
+            "from": 1,
+            "to": 250
+          },
+          "lower": {
+            "prefix": "a",
+            "from": 1,
+            "to": 255
+          },
+          "suffix": ".md",
+          "width": 4,
+          "d": 10,
+          "r": 0
+        },
+        "memory": {
+          "a fact": {
+            "d": 10,
+            "r": 0
+          }
+        }
+      },
+      "expect": {
+        "maxPerMessage": 500,
+        "noteCount": 500,
+        "memoryCount": 0,
+        "lastAcceptedNote": "a0250.md",
+        "firstRejectedNote": "a0251.md"
+      }
+    }
+  ]
+}

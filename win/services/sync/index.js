@@ -3,21 +3,37 @@
 // HariAI device sync: opt-in (off by default), LAN/Tailscale only, end-to-end encrypted, no cloud.
 // Syncs memory.md, the notes folder and an allowlist of settings. Never logs, actions.log,
 // tokens or models (there is simply no code path that reads them).
+// Device roles: the hub holds the sensitive data and serves the home brain; satellites cache what
+// they need and are wiped when unpaired. Deletes travel as tombstones (90 days, items go to Trash).
+// Wire format: spec 1 (sync-protocol.md, home-brain.md, device-roles.md), the same messages the Swift side speaks.
+// Tombstones, `wipe` and `unpair` are spec additions and are OFF unless `extensions: true` (Swift: Config.extensions).
+// A role comes ONLY from local records (this device's setting, the role the person recorded for each peer
+// when pairing); no message from a peer can set or change it.
 const net = require('node:net');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const C = require('./crypto');
 const { Store } = require('./store');
-const { mergeMemory } = require('./memory-merge');
+const { mergeMemoryDetailed, factKey } = require('./memory-merge');
+const { Tombstones } = require('./tombstones');
+const roles = require('./roles');
+const brain = require('./brain');
+const { chooseKeychain } = require('./keychain');
 const notesSync = require('./notes-sync');
 const { DEFAULT_ALLOWLIST, filterOut, mergeSettings } = require('./settings-sync');
-const { readMemoryFile } = require('../local-api/memory');
-const { safeRelPath, resolveNote } = require('../local-api/notes');
+const { readMemoryFile, parseMemory } = require('../local-api/memory');
+const { safeRelPath, resolveNote, listNotes } = require('../local-api/notes');
 const discovery = require('./discovery');
 const ts = require('./tailscale');
 
 const DEFAULT_PORT = 47821;
 const MAX_MEMORY = 1024 * 1024;
 const MAX_WANTS = 5000;
+const HELD_MAX = 50; // never announce or apply more deletes than this in one session
+const WIPE_ACK_MS = 120000; // the person answers the confirmation on the satellite while the hub waits
+const FEATURES = ['memory', 'notes', 'settings', 'brain', 'voice', 'pc_manager'];
+const cleanFeatures = (c) => (Array.isArray(c) ? c.filter((x) => typeof x === 'string' && FEATURES.includes(x)).slice(0, 20) : []);
 const b64 = (b) => b.toString('base64');
 const unb64 = (s, len) => {
   const b = Buffer.from(String(s), 'base64');
@@ -27,12 +43,22 @@ const unb64 = (s, len) => {
 const isId = (s) => typeof s === 'string' && /^[0-9a-f]{32}$/.test(s);
 const cleanName = (s) => String(s || 'device').replace(/[^\w .-]/g, '').slice(0, 40) || 'device';
 
-const isPrivateLan = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a);
+const unmap = (a) => String(a || '').replace(/^::ffff:/i, '');
+const isPrivateLan = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(unmap(a));
 function privateLanIps() {
   const out = [];
-  for (const list of Object.values(require('node:os').networkInterfaces())) for (const i of list || []) if (i.family === 'IPv4' && !i.internal && isPrivateLan(i.address)) out.push(i.address);
+  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === 'IPv4' && !i.internal && isPrivateLan(i.address)) out.push(i.address);
   return out;
 }
+
+// Too many things vanishing at once is an unmounted drive or an eviction, not a delete.
+function looksLikeMassDelete(gone, total, nothingLeft) {
+  if (gone === 0) return false;
+  if (gone > HELD_MAX) return true;
+  if (nothingLeft && total >= 2) return true;
+  return total >= 4 && gone * 2 > total;
+}
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 
 function createSyncService(opts) {
   // transport: 'tailscale' (default; listener bound ONLY to this device's Tailscale IP),
@@ -41,13 +67,31 @@ function createSyncService(opts) {
   const { dataDir, deviceName, memoryPath, notesDir, host: explicitHost, transport = 'tailscale', lanIps = privateLanIps,
     lanDiscovery = false, tailscale = {}, createServer = (h) => net.createServer(h), enabled = false,
     port = explicitHost || transport === 'lan' ? 0 : DEFAULT_PORT,
-    settings = { allowlist: DEFAULT_ALLOWLIST, get: () => ({}), apply: () => {} } } = opts;
+    settings = { allowlist: DEFAULT_ALLOWLIST, get: () => ({}), apply: () => {} },
+    // keychain: 'auto' (OS keychain/DPAPI, file fallback), an adapter object, or null (owner-only file).
+    keychain = null, safeStorage = null,
+    extensions = false,                      // spec additions: tombstoned deletes, wipe and unpair notices
+    trasher = null,                          // (absPath) => bool|Promise: move to the system Trash; else files are parked in <sync>/trash/wipe
+    confirmWipe = async () => false,         // a satellite asks the person before a hub's wipe is obeyed; the default says no
+    appVersion = '0.1.0',
+    hubNames = [],                           // device names that always default to hub (e.g. Hari's Mac)
+    cache = { memory: true, notes: true },   // what a satellite keeps; a hub keeps everything
+    provider = null,                         // model provider for the home brain (see brain.js)
+    appOpen = () => true, gameMode = () => false, // the host app reports these
+    advertisedCaps = () => [],               // extra caps-r features: 'voice', 'pc_manager'
+    probes = {},                             // { model(), voice() } -> true/false/undefined, for capability cards
+    onWipe = () => {}, now = Date.now } = opts;
   const allowlist = settings.allowlist || DEFAULT_ALLOWLIST;
-  const store = new Store(dataDir, deviceName);
+  const kc = keychain === 'auto' ? chooseKeychain({ dir: path.join(dataDir, 'sync', 'keys'), safeStorage }) : keychain;
+  const store = new Store(dataDir, deviceName, { keychain: kc });
+  const tombs = new Tombstones(store.dir, now);
+  const brainPeers = new Set(); // one home-brain request at a time per peer
+  let flushing = null;
   let isEnabled = enabled;
   let boundTailscale = false;
+  let boundLan = false;
   let server = null;
-  let pairing = null; // {onCode, approve, timeoutMs}
+  let pairing = null; // {onCode, approve, timeoutMs, peerRole}
   let active = 0;
 
   const requireEnabled = () => { if (!isEnabled) throw new Error('sync_disabled'); };
@@ -94,52 +138,208 @@ function createSyncService(opts) {
       else if (res === 'conflict') summary.conflicts++;
     }
   }
-  function finishBase(peerId) {
-    const base = {};
-    for (const [p, v] of Object.entries(notesSync.buildManifest(notesDir))) base[p] = v.h;
-    store.setBase(peerId, base);
+
+  // ---------- roles (decided from OUR records only) ----------
+  const roleFromName = () => (roles.effectiveRole({ setting: 'auto', auto: 'satellite' }, store.self.name, hubNames) === 'hub' ? 'hub' : null);
+  const role = () => roles.effectiveRole(store.data.role, store.self.name, hubNames);
+  // The role we record for a device we are pairing with: what the person said, else the opposite of ours.
+  const recordedPeerRole = (said) => (roles.ROLES.includes(said) ? said : (role() === 'hub' ? 'satellite' : 'hub'));
+  // Which sensitive categories this device exchanges with a peer in this session (peer.role is our own record).
+  function plan(peer) {
+    const me = role();
+    const sens = roles.sensitiveAllowed(me, peer.role);
+    return { sens, useMem: sens && (me === 'hub' || cache.memory !== false), useNotes: sens && (me === 'hub' || cache.notes !== false) };
+  }
+
+  // ---------- wipe: never a permanent delete ----------
+  // A satellite's cache is only a copy, but it is the person's data: it goes to the system Trash when the host
+  // supplies a `trasher`, otherwise to <sync>/trash/wipe/<ms>/. A file that cannot be moved stays where it is.
+  async function wipeLocal() {
+    const stamp = tombs.parkingFolder(); // one folder per wipe
+    const park = async (abs, rel) => {
+      if (!fs.existsSync(abs)) return;
+      if (trasher) { try { if (await trasher(abs)) return; } catch { /* park instead */ } }
+      const dest = path.join(stamp, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      try { fs.renameSync(abs, dest); } catch { try { fs.copyFileSync(abs, dest); fs.unlinkSync(abs); } catch { /* stays where it is */ } }
+    };
+    await park(memoryPath, 'memory/' + path.basename(memoryPath));
+    await park(memoryPath + '.bak', 'memory/' + path.basename(memoryPath) + '.bak');
+    for (const n of listNotes(notesDir)) {
+      const abs = resolveNote(notesDir, n.path);
+      if (abs) await park(abs, 'notes/' + n.path);
+    }
+    tombs.resetKeepingTrash();
+    try { onWipe(); } catch { /* host hook */ }
+  }
+
+  // ---------- deletes: tombstones + Trash (extensions only) ----------
+  const factKeys = (text) => parseMemory(text).entries.map(factKey);
+  // Returns how many deletes were held back instead of announced.
+  function detectLocalDeletes() {
+    let held = 0;
+    // A missing or unreadable notes folder never produces tombstones.
+    if (isDir(notesDir)) {
+      const cur = notesSync.buildManifest(notesDir);
+      const seen = tombs.s.seenNotes;
+      const gone = Object.keys(seen).filter((p) => !cur[p] && !tombs.activeNote(p));
+      if (looksLikeMassDelete(gone.length, Object.keys(seen).length, Object.keys(cur).length === 0)) held += gone.length;
+      else for (const p of gone) tombs.markNoteDeleted(p, seen[p]);
+    }
+    const keys = new Set(factKeys(readMemory()));
+    const seenFacts = tombs.s.seenFacts;
+    const goneFacts = seenFacts.filter((k) => !keys.has(k) && !tombs.activeFact(k));
+    if (looksLikeMassDelete(goneFacts.length, seenFacts.length, keys.size === 0)) held += goneFacts.length;
+    else for (const k of goneFacts) tombs.markFactDeleted(k);
+    tombs.save();
+    return held;
+  }
+  // Files with an active tombstone go to Trash; a file edited after the delete wins and revokes it.
+  // At most HELD_MAX files, and never more than half of the notes at once. Returns how many were held back.
+  function applyNoteTombs() {
+    const due = [];
+    for (const [p, T] of Object.entries(tombs.s.notes)) {
+      if (!tombs.activeNote(p)) continue;
+      const abs = resolveNote(notesDir, p);
+      if (!abs) continue;
+      if (notesSync.sha(fs.readFileSync(abs)) === T.h || Math.floor(fs.statSync(abs).mtimeMs) <= T.d) due.push(p);
+      else tombs.revoke('notes', p);
+    }
+    const total = listNotes(notesDir).length;
+    if (looksLikeMassDelete(due.length, total, due.length >= total)) { tombs.save(); return due.length; }
+    for (const p of due) tombs.trashNote(notesDir, p);
+    tombs.save();
+    return 0;
+  }
+  // Drop manifest entries the peer still has but we know were deleted; a newer remote edit revokes the delete.
+  function reconcileRemote(remote) {
+    if (!extensions) return remote;
+    for (const [p, R] of Object.entries(remote)) {
+      const T = tombs.activeNote(p);
+      if (!T) continue;
+      if (R.h === T.h || R.m <= T.d) delete remote[p];
+      else tombs.revoke('notes', p);
+    }
+    return remote;
+  }
+  function mergeMem(localText, remoteText) {
+    const r = mergeMemoryDetailed(localText, remoteText, extensions ? tombs.s.memory : {});
+    const had = new Set(factKeys(localText));
+    for (const e of r.removed) if (had.has(factKey(e))) tombs.trashFact(e);
+    for (const k of r.revived) tombs.revoke('memory', k);
+    return r.text;
+  }
+  function finishBase(peerId, p) {
+    if (p.useNotes) {
+      const base = {}; const seen = {};
+      for (const [rel, v] of Object.entries(notesSync.buildManifest(notesDir))) { base[rel] = v.h; seen[rel] = v.h; }
+      store.setBase(peerId, base);
+      tombs.s.seenNotes = seen;
+    }
+    if (p.useMem) tombs.s.seenFacts = factKeys(readMemory());
+    tombs.save();
     store.touchPeer(peerId, { lastSync: new Date().toISOString() });
   }
 
+  const newSummary = () => ({ memoryChanged: false, notesUpdated: 0, conflicts: 0, settingsApplied: 0, deletesHeld: 0 });
+
   // ---------- sync protocol (runs inside an authenticated SecureChannel) ----------
+  // Spec 1 messages: offer {memory, manifest, settings}, reply {memory, manifest, settings, want}, want, file, end.
+  // `tombs` rides along only with extensions. No role, no capabilities, no "sensitive" flag: those are decided locally.
   async function runInitiator(ch, peer) {
-    const summary = { memoryChanged: false, notesUpdated: 0, conflicts: 0, settingsApplied: 0 };
+    const summary = newSummary();
+    const p = plan(peer);
+    if (p.sens && extensions) summary.deletesHeld += detectLocalDeletes();
     const localMem = readMemory();
     const local = notesSync.buildManifest(notesDir);
-    await ch.send({ t: 'offer', memory: localMem, manifest: local, settings: localSettings() });
+    const offer = { t: 'offer', memory: p.sens ? localMem : '', manifest: p.sens ? local : {}, settings: localSettings() };
+    if (extensions && p.sens) offer.tombs = tombs.exportTombs();
+    await ch.send(offer);
     const r = await ch.recv(30000);
+    if (extensions && (r.t === 'wipe' || r.t === 'unpair')) { await applyControl(ch, peer, r.t); return { ...summary, ended: r.t }; }
     if (r.t !== 'reply' || typeof r.memory !== 'string' || r.memory.length > MAX_MEMORY) throw new Error('bad reply');
-    summary.memoryChanged = writeMemory(mergeMemory(localMem, r.memory));
     summary.settingsApplied = applySettingsFrom(r.settings);
-    const remote = notesSync.cleanManifest(r.manifest);
+    if (p.sens && extensions) tombs.mergeIn(r.tombs);
+    if (p.useNotes && extensions) summary.deletesHeld += applyNoteTombs();
+    if (p.useMem) summary.memoryChanged = writeMemory(mergeMem(localMem, r.memory));
+    const localNow = p.useNotes ? notesSync.buildManifest(notesDir) : {};
+    const remote = p.useNotes ? reconcileRemote(notesSync.cleanManifest(r.manifest)) : {};
     const base = store.getBase(peer.id);
-    const myWant = notesSync.planWants(local, remote, base);
-    await ch.send({ t: 'want', paths: myWant });
+    await ch.send({ t: 'want', paths: p.useNotes ? notesSync.planWants(localNow, remote, base) : [] });
     await sendSnapshot(ch, snapshotFiles(r.want));
-    await receiveFiles(ch, remote, local, base, peer.name, summary);
-    finishBase(peer.id);
+    await receiveFiles(ch, remote, localNow, base, peer.name, summary);
+    finishBase(peer.id, p);
     return summary;
   }
 
-  async function runResponder(ch, peer) {
-    const summary = { memoryChanged: false, notesUpdated: 0, conflicts: 0, settingsApplied: 0 };
-    const o = await ch.recv(30000);
-    if (o.t !== 'offer' || typeof o.memory !== 'string' || o.memory.length > MAX_MEMORY) throw new Error('bad offer');
-    const merged = mergeMemory(readMemory(), o.memory);
-    summary.memoryChanged = writeMemory(merged);
+  async function runResponder(ch, peer, o) {
+    const summary = newSummary();
+    if (typeof o.memory !== 'string' || o.memory.length > MAX_MEMORY) throw new Error('bad offer');
+    const p = plan(peer);
+    if (p.sens && extensions) summary.deletesHeld += detectLocalDeletes();
     const mySettings = localSettings();
     summary.settingsApplied = applySettingsFrom(o.settings);
-    const remote = notesSync.cleanManifest(o.manifest);
-    const local = notesSync.buildManifest(notesDir);
+    if (p.sens && extensions) tombs.mergeIn(o.tombs);
+    if (p.useNotes && extensions) summary.deletesHeld += applyNoteTombs();
+    let merged = '';
+    if (p.useMem) { merged = mergeMem(readMemory(), o.memory); summary.memoryChanged = writeMemory(merged); }
+    const remote = p.useNotes ? reconcileRemote(notesSync.cleanManifest(o.manifest)) : {};
+    const local = p.useNotes ? notesSync.buildManifest(notesDir) : {};
     const base = store.getBase(peer.id);
-    await ch.send({ t: 'reply', memory: merged, manifest: local, settings: mySettings, want: notesSync.planWants(local, remote, base) });
+    const reply = { t: 'reply', memory: merged, manifest: local, settings: mySettings, want: p.useNotes ? notesSync.planWants(local, remote, base) : [] };
+    if (extensions && p.sens) reply.tombs = tombs.exportTombs();
+    await ch.send(reply);
     const w = await ch.recv(30000);
     if (w.t !== 'want' || !Array.isArray(w.paths)) throw new Error('bad want');
     const outgoing = snapshotFiles(w.paths);
     await receiveFiles(ch, remote, local, base, peer.name, summary);
     await sendSnapshot(ch, outgoing);
-    finishBase(peer.id);
+    finishBase(peer.id, p);
     return summary;
+  }
+
+  // ---------- unpair / remote wipe (extensions only) ----------
+  // 'wipe' is obeyed only by a satellite, only from the peer WE recorded as hub (never a role the peer claims),
+  // and only after the person says yes on this device. 'unpair' just drops the pairing. Anything else is refused.
+  async function askPerson(fn) {
+    let timer;
+    try {
+      const timeout = new Promise((r) => { timer = setTimeout(() => r(false), WIPE_ACK_MS - 10000); });
+      return (await Promise.race([Promise.resolve().then(fn), timeout])) === true;
+    } catch { return false; } finally { clearTimeout(timer); }
+  }
+  async function applyControl(ch, peer, kind) {
+    if (!extensions) throw new Error('unexpected message');
+    const rec = store.getPeer(peer.id);
+    if (kind === 'wipe') {
+      const ok = role() === 'satellite' && !!rec && rec.role === 'hub' && await askPerson(() => confirmWipe({ peerName: rec.name }));
+      if (!ok) { await ch.send({ t: 'refused' }); return false; }
+      await wipeLocal();
+    }
+    store.removePeer(peer.id);
+    await ch.send({ t: 'ok' });
+    return true;
+  }
+
+  // Try to deliver queued wipe/unpair notices (also happens whenever that peer next connects).
+  function flushPendingWipes() {
+    if (!extensions) return Promise.resolve([]);
+    if (flushing) return flushing;
+    flushing = (async () => {
+      const done = [];
+      for (const peer of store.pending()) {
+        if (!isEnabled || !peer.host || !peer.port) continue;
+        let session;
+        try {
+          session = await openSession(peer, peer.host, peer.port);
+          await session.ch.send({ t: peer.pending });
+          const ack = await session.ch.recv(peer.pending === 'wipe' ? WIPE_ACK_MS : 5000);
+          if (ack.t === 'ok' || ack.t === 'refused') { store.removePeer(peer.id); done.push(peer.id); }
+        } catch { /* offline: stays queued */ } finally { if (session) session.conn.close(); }
+      }
+      return done;
+    })().finally(() => { flushing = null; });
+    return flushing;
   }
 
   // ---------- authenticated session handshake (paired devices) ----------
@@ -153,12 +353,8 @@ function createSyncService(opts) {
     return new C.Conn(sock);
   }
 
-  async function syncWith(peerId, addr = {}) {
-    requireEnabled();
-    const peer = store.getPeer(peerId);
-    if (!peer) throw new Error('unknown_peer');
-    const h = addr.host || peer.host; const p = addr.port || peer.port;
-    if (!h || !p) throw new Error('no_address');
+  // Mutual authentication with the pair key + fresh ephemeral keys; returns the encrypted channel.
+  async function openSession(peer, h, p) {
     const conn = await connect(h, p);
     try {
       const pairKey = unb64(peer.pairKey, 32);
@@ -171,11 +367,72 @@ function createSyncService(opts) {
       if (!C.safeEqual(unb64(r.mac, 32), C.hmac(pairKey, 'R', T))) throw new Error('peer authentication failed');
       await conn.sendJSON({ t: 'auth', mac: b64(C.hmac(pairKey, 'I', T)) });
       const keys = C.sessionKeys(C.dh(eph.privateKey, ephR), pairKey, Buffer.concat([Buffer.from('sync'), T]));
-      const ch = new C.SecureChannel(conn, keys.i2r, keys.r2i);
+      return { conn, ch: new C.SecureChannel(conn, keys.i2r, keys.r2i) };
+    } catch (e) { conn.close(); throw e; }
+  }
+
+  async function syncWith(peerId, addr = {}) {
+    requireEnabled();
+    const peer = store.getPeer(peerId);
+    if (!peer || peer.pending) throw new Error('unknown_peer');
+    const h = addr.host || peer.host; const p = addr.port || peer.port;
+    if (!h || !p) throw new Error('no_address');
+    const { conn, ch } = await openSession(peer, h, p);
+    try {
       const summary = await runInitiator(ch, peer);
-      store.touchPeer(peerId, { host: h, port: p });
+      if (store.getPeer(peerId)) store.touchPeer(peerId, { host: h, port: p });
       return summary;
     } finally { conn.close(); }
+  }
+
+  // ---------- capabilities (device-roles.md): caps / caps-r ----------
+  function capsReply() {
+    const game = !!gameMode();
+    const features = ['memory', 'notes', 'settings'];
+    const hasModel = !!provider;
+    if (hasModel) features.push('brain');
+    const extra = [...(advertisedCaps() || [])];
+    if (probes.voice && probes.voice() === true) extra.push('voice');
+    for (const f of extra) if (['voice', 'pc_manager'].includes(f) && !features.includes(f)) features.push(f);
+    return { t: 'caps-r', spec: 1, role: role(), app_version: String(appVersion).slice(0, 40),
+      brain: { serving: hasModel && !game && !!appOpen(), models: [], busy: brainPeers.size > 0 },
+      game_mode: game, features };
+  }
+  // Ask a paired device what it can do. The answer is cached as the peer's capabilities; it never changes a role.
+  async function queryCaps(peerId) {
+    requireEnabled();
+    const peer = store.getPeer(peerId);
+    if (!peer || peer.pending) throw new Error('unknown_peer');
+    if (!peer.host || !peer.port) throw new Error('no_address');
+    const { conn, ch } = await openSession(peer, peer.host, peer.port);
+    try {
+      await ch.send({ t: 'caps' });
+      const r = await ch.recv(10000);
+      if (r.t !== 'caps-r' || !Number.isInteger(r.spec) || !r.brain || typeof r.brain.serving !== 'boolean') throw new Error('bad caps-r');
+      const strings = (a, n) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, n) : []);
+      const caps = { spec: r.spec, role: typeof r.role === 'string' ? r.role : '', appVersion: String(r.app_version || '').slice(0, 40),
+        brainServing: r.brain.serving, models: strings(r.brain.models, 50), brainBusy: r.brain.busy === true,
+        gameMode: r.game_mode === true, features: cleanFeatures(r.features) };
+      store.touchPeer(peerId, { caps: caps.features });
+      return caps;
+    } finally { conn.close(); }
+  }
+
+  // ---------- home brain (home-brain.md, sync-session transport) ----------
+  // Ask a paired device's model. Streams text to onToken; resolves {text, tokens, stopReason}; rejects with
+  // `brain_refused:<code>` when the hub answers with an error event.
+  async function askHomeBrain(peerId, messages, onToken, o = {}) {
+    requireEnabled();
+    const peer = store.getPeer(peerId);
+    if (!peer || peer.pending) throw new Error('unknown_peer');
+    if (!peer.host || !peer.port) throw new Error('no_address');
+    const { conn, ch } = await openSession(peer, peer.host, peer.port);
+    try { return await brain.request(ch, { messages, system: o.system, maxTokens: o.maxTokens, id: o.id }, onToken, { signal: o.signal }); } finally { conn.close(); }
+  }
+  async function serveBrain(ch, peerId, first) {
+    const busy = brainPeers.has(peerId);
+    if (!busy) brainPeers.add(peerId);
+    try { await brain.serve(ch, first, { provider, appOpen, gameMode, busy }); } finally { if (!busy) brainPeers.delete(peerId); }
   }
 
   async function handleSync(conn, hello) {
@@ -190,7 +447,22 @@ function createSyncService(opts) {
     const a = await conn.recvJSON(10000);
     if (a.t !== 'auth' || !C.safeEqual(unb64(a.mac, 32), C.hmac(pairKey, 'I', T))) throw new Error('peer authentication failed');
     const keys = C.sessionKeys(C.dh(eph.privateKey, ephI), pairKey, Buffer.concat([Buffer.from('sync'), T]));
-    await runResponder(new C.SecureChannel(conn, keys.r2i, keys.i2r), peer);
+    const ch = new C.SecureChannel(conn, keys.r2i, keys.i2r);
+    const first = await ch.recv(30000);
+    if (peer.pending) { // we unpaired this device: deliver the queued notice instead of syncing
+      if (!extensions) return;
+      await ch.send({ t: peer.pending });
+      const ack = await ch.recv(peer.pending === 'wipe' ? WIPE_ACK_MS : 5000);
+      if (ack.t === 'ok' || ack.t === 'refused') store.removePeer(peer.id);
+      return;
+    }
+    switch (first.t) {
+      case 'offer': await runResponder(ch, peer, first); break;
+      case 'caps': await ch.send(capsReply()); break;
+      case 'brain-req': await serveBrain(ch, peer.id, first); break;
+      case 'wipe': case 'unpair': await applyControl(ch, peer, first.t); break;
+      default: break;
+    }
   }
 
   // ---------- pairing (6-digit code, transcript-bound, commit-then-reveal) ----------
@@ -201,10 +473,13 @@ function createSyncService(opts) {
   // BOTH devices show the 6 digits and BOTH users confirm them: the responder's `approve({peerName})` must return the digits the
   // person read off the other device (never just true), and the initiator's `promptCode()` returns what they read off this one.
   // Approving by device name alone can never pair.
-  function openPairing({ onCode, approve, timeoutMs = 120000 }) {
+  // `peerRole` ('hub' | 'satellite') is what the person says the OTHER device is; it is recorded locally. Default: the
+  // opposite of this device's role. Nothing in the pairing messages carries a role.
+  function openPairing({ onCode, approve, timeoutMs = 120000, peerRole }) {
     requireEnabled();
     if (typeof onCode !== 'function' || typeof approve !== 'function') throw new Error('onCode and approve are required');
-    pairing = { onCode, approve, timeoutMs };
+    if (peerRole !== undefined && !roles.ROLES.includes(peerRole)) throw new Error('bad_role');
+    pairing = { onCode, approve, timeoutMs, peerRole };
     const t = setTimeout(() => { if (pairing && pairing.t === t) pairing = null; }, timeoutMs);
     t.unref(); pairing.t = t;
   }
@@ -233,12 +508,13 @@ function createSyncService(opts) {
     if (typeof typedBack !== 'string' || !typedBack) throw new Error('pairing declined');
     if (!C.safeEqual(Buffer.from(typedBack.replace(/\s+/g, '')), Buffer.from(sas))) throw new Error('code mismatch: pairing aborted (possible interception)');
     const pairKey = C.hkdf(secret, T, 'hariai-pairkey');
-    store.addPeer({ id: msg.id, name, pairKey: b64(pairKey), pairedAt: new Date().toISOString() });
+    store.addPeer({ id: msg.id, name, pairKey: b64(pairKey), pairedAt: new Date().toISOString(), pending: null, role: recordedPeerRole(pw.peerRole) });
     await ch.send({ t: 'pair-ok', id: store.self.id, name: store.self.name });
   }
 
-  async function pairWith({ host: h, port: p, promptCode, onCode, timeoutMs = 120000 }) {
+  async function pairWith({ host: h, port: p, promptCode, onCode, timeoutMs = 120000, peerRole }) {
     requireEnabled();
+    if (peerRole !== undefined && !roles.ROLES.includes(peerRole)) throw new Error('bad_role');
     const crypto = require('node:crypto');
     const conn = await connect(h, p);
     try {
@@ -256,11 +532,13 @@ function createSyncService(opts) {
       if (typeof onCode === 'function') onCode(sas); // show this device's digits too, so the other person can confirm them
       const typed = String(await promptCode());
       if (!C.safeEqual(Buffer.from(typed), Buffer.from(sas))) throw new Error('code mismatch: pairing aborted (possible interception)');
+      // Joining a device that was already set up: with the role on auto, this one becomes a satellite.
+      if (store.data.role.setting === 'auto' && !store.listPeers().length && roleFromName() === null) { store.data.role.auto = 'satellite'; store._save(); }
       await ch.send({ t: 'pair-ok', id: store.self.id, name: store.self.name });
       const done = await ch.recv(timeoutMs);
       if (done.t !== 'pair-ok' || !isId(done.id)) throw new Error('bad pair-ok');
       const pairKey = C.hkdf(secret, T, 'hariai-pairkey');
-      store.addPeer({ id: done.id, name: cleanName(done.name), pairKey: b64(pairKey), host: h, port: p, pairedAt: new Date().toISOString() });
+      store.addPeer({ id: done.id, name: cleanName(done.name), pairKey: b64(pairKey), host: h, port: p, pairedAt: new Date().toISOString(), pending: null, role: recordedPeerRole(peerRole) });
       return { id: done.id, name: cleanName(done.name) };
     } finally { conn.close(); }
   }
@@ -272,7 +550,8 @@ function createSyncService(opts) {
     const conn = new C.Conn(sock);
     sock.setNoDelay(true);
     try {
-      if (boundTailscale && !ts.isTailscaleIp(sock.remoteAddress)) return; // tailnet peers only
+      if (boundTailscale && !ts.isTailscaleIp(unmap(sock.remoteAddress))) return; // tailnet peers only
+      if (boundLan && !isPrivateLan(sock.remoteAddress)) return;                  // private LAN peers only
       const first = await conn.recvJSON(10000);
       if (first.t === 'pair-commit') await handlePair(conn, first);
       else if (first.t === 'hello') await handleSync(conn, first);
@@ -286,17 +565,19 @@ function createSyncService(opts) {
     get port() { return server ? server.address().port : null; },
     _address() { return server ? server.address() : null; },
     get enabled() { return isEnabled; },
+    get extensions() { return extensions; },
     enable() { isEnabled = true; },
     disable() { isEnabled = false; closePairing(); return this.stop(); },
     async start() {
       requireEnabled();
       let bindHost = explicitHost;
+      boundTailscale = false; boundLan = false;
       if (!bindHost) {
         if (transport === 'lan') {
           // LAN mode binds the private LAN address only, never 0.0.0.0 / ::
           const ips = lanIps();
           if (!ips.length) throw new Error('no_lan_address');
-          bindHost = ips[0];
+          bindHost = ips[0]; boundLan = true;
         } else {
           const st = await ts.getStatus(tailscale);
           if (!st.running || !st.self) throw new Error('tailscale_not_running');
@@ -315,13 +596,80 @@ function createSyncService(opts) {
       return st.peers;
     },
     stop() { closePairing(); return new Promise((r) => { if (!server) return r(); server.close(() => r()); server = null; }); },
-    openPairing, closePairing, pairWith, syncWith,
+    openPairing, closePairing, pairWith, syncWith, queryCaps, askHomeBrain,
     listPeers: () => store.listPeers(),
-    unpair: (id) => store.removePeer(id),
-    forgetAll() { closePairing(); store.forgetAll(); },
+    // Unpairing a satellite from its hub moves the satellite's cache to Trash. With extensions, unpairing a satellite
+    // from the hub queues a wipe notice, delivered now if the satellite is reachable, otherwise on its next contact.
+    // Without extensions (spec 1) unpairing only deletes this device's pair key.
+    async unpair(id) {
+      const peer = store.getPeer(id);
+      if (!peer) return { removed: false, wipe: null, done: Promise.resolve([]) };
+      const me = role();
+      let localWipe = false;
+      if (me === 'satellite' && peer.role === 'hub') { await wipeLocal(); localWipe = true; }
+      const notice = extensions ? (me === 'hub' && peer.role === 'satellite' ? 'wipe' : 'unpair') : null;
+      let done = Promise.resolve([]);
+      // A wipe stays queued even with no address (delivered when that device next connects); an unpair notice needs an address.
+      if (notice === 'wipe' || (notice && peer.host && peer.port)) {
+        store.setPending(id, notice);
+        if (isEnabled) done = flushPendingWipes();
+      } else store.removePeer(id);
+      return { removed: true, wipe: notice === 'wipe' ? 'queued' : (localWipe ? 'local' : null), done };
+    },
+    flushPendingWipes,
+    forgetAll() { closePairing(); store.forgetAll(); tombs.s = { notes: {}, memory: {}, seenNotes: {}, seenFacts: [], trashFacts: [] }; tombs.save(); },
+    // ---- roles, capabilities, deletes ----
+    get role() { return role(); },
+    get keyStorage() { return store.keyStorage; },
+    setRole(r) {
+      if (!roles.SETTINGS.includes(r)) throw new Error('bad_role');
+      store.data.role.setting = r; store._save();
+      return role();
+    },
+    // The person changes the role they recorded for a paired device. Never called from a message.
+    setPeerRole(id, r) {
+      if (!roles.ROLES.includes(r) || !store.getPeer(id)) throw new Error('bad_role');
+      store.touchPeer(id, { role: r });
+    },
+    get hubConflict() { return role() === 'hub' && store.listPeers().some((p) => p.role === 'hub'); },
+    async capabilities() {
+      let tsUp;
+      try { tsUp = (await ts.getStatus(tailscale)).running; } catch { tsUp = false; }
+      const model = provider ? true : probes.model && probes.model();
+      return roles.describeCapabilities({ role: role(), have: { tailscale: tsUp, model, voice: probes.voice && probes.voice() }, peers: store.listPeers() });
+    },
+    // Local delete helpers: the item goes to Trash and a tombstone is recorded so the delete propagates.
+    deleteNote(rel) {
+      const abs = safeRelPath(rel) && resolveNote(notesDir, rel);
+      if (!abs) return false;
+      tombs.markNoteDeleted(rel, notesSync.sha(fs.readFileSync(abs)));
+      tombs.trashNote(notesDir, rel); tombs.save();
+      return true;
+    },
+    deleteMemoryFact(fact) {
+      const k = factKey({ fact });
+      const text = readMemory();
+      const hit = parseMemory(text).entries.find((e) => factKey(e) === k);
+      if (!hit) return false;
+      const { text: next } = mergeMemoryDetailed(text, '', { [k]: { d: Date.now() + 86400000 * 2, r: 0 } });
+      writeMemory(next); tombs.trashFact(hit); tombs.markFactDeleted(k); tombs.save();
+      return true;
+    },
+    listTrash: () => tombs.listTrash(),
+    restoreNote: (rel, deletedAt) => tombs.restoreNote(notesDir, rel, deletedAt),
+    restoreMemoryFact(fact) {
+      const k = factKey({ fact });
+      const i = tombs.s.trashFacts.findIndex((f) => factKey(f) === k);
+      if (i < 0) return false;
+      const [e] = tombs.s.trashFacts.splice(i, 1);
+      const cur = readMemory();
+      writeMemory(mergeMemoryDetailed(cur, `- ${e.fact} (source: ${e.source}, date: ${e.date})\n`, {}).text);
+      tombs.revoke('memory', k); tombs.save();
+      return true;
+    },
     announce: (o) => { if (!lanDiscovery) throw new Error('lan_discovery_off'); return discovery.announce({ id: store.self.id, name: store.self.name, port: server.address().port }, o); },
     scan: (ms, o) => { if (!lanDiscovery) throw new Error('lan_discovery_off'); return discovery.scan(ms, { ignoreId: store.self.id, ...o }); },
   };
 }
 
-module.exports = { createSyncService, DEFAULT_ALLOWLIST };
+module.exports = { createSyncService, DEFAULT_ALLOWLIST, isPrivateLan, looksLikeMassDelete };
