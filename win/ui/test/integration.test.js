@@ -28,7 +28,9 @@ test('app.html loads the voice scripts before app.js and every screen imports fi
   assert.ok(html.indexOf('/voice/orb-machine.js') > 0 && html.indexOf('/voice/orb-machine.js') < html.indexOf('app.js'));
   assert.ok(html.indexOf('/voice/mic-capture.js') < html.indexOf('app.js'));
   for (const f of ['app.js', 'app.ai.js', 'chat.js', 'devices.js', 'persona.js', 'memoryask.js', 'orb.js']) {
-    for (const m of fs.readFileSync(path.join(ui, f), 'utf8').matchAll(/from '(\.\/[^']+)'/g)) assert.ok(fs.existsSync(path.join(ui, m[1])), `${f} -> ${m[1]}`);
+    const src = fs.readFileSync(path.join(ui, f), 'utf8');
+    for (const m of src.matchAll(/(?:from |import\()'(\.\/[^']+)'/g)) assert.ok(fs.existsSync(path.join(ui, m[1])), `${f} -> ${m[1]}`);
+    for (const m of src.matchAll(/import\('(\.\.\/vendor\/[^']+)'\)/g)) assert.ok(fs.existsSync(path.join(ui, m[1])), `${f} -> ${m[1]}`);
   }
 });
 
@@ -85,4 +87,15 @@ test('phone and app pages carry the soft 26px grid under the haze; tokens follow
   assert.ok((css.match(/--bd-strong:#6c75b0/g) || []).length >= 1);
   const phone = fs.readFileSync(path.join(ui, '..', 'phone', 'index.html'), 'utf8');
   assert.ok(/26px 26px/.test(phone) && /var\(--a\) 6%/.test(phone));
+});
+
+test('app.js keeps only chat static: every other screen is a dynamic import, and locale + settings load together', () => {
+  const src = fs.readFileSync(path.join(ui, 'app.js'), 'utf8');
+  const staticImports = [...src.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1]);
+  for (const lazy of ['wizard', 'actions', 'nearby', 'settings', 'firstrun', 'memoryask', 'sendask', 'learned', 'licenses', 'app.ai']) {
+    assert.ok(!staticImports.some((s) => s.includes(`/${lazy}.js`)), `${lazy} must be dynamically imported`);
+    assert.ok(src.includes(`/${lazy}.js')`), `${lazy} is still reachable`);
+  }
+  assert.ok(staticImports.includes('./chat.js'));
+  assert.match(src, /Promise\.all\(\[loadLocale\([^)]*\), api\.settings\.get\(\)\]\)/);
 });

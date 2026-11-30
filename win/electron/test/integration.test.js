@@ -169,8 +169,13 @@ test('settings: hotkey, home brain, LAN and sound cues are validated', () => {
   assert.equal(normalize({ hotkey: 'rm -rf' }).hotkey, 'Control+Space');
   assert.equal(normalize({ hotkey: 'Control+' }).hotkey, 'Control+Space');
   assert.equal(normalize({ soundCues: false }).soundCues, false);
-  const { shell } = make({ applyHotkey: (a) => a !== 'Control+F13' });
-  return shell.settings.set({ hotkey: 'Control+F13' }).then((n) => assert.equal(n.hotkeyOk, false));
+  const calls = [];
+  const { shell } = make({ applyHotkey: (a) => { calls.push(a); return a !== 'Control+F13'; } });
+  return shell.settings.set({ hotkey: 'Control+F13' })
+    .then((n) => { assert.equal(n.hotkeyOk !== false, true, 'voice is off: no global hotkey is registered'); assert.deepEqual(calls, []); })
+    .then(() => shell.settings.set({ voice: true })).then(() => assert.deepEqual(calls, ['Control+F13']))
+    .then(() => shell.settings.set({ hotkey: 'Control+F14' })).then((n) => { assert.equal(n.hotkeyOk, true); assert.deepEqual(calls, ['Control+F13', 'Control+F14']); })
+    .then(() => shell.settings.set({ voice: false })).then(() => assert.deepEqual(calls.at(-1), ''));
 });
 
 test('devices: Home brain switch, pairing code, paired list and Unpair (mock server, no network)', async () => {

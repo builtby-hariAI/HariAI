@@ -106,14 +106,6 @@ function start() {
       findClaude: () => findOnPath(process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude']),
     });
 
-    // Old Hari's Gift AI data left by PC Manager's migration: adopted once, encrypted with the Windows sign-in (DPAPI). Quiet when there is none.
-    adopt.run({ dataDir: app.getPath('userData'), crypt: { available: () => safeStorage.isEncryptionAvailable(), encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) } }).catch(() => {});
-
-    // Quiet updates: check on launch and daily, download in the background, install on the next launch, paused while Game Mode is on.
-    if (app.isPackaged || process.env.HARIAI_DEV === '1') {
-      updater = updates.start({ link: hub._link, settings: hub._settings, version: app.getVersion(), userData: app.getPath('userData'), onState: (s) => send('updates:changed', s) });
-    }
-
     const routes = buildRoutes(hub);
     const fromUs = (e) => !!e.senderFrame && String(e.senderFrame.url).startsWith(ORIGIN);
     for (const [ch, fn] of Object.entries(routes)) {
@@ -129,17 +121,29 @@ function start() {
       removeHandler: (ch) => ipcMain.removeHandler(ch), removeListener: (ch, fn) => ipcMain.removeAllListeners(ch),
     };
     registerVoiceIpc({ ipcMain: guarded, voice: voiceSvc.engine, send, gameMode: link });
-    // PC Manager's "Ask HariAI" and its Game Mode voice switch come in on HariAI's own loopback API (name "hariai" in kit discovery).
-    localApi = createLocalApi({
-      dataDir: app.getPath('userData'), memoryPath: path.join(app.getPath('userData'), 'memory.md'), appVersion: app.getVersion(),
-      discoveryFolder: kitDiscoveryDir(),
-      getSystemStats: () => link.stats(), getGameMode: () => link.refresh(true),
-      onVoice: async (active) => { await voiceSvc.engine.setGameMode(!!active); send('voice:gamemode', !!active); },
-      onAsk: async ({ question }) => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); send('ask:prefill', { question }); },
-    });
-    localApi.start().catch(() => { localApi = null; });
-    hub.init().catch(() => {});
-    applyHotkey(hub._settings.get().hotkey);
+    // Everything that is not needed for the first paint starts after the window is shown: the old-data adoption, the updater,
+    // the loopback API for PC Manager, the shell's housekeeping (hub.init) and the global hotkey (only while voice is on).
+    const startBackground = () => {
+      // Old Hari's Gift AI data left by PC Manager's migration: adopted once, encrypted with the Windows sign-in (DPAPI). Quiet when there is none.
+      adopt.run({ dataDir: app.getPath('userData'), crypt: { available: () => safeStorage.isEncryptionAvailable(), encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) } }).catch(() => {});
+
+      // Quiet updates: check on launch and daily, download in the background, install on the next launch, paused while Game Mode is on.
+      if (app.isPackaged || process.env.HARIAI_DEV === '1') {
+        updater = updates.start({ link: hub._link, settings: hub._settings, version: app.getVersion(), userData: app.getPath('userData'), onState: (s) => send('updates:changed', s) });
+      }
+
+      // PC Manager's "Ask HariAI" and its Game Mode voice switch come in on HariAI's own loopback API (name "hariai" in kit discovery).
+      localApi = createLocalApi({
+        dataDir: app.getPath('userData'), memoryPath: path.join(app.getPath('userData'), 'memory.md'), appVersion: app.getVersion(),
+        discoveryFolder: kitDiscoveryDir(),
+        getSystemStats: () => link.stats(), getGameMode: () => link.refresh(true),
+        onVoice: async (active) => { await voiceSvc.engine.setGameMode(!!active); send('voice:gamemode', !!active); },
+        onAsk: async ({ question }) => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); send('ask:prefill', { question }); },
+      });
+      localApi.start().catch(() => { localApi = null; });
+      hub.init().catch(() => {});
+      if (hub._settings.get().voice) applyHotkey(hub._settings.get().hotkey);
+    };
 
     const lightBg = '#eef1fb'; const darkBg = '#181c3c';
     win = new BrowserWindow({
@@ -150,7 +154,7 @@ function start() {
         webSecurity: true, backgroundThrottling: true, spellcheck: false, devTools: !app.isPackaged || process.env.HARIAI_DEVTOOLS === '1',
       },
     });
-    win.once('ready-to-show', () => win.show());
+    win.once('ready-to-show', () => { win.show(); setImmediate(startBackground); });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN)) e.preventDefault(); });
     win.on('closed', () => { win = null; });
