@@ -20,7 +20,7 @@ function device(name, extra = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `hari-rdb-${name}-`));
   const notesDir = path.join(dir, 'notes'); fs.mkdirSync(notesDir);
   const memoryPath = path.join(dir, 'memory.md');
-  const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath, notesDir, host: '127.0.0.1', enabled: true, ...extra });
+  const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath, notesDir, host: '127.0.0.1', enabled: true, protocolVersion: 1, ...extra });
   return { svc, dir, notesDir, memoryPath };
 }
 // A listens, B pairs into A (so B is the newcomer). Both people read the digits off the OTHER device.

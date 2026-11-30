@@ -1,6 +1,6 @@
 {
   "spec": 1,
-  "note": "Hybrid logical clock and version vectors. NOT on the wire yet (spec 1 is last-writer-wins); adopt on both sides at once.",
+  "note": "Hybrid logical clock and version vectors. spec 1 is last-writer-wins and does not use them; protocol v2 puts stamps on memory facts and vectors on note manifests (see memory-v2.json, notes-v2.json).",
   "hlc": {
     "rows": [
       {

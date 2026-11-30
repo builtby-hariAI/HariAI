@@ -38,8 +38,8 @@ const sha256 = (...parts) => {
 const safeEqual = (a, b) => a.length === b.length && crypto.timingSafeEqual(a, b);
 
 // 6-digit short authentication string, bound to the whole handshake transcript.
-function sasFromTranscript(transcript) {
-  const n = sha256(Buffer.from('hariai-sas'), transcript).readUInt32BE(0) % 1000000;
+function sasFromTranscript(transcript, version = 1) {
+  const n = sha256(Buffer.from(version >= 2 ? 'hariai-sas/2' : 'hariai-sas'), transcript).readUInt32BE(0) % 1000000;
   return String(n).padStart(6, '0');
 }
 
