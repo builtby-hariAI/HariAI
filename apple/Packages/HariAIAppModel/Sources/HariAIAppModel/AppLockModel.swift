@@ -25,6 +25,8 @@ public final class AppLockModel: ViewModel {
     public private(set) var isLocked: Bool { willSet { changed() } }
     public private(set) var failedAttempts = 0 { willSet { changed() } }
     public private(set) var isUnlocking = false { willSet { changed() } }
+    /// Set when the lock was on but the phone no longer has a passcode: the lock is switched off instead of locking the owner out.
+    public private(set) var warning: String? { willSet { changed() } }
     private var wentToBackground: Date?
     public private(set) var isInactive = false { willSet { changed() } }
 
@@ -35,6 +37,7 @@ public final class AppLockModel: ViewModel {
         isEnabled = on
         isLocked = on          // a cold start with the lock on starts locked
         super.init()
+        fallBackIfNoPasscode()
     }
 
     /// True when the screen must show the cover instead of content: locked, or the app switcher snapshot is being taken.
@@ -61,8 +64,22 @@ public final class AppLockModel: ViewModel {
         return true
     }
 
+    /// If the passcode was removed after the lock was turned on, nothing can unlock the app. Drop the lock and say so.
+    @discardableResult
+    func fallBackIfNoPasscode() -> Bool {
+        guard isEnabled, !auth.canAuthenticate() else { return false }
+        store.setBool(false, for: Self.storageKey)
+        isEnabled = false
+        isLocked = false
+        warning = "The app lock was turned off because this phone no longer has a passcode. Set a passcode, then turn the lock on again in Settings."
+        return true
+    }
+
+    public func dismissWarning() { warning = nil }
+
     public func unlock() async {
         guard isEnabled, isLocked, !isUnlocking else { return }
+        if fallBackIfNoPasscode() { return }
         isUnlocking = true
         let ok = await auth.authenticate(reason: "Unlock HariAI")
         isUnlocking = false
@@ -80,6 +97,7 @@ public final class AppLockModel: ViewModel {
 
     public func sceneBecameActive() {
         isInactive = false
+        if fallBackIfNoPasscode() { wentToBackground = nil; return }
         if let since = wentToBackground, isEnabled, now().timeIntervalSince(since) >= graceSeconds { isLocked = true }
         wentToBackground = nil
     }

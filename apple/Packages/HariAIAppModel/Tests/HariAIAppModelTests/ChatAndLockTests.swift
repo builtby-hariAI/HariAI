@@ -148,6 +148,34 @@ final class AppLockModelTests: XCTestCase {
         AppLockModel(authenticator: auth, store: store, graceSeconds: grace, now: { clock.date })
     }
 
+    func testPasscodeRemovedLaterFallsBackToNoLockWithWarning() {
+        let store = MemoryKeyValueStore()
+        store.setBool(true, for: AppLockModel.storageKey)
+        let auth = FakeAuth(); auth.can = false
+        let lock = makeLock(auth, store)
+        XCTAssertFalse(lock.isEnabled)
+        XCTAssertFalse(lock.isLocked, "never locked out")
+        XCTAssertFalse(lock.shieldVisible)
+        XCTAssertNotNil(lock.warning)
+        XCTAssertFalse(store.bool(AppLockModel.storageKey), "the saved setting is cleared too")
+        lock.dismissWarning()
+        XCTAssertNil(lock.warning)
+    }
+
+    func testPasscodeRemovedWhileRunningUnlocksOnReturn() async {
+        let clock = Clock(t0)
+        let auth = FakeAuth()
+        let lock = makeLock(auth, clock: clock)
+        _ = await lock.enable()
+        lock.sceneEnteredBackground()
+        clock.date = clock.date.addingTimeInterval(120)
+        auth.can = false
+        lock.sceneBecameActive()
+        XCTAssertFalse(lock.isLocked)
+        XCTAssertFalse(lock.isEnabled)
+        XCTAssertNotNil(lock.warning)
+    }
+
     func testOffByDefaultAndNoShield() {
         let lock = makeLock(FakeAuth())
         XCTAssertFalse(lock.isEnabled)

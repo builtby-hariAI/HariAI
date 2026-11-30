@@ -18,6 +18,12 @@ public final class HubListener: @unchecked Sendable {
     private let lock = NSLock()
     private var listeners: [NWListener] = []
     public private(set) var boundAddresses: [String] = []
+    private let limiter = HubConnectionLimiter()
+    private var backoff = HubRestartBackoff()
+    private var stopped = true
+    private var restartTask: Task<Void, Never>?
+    /// Called on every status change (ready, restarting, failed, stopped) so Settings can show it.
+    public var onStatus: (@Sendable (HubListenerStatus) -> Void)?
 
     public init(core: HubCore, port: UInt16 = HubLimits.defaultPort, lanMode: Bool = false,
                 lanAddresses: @escaping @Sendable () -> [String] = { [] }, tailscaleStatus: @escaping StatusProvider) {
@@ -33,6 +39,11 @@ public final class HubListener: @unchecked Sendable {
     /// Throws `SyncError.tailscaleNotRunning` when Tailscale is off: the hub then simply does not start.
     public func start() async throws {
         if !listeners.isEmpty { return }
+        lock.lock(); stopped = false; lock.unlock()
+        try await startListeners()
+    }
+
+    private func startListeners() async throws {
         let addresses = try HubAddress.bindAddresses(status: try await tailscaleStatus(), lanMode: lanMode, lanAddresses: lanAddresses())
         guard let p = NWEndpoint.Port(rawValue: port) else { throw SyncError.noAddress }
         var started: [NWListener] = []
@@ -44,6 +55,14 @@ public final class HubListener: @unchecked Sendable {
                 l.newConnectionHandler = { [weak self] conn in self?.accept(conn) }
                 try await ready(l)
                 started.append(l)
+                // After ready, a failed or waiting listener (address gone, Tailscale restarted) triggers a restart with backoff.
+                l.stateUpdateHandler = { [weak self, weak l] state in
+                    guard let self, let l else { return }
+                    switch state {
+                    case .failed, .waiting: self.listenerLost(l)
+                    default: break
+                    }
+                }
             }
         } catch {
             started.forEach { $0.cancel() }
@@ -51,12 +70,47 @@ public final class HubListener: @unchecked Sendable {
         }
         lock.lock(); listeners = started; boundAddresses = addresses; lock.unlock()
         await core.setBound(addresses, port: port)
+        onStatus?(.ready(addresses))
     }
 
     public func stop() {
-        lock.lock(); let all = listeners; listeners = []; boundAddresses = []; lock.unlock()
+        lock.lock(); stopped = true; let all = listeners; listeners = []; boundAddresses = []
+        let t = restartTask; restartTask = nil; lock.unlock()
+        t?.cancel()
+        all.forEach { $0.cancel() }
+        onStatus?(.stopped)
+    }
+
+    private func listenerLost(_ l: NWListener) {
+        lock.lock()
+        guard !stopped, restartTask == nil, listeners.contains(where: { $0 === l }) else { lock.unlock(); return }
+        let all = listeners; listeners = []; boundAddresses = []
+        restartTask = Task { [weak self] in await self?.restartLoop() }
+        lock.unlock()
         all.forEach { $0.cancel() }
     }
+
+    private func restartLoop() async {
+        while !Task.isCancelled {
+            lock.lock(); let next = backoff.next(); let attempt = backoff.attempt; lock.unlock()
+            guard let delay = next else {
+                onStatus?(.failed("the network address did not come back"))
+                finishRestart()
+                return
+            }
+            onStatus?(.restarting(attempt: attempt, inSeconds: delay))
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            if Task.isCancelled { return }
+            do {
+                try await startListeners()
+                lock.lock(); backoff.reset(); lock.unlock()
+                finishRestart()
+                return
+            } catch { continue }
+        }
+    }
+
+    private func finishRestart() { lock.lock(); restartTask = nil; lock.unlock() }
 
     private func ready(_ l: NWListener) async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
@@ -86,9 +140,14 @@ public final class HubListener: @unchecked Sendable {
 
     private func accept(_ conn: NWConnection) {
         let remote = Self.remoteAddress(conn)
+        // Too many open connections (in total or from one address): close at once, answer nothing.
+        guard limiter.acquire(remote) else { conn.cancel(); return }
+        let idle = HubIdleWatch()
+        let limiter = self.limiter
         let work = Task { [core] in
-            defer { conn.cancel() }
-            guard let req = await Self.readRequest(conn, remote: remote) else { return }
+            defer { conn.cancel(); limiter.release(remote) }
+            guard let req = await Self.readRequest(conn, remote: remote, idle: idle) else { return }
+            idle.setLimit(HubTimeouts.streamIdle)
             switch req {
             case .failure(let (status, code)):
                 await Self.send(conn, HubHTTP.serialize(status: status, body: HubJSON.error(code)), final: true)
@@ -102,6 +161,7 @@ public final class HubListener: @unchecked Sendable {
                     for await line in lines {
                         // A phone that went away makes the send fail; leaving the loop cancels the model.
                         if Task.isCancelled || !(await Self.send(conn, Data(line.utf8), final: false)) { return }
+                        idle.touch()
                     }
                 }
             }
@@ -110,11 +170,17 @@ public final class HubListener: @unchecked Sendable {
             switch state { case .failed, .cancelled: work.cancel(); default: break }
         }
         conn.start(queue: queue)
-        // A slow or silent client must not hold a connection open.
-        queue.asyncAfter(deadline: .now() + 600) { work.cancel(); conn.cancel() }
+        // A slow or silent client must not hold a connection open: 30 s idle while reading, 120 s without a streamed line, 10 min total.
+        func watch() {
+            queue.asyncAfter(deadline: .now() + 5) {
+                if idle.expired() { work.cancel(); conn.cancel(); return }
+                if conn.state != .cancelled { watch() }
+            }
+        }
+        watch()
     }
 
-    private static func readRequest(_ conn: NWConnection, remote: String) async -> Result<HubRequest, (Int, HubErrorCode)>? {
+    private static func readRequest(_ conn: NWConnection, remote: String, idle: HubIdleWatch) async -> Result<HubRequest, (Int, HubErrorCode)>? {
         var buffer = Data()
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline, !Task.isCancelled {
@@ -124,6 +190,7 @@ public final class HubListener: @unchecked Sendable {
             case .needMore: break
             }
             guard let chunk = await receive(conn) else { return nil }
+            idle.touch()
             buffer.append(chunk)
         }
         return nil

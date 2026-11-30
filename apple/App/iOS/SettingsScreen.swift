@@ -50,6 +50,7 @@ struct SettingsScreen: View {
             IOSCard(title: "App lock") {
                 Toggle("Face ID or passcode to open HariAI", isOn: Binding(get: { lock.isEnabled }, set: { on in Task { await vm.setLock(on) } }))
                 if let m = vm.lockMessage { Text(m).font(.system(size: 12)).foregroundColor(Signature.muted) }
+                if let w = lock.warning { Text(w).font(.system(size: 12)).foregroundColor(IOSPalette.dn) }
             }
             Text("Built by Hari").font(.system(size: 11)).foregroundColor(Signature.muted)
         }

@@ -27,7 +27,7 @@ final class FakeStatsSession: StatsSession, @unchecked Sendable {
     func hangUp() { cont.finish() }
 }
 
-final class TestClock: @unchecked Sendable {
+final class StatsTestClock: @unchecked Sendable {
     private let lock = NSLock()
     private var t = Date(timeIntervalSince1970: 1_764_500_000)
     var now: Date { lock.lock(); defer { lock.unlock() }; return t }
@@ -117,8 +117,8 @@ final class StatsDecodeTests: XCTestCase {
 }
 
 final class StatsSubscriberTests: XCTestCase {
-    private func make(mode: StatsMode = .live) -> (PeerStatsSubscriber, FakeStatsSession, PeerStatsStore, TestClock) {
-        let s = FakeStatsSession(), store = PeerStatsStore(), clock = TestClock()
+    private func make(mode: StatsMode = .live) -> (PeerStatsSubscriber, FakeStatsSession, PeerStatsStore, StatsTestClock) {
+        let s = FakeStatsSession(), store = PeerStatsStore(), clock = StatsTestClock()
         return (PeerStatsSubscriber(deviceID: "pc1", session: s, store: store, mode: mode, clock: { clock.now }), s, store, clock)
     }
 
@@ -238,7 +238,7 @@ final class StatsSubscriberTests: XCTestCase {
 
 final class StatsManagerTests: XCTestCase {
     func testPerDeviceLifecycleAndModeSwitch() async throws {
-        let clock = TestClock()
+        let clock = StatsTestClock()
         let mgr = StatsManager(clock: { clock.now })
         let a = FakeStatsSession(), b = FakeStatsSession()
         await mgr.deviceConnected("a", session: a, tick: nil)
