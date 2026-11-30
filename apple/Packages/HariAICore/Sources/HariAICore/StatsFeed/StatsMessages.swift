@@ -161,7 +161,7 @@ public enum StatsMessage: Equatable, Sendable {
     private static func gb(_ v: JSONValue?, _ name: String) throws -> Double? {
         guard let v = v else { throw fail("missing \(name)") }
         if case .null = v { return nil }
-        guard let n = v.number, n >= 0, n.isFinite else { throw fail("bad \(name)") }
+        guard let n = v.number, n >= 0, n.isFinite, n <= 1_048_576 else { throw fail("bad \(name)") }
         return n
     }
 }

@@ -54,8 +54,10 @@ public enum StatsFormat {
         return d.latest == nil ? b : "\(base) · \(b)"
     }
 
-    private static func gb(_ v: Double) -> String {
+    static func gb(_ v: Double) -> String {
+        guard v.isFinite, v >= 0, v < 1_000_000_000 else { return "\u{2014}" }
         let r = (v * 10).rounded() / 10
-        return r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)
+        if let i = SafeInt.exact(r) { return String(i) }
+        return String(format: "%.1f", r)
     }
 }

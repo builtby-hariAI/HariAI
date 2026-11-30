@@ -8,7 +8,7 @@ public enum TempLevel: String, Equatable, Sendable { case ok, warm, hot, unknown
 public enum Format {
     public static func temperature(_ celsius: Double?) -> String {
         guard let c = celsius, c.isFinite else { return "--" }
-        return "\(Int(c.rounded())) \u{00B0}C"
+        return "\(SafeInt.clamped(c, in: -999...9999)) \u{00B0}C"
     }
 
     /// Below 70 is fine, 70-84 warm, 85 and up hot (the colour goes from `up` to `dn`).
@@ -19,22 +19,23 @@ public enum Format {
 
     public static func percent(_ value: Double?) -> String {
         guard let v = value, v.isFinite else { return "--" }
-        return "\(Int(min(100, max(0, v)).rounded()))%"
+        return "\(SafeInt.clamped(v, in: 0...100))%"
     }
 
     public static func bytes(_ n: Int64) -> String {
         let units = ["B", "KB", "MB", "GB", "TB"]
         var v = Double(max(0, n)), i = 0
         while v >= 1000, i < units.count - 1 { v /= 1000; i += 1 }
-        if i == 0 { return "\(Int(v)) B" }
+        if i == 0 { return "\(SafeInt.clamped(v, in: 0...999, rule: .towardZero)) B" }
         let rounded = (v * 10).rounded() / 10
-        return rounded == rounded.rounded() ? "\(Int(rounded)) \(units[i])" : "\(rounded) \(units[i])"
+        if let whole = SafeInt.exact(rounded) { return "\(whole) \(units[i])" }
+        return "\(rounded) \(units[i])"
     }
 
     /// "just now", "5 min ago", "2 h ago", "3 days ago".
     public static func ago(from past: Date?, to now: Date) -> String {
         guard let past else { return "never" }
-        let s = Int(now.timeIntervalSince(past))
+        let s = SafeInt.clamped(now.timeIntervalSince(past), in: Int(Int32.min)...Int(Int32.max), rule: .towardZero)
         if s < 45 { return "just now" }
         if s < 3600 { return "\(max(1, s / 60)) min ago" }
         if s < 86_400 { return "\(s / 3600) h ago" }

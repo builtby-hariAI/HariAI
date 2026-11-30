@@ -84,6 +84,12 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
+        // No input device (a Mac mini without a microphone, or access just revoked) gives a 0 Hz format, and installTap
+        // would raise an Objective-C exception that Swift cannot catch. Stop here with a plain error instead.
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            newRun.cancel(); releaseLegacy()
+            throw VoiceStartError.noMicrophone
+        }
         meter.reset()
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
             newRun.append(buffer)

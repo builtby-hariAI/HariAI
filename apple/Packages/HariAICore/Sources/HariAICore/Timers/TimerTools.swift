@@ -14,7 +14,8 @@ struct SetTimerTool: HariTool {
     let summary = "Start a timer that rings until dismissed."
     let argumentsHint = #"{"seconds": 600, "label": "optional"}"#
     func describe(_ input: [String: JSONValue]) -> String {
-        "start a timer for \(DurationText.spoken(Int(input["seconds"]?.number ?? 0)))"
+        let n = SafeInt.exact(input["seconds"]?.number ?? 0, in: 0...TimerScheduler.maxSeconds)
+        return n.map { "start a timer for \(DurationText.spoken($0))" } ?? "start a timer"
     }
     func run(_ input: [String: JSONValue], context: ToolContext) async throws -> ToolOutput {
         guard let n = input["seconds"]?.number, n == n.rounded(), n >= 1, n <= Double(TimerScheduler.maxSeconds) else {
@@ -56,7 +57,7 @@ struct ListTimersTool: HariTool {
         let now = await scheduler.now()
         let lines = timers.map { t -> String in
             if t.state == .ringing { return "\(t.label) (\(t.id)): ringing" }
-            let left = max(0, Int(t.endsAt.timeIntervalSince(now).rounded(.up)))
+            let left = SafeInt.clamped(t.endsAt.timeIntervalSince(now), in: 0...TimerScheduler.maxSeconds, rule: .up)
             return "\(t.label) (\(t.id)): \(DurationText.spoken(left)) left"
         }
         return ToolOutput(text: lines.joined(separator: "\n"), target: "timers")

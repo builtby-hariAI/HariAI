@@ -12,7 +12,7 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(m.phase, .thinking)
         XCTAssertEqual(m.handle(.reply(text: "It is **noon**. Lunch time.", turn: 1)), [.speak("It is noon. Lunch time.")])
         XCTAssertEqual(m.phase, .speaking)
-        _ = m.handle(.speechFinished)
+        _ = m.handle(.speechFinished(turn: m.turn))
         XCTAssertEqual(m.phase, .idle)
     }
 
@@ -145,6 +145,71 @@ final class VoiceTests: XCTestCase {
         XCTAssertTrue(s.spoken.isEmpty)
     }
 
+    func testReleaseWhileStartingClosesTheMicrophone() async throws {
+        let t = FakeTranscriber(final: "hello"); t.startDelayMs = 150
+        let s = FakeSpeaker()
+        let session = VoiceSession(transcriber: t, speaker: s, ask: { _ in "never" })
+        let down = Task { await session.pressDown() }
+        try await Task.sleep(nanoseconds: 40_000_000)
+        await session.pressUp()                       // released while start is still in flight
+        await down.value
+        try await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertFalse(t.micOpen, "the microphone must not stay open")
+        let phase = await session.phase
+        XCTAssertEqual(phase, .idle)
+        XCTAssertTrue(s.spoken.isEmpty)
+    }
+
+    func testNoMicrophoneIsReportedAndStaysIdle() async throws {
+        let t = FakeTranscriber(final: "x"); t.failWith = VoiceStartError.noMicrophone
+        let hub = VoiceEventHub()
+        final class Box: @unchecked Sendable { var problems: [VoiceProblem] = [] }
+        let box = Box()
+        hub.subscribe { if case .problem(let p) = $0 { box.problems.append(p) } }
+        let session = VoiceSession(transcriber: t, speaker: FakeSpeaker(), events: hub, ask: { _ in "x" })
+        await session.pressDown()
+        XCTAssertEqual(box.problems, [.noMicrophone])
+        let phase = await session.phase
+        XCTAssertEqual(phase, .idle)
+        XCTAssertFalse(t.micOpen)
+    }
+
+    func testOldUtteranceEndingDoesNotEndTheNewOne() {
+        var m = PushToTalkMachine()
+        _ = m.handle(.pressDown); _ = m.handle(.pressUp(transcript: "a"))
+        let first = m.turn
+        _ = m.handle(.reply(text: "One.", turn: first))
+        XCTAssertEqual(m.phase, .speaking)
+        _ = m.handle(.pressDown)                       // interrupts: new turn
+        _ = m.handle(.pressUp(transcript: "b"))
+        _ = m.handle(.reply(text: "Two.", turn: m.turn))
+        XCTAssertEqual(m.phase, .speaking)
+        _ = m.handle(.speechFinished(turn: first))     // the aborted first utterance reports in late
+        XCTAssertEqual(m.phase, .speaking, "stale end must not idle the new speech")
+        _ = m.handle(.speechFinished(turn: m.turn))
+        XCTAssertEqual(m.phase, .idle)
+    }
+
+    func testPressUpDuringFinishAfterCancelAndNewPressIsDropped() async throws {
+        final class SlowFinish: SpeechTranscribing, @unchecked Sendable {
+            func start(onPartial: @escaping @Sendable (String) -> Void, onLevel: @escaping @Sendable (Float) -> Void) async throws {}
+            func finish() async -> String { try? await Task.sleep(nanoseconds: 120_000_000); return "old words" }
+            func cancel() async {}
+        }
+        final class Asked: @unchecked Sendable { var texts: [String] = [] }
+        let asked = Asked()
+        let session = VoiceSession(transcriber: SlowFinish(), speaker: FakeSpeaker(), ask: { asked.texts.append($0); return "r" })
+        await session.pressDown()
+        let up = Task { await session.pressUp() }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        await session.cancel()
+        await session.pressDown()                      // a brand-new turn is listening now
+        await up.value
+        let phase = await session.phase
+        XCTAssertEqual(phase, .listening, "the old release must not consume the new turn")
+        XCTAssertTrue(asked.texts.isEmpty)
+    }
+
     func testSessionPausedIgnoresPress() async {
         let t = FakeTranscriber(final: "hi")
         let session = VoiceSession(transcriber: t, speaker: FakeSpeaker(), ask: { _ in "x" })
@@ -157,10 +222,23 @@ final class VoiceTests: XCTestCase {
 final class FakeTranscriber: SpeechTranscribing, @unchecked Sendable {
     let final: String
     var starts = 0
+    var cancels = 0
+    var failWith: Error?
+    /// Makes `start` slow, like a permission prompt or a model download.
+    var startDelayMs: UInt64 = 0
+    private let lock = NSLock()
+    private var _open = false
+    /// True while the (fake) microphone is open.
+    var micOpen: Bool { lock.lock(); defer { lock.unlock() }; return _open }
     init(final: String) { self.final = final }
-    func start(onPartial: @escaping @Sendable (String) -> Void, onLevel: @escaping @Sendable (Float) -> Void) async throws { starts += 1 }
-    func finish() async -> String { final }
-    func cancel() async {}
+    func start(onPartial: @escaping @Sendable (String) -> Void, onLevel: @escaping @Sendable (Float) -> Void) async throws {
+        starts += 1
+        if startDelayMs > 0 { try? await Task.sleep(nanoseconds: startDelayMs * 1_000_000) }
+        if let e = failWith { throw e }
+        lock.lock(); _open = true; lock.unlock()
+    }
+    func finish() async -> String { lock.lock(); _open = false; lock.unlock(); return final }
+    func cancel() async { cancels += 1; lock.lock(); _open = false; lock.unlock() }
 }
 
 final class FakeSpeaker: SpeechSpeaking, @unchecked Sendable {

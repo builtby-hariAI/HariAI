@@ -41,6 +41,8 @@ public enum VoiceEvent: Equatable, Sendable {
     case partialText(String)
     case heard(String)
     case paused(Bool)
+    /// Listening could not start (no microphone, permission off). The face stays idle; show `message`.
+    case problem(VoiceProblem)
 }
 
 /// Fan-out for voice events so the face, the dock and the log can all listen.

@@ -143,7 +143,7 @@ final class SetupTests: XCTestCase {
             if case .object(let d)? = o["device"], let id = d["id"]?.string { dev = SetupDeviceIdentity(id: id, name: d["name"]?.string, kind: d["kind"]?.string) }
             let e = c["expected"]!
             do {
-                let r = try SetupPortable.importSetup(c["bundle"]!, device: dev, role: o["role"]?.string, pairKey: o["pairKey"]?.string, requireHmac: o["requireHmac"]?.bool ?? false)
+                let r = try SetupPortable.importUnchecked(c["bundle"]!, device: dev, role: o["role"]?.string, pairKey: o["pairKey"]?.string, requireHmac: o["requireHmac"]?.bool ?? false).result
                 XCTAssertEqual(e["ok"]?.bool, true, "\(name(c)) unexpectedly imported")
                 eq(r.profile.json, e["profile"], name(c))
                 eq(.array(r.warnings.map(\.json)), e["warnings"], name(c))
@@ -161,12 +161,44 @@ final class SetupTests: XCTestCase {
         let bundle = SetupPortable.exportSetup(mac, selfIdentity: SetupSelfIdentity(id: "mac-1", tailscaleName: "mac-mini"), pairKey: "k")
         // survives serialization
         let wire = try JSONValue.parse(try bundle.serialized())
-        let r = try SetupPortable.importSetup(wire, device: SetupDeviceIdentity(id: "iphone-1", name: "iPhone", kind: "phone"), pairKey: "k", requireHmac: true)
+        let r = try SetupPortable.importSetup(wire, device: SetupDeviceIdentity(id: "iphone-1", name: "iPhone", kind: "phone"), pairKey: "k", requireHmac: true, confirm: { _ in true })
         XCTAssertEqual(r.profile.role, .connected)
         XCTAssertEqual(r.profile.hub?.id, "mac-1")
         XCTAssertEqual(r.profile.device.id, "iphone-1")
         XCTAssertTrue(r.profile.validate().ok)
         XCTAssertThrowsError(try SetupPortable.importSetup(wire, device: SetupDeviceIdentity(id: "iphone-1"), pairKey: "wrong"))
+    }
+
+    func testUnsignedImportCannotChangeHubRoleOrTransports() throws {
+        var mac = SetupPreset.hari(deviceKind: "mac")
+        mac.device = .init(id: "mac-1", name: "Mac mini", kind: .mac)
+        let me = SetupDeviceIdentity(id: "iphone-1", name: "iPhone", kind: "phone")
+        // Unsigned: refused (it would point this phone at a hub).
+        let unsigned = SetupPortable.exportSetup(mac, selfIdentity: SetupSelfIdentity(id: "mac-1", tailscaleName: "mac-mini"), pairKey: nil)
+        XCTAssertThrowsError(try SetupPortable.importSetup(unsigned, device: me, confirm: { _ in true })) {
+            XCTAssertEqual(($0 as? SetupImportError)?.code, "signature_required")
+        }
+        // Signed but not confirmed: refused.
+        let signed = SetupPortable.exportSetup(mac, selfIdentity: SetupSelfIdentity(id: "mac-1", tailscaleName: "mac-mini"), pairKey: "k")
+        XCTAssertThrowsError(try SetupPortable.importSetup(signed, device: me, pairKey: "k", requireHmac: true)) {
+            XCTAssertEqual(($0 as? SetupImportError)?.code, "confirm_required")
+        }
+        // Signed and confirmed: allowed, and the changes are reported.
+        var asked: [String] = []
+        let ok = try SetupPortable.importSetup(signed, device: me, pairKey: "k", requireHmac: true, confirm: { asked = $0; return true })
+        XCTAssertFalse(asked.isEmpty)
+        XCTAssertEqual(ok.changes, asked)
+        // An unsigned bundle that changes nothing sensitive is fine.
+        var same = SetupProfile.defaults()
+        same.device = .init(id: "mac-1", name: "Mac mini", kind: .mac)
+        let calm = SetupPortable.exportSetup(same, selfIdentity: nil, pairKey: nil)
+        let imported = try SetupPortable.importSetup(calm, device: me, role: same.role.rawValue)
+        XCTAssertTrue(imported.changes.isEmpty)
+    }
+
+    func testHugeProfileVersionIsRefusedNotATrap() throws {
+        XCTAssertThrowsError(try SetupMigrate.migrate(.object(["version": .number(1e300)])))
+        XCTAssertThrowsError(try SetupProfile(json: .object(["version": .number(1e300)])))
     }
 
     func testWizardVectors() throws {

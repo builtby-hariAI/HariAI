@@ -18,7 +18,7 @@ public struct HubRateLimiter: Sendable {
         var arr = (hits[key] ?? []).filter { t - $0 < windowMs }
         if arr.count >= max {
             hits[key] = arr
-            return (false, windowMs - (t - arr[0]))
+            return (false, windowMs - (t - (arr.first ?? t)))
         }
         arr.append(t)
         hits[key] = arr
@@ -91,7 +91,7 @@ public final class HubDeviceStore: @unchecked Sendable {
             for (id, d) in json["devices"]?.object ?? [:] {
                 guard let hash = d["hash"]?.string else { continue }
                 devices[id] = (HubDevice(id: d["id"]?.string ?? id, name: d["name"]?.string ?? "phone",
-                                         pairedAt: Int(d["pairedAt"]?.number ?? 0), node: d["node"]?.string), hash)
+                                         pairedAt: SafeInt.clamped(d["pairedAt"]?.number ?? 0, in: 0...Int(Int32.max) * 1000), node: d["node"]?.string), hash)
             }
         }
     }

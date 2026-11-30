@@ -72,7 +72,8 @@ public enum SetupMigrate {
             throw SetupMigrateError.notObject
         }
         guard let vv = o["version"], vv.isInteger, let vd = vv.number, vd >= 1 else { throw SetupMigrateError.noVersion }
-        var v = Int(vd)
+        guard let vi = SafeInt.exact(vd, in: 1...Int(Int32.max)) else { throw SetupMigrateError.tooNew(found: Int(Int32.max)) }
+        var v = vi
         if v > SetupConst.profileVersion { throw SetupMigrateError.tooNew(found: v) }
         let from = v
         var cur = input

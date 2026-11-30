@@ -143,7 +143,7 @@ public struct SetupProfile: Equatable, Sendable {
         }
         func req<T>(_ v: T?, _ path: String) throws -> T { guard let v = v else { throw fail(path) }; return v }
         guard let o = j.object else { throw fail("") }
-        version = Int(try req(o["version"]?.number, "version"))
+        version = try req(SafeInt.exact(try req(o["version"]?.number, "version"), in: 0...Int(Int32.max)), "version")
         let d = try req(o["device"]?.object, "device")
         let kindS = try optStr(d["kind"], "device.kind")
         device = Device(id: try optStr(d["id"], "device.id"), name: try optStr(d["name"], "device.name"),

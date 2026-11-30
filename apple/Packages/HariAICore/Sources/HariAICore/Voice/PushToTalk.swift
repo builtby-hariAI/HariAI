@@ -4,6 +4,12 @@ import Foundation
 /// Where a spoken turn is. `paused` is Game-Mode-style: the assistant neither listens nor talks.
 public enum VoicePhase: String, Equatable, Sendable { case idle, listening, thinking, speaking }
 
+/// Why listening could not start. The UI shows a plain message instead of a silent failure.
+public enum VoiceProblem: String, Equatable, Sendable { case noMicrophone, permissionDenied, other }
+
+/// Thrown by a transcriber before it touches the audio hardware.
+public enum VoiceStartError: Error, Equatable, Sendable { case noMicrophone }
+
 public enum SoundCue: String, Equatable, Sendable { case listenStart, listenStop, cancelled, error, timerSet }
 
 public enum PTTEvent: Equatable, Sendable {
@@ -12,7 +18,8 @@ public enum PTTEvent: Equatable, Sendable {
     case pressUp(transcript: String)
     case cancel
     case reply(text: String, turn: Int)
-    case speechFinished
+    /// The utterance of turn `turn` ended. Ignored when the machine has moved on (an older utterance was aborted).
+    case speechFinished(turn: Int)
     case failed
     case setPaused(Bool)
 }
@@ -74,8 +81,8 @@ public struct PushToTalkMachine: Sendable {
             phase = .speaking
             return [.speak(spoken)]
 
-        case .speechFinished:
-            if phase == .speaking { phase = .idle }
+        case .speechFinished(let t):
+            if phase == .speaking, t == turn { phase = .idle }
             return []
 
         case .failed:

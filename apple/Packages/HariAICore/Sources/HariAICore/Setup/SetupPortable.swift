@@ -2,7 +2,7 @@
 import Foundation
 
 public struct SetupImportError: Error, Equatable, Sendable {
-    /// bad_format | bad_format_version | no_device | bad_hash | bad_signature | migrate_error | bad_role | self_hub | invalid_profile
+    /// bad_format | bad_format_version | no_device | bad_hash | bad_signature | migrate_error | bad_role | self_hub | invalid_profile | signature_required | confirm_required
     public let code: String
     public let message: String
     public let errors: [SetupIssue]?
@@ -19,6 +19,8 @@ public struct SetupSelfIdentity: Equatable, Sendable {
 public struct SetupImportResult: Equatable, Sendable {
     public var profile: SetupProfile
     public var warnings: [SetupIssue]
+    /// Sensitive fields (role, hub, transports, sync) this import changes compared with the current profile.
+    public var changes: [String] = []
 }
 
 /// Export/import so a setup can be copied to another device over an already paired (authenticated, encrypted) channel.
@@ -91,7 +93,31 @@ public enum SetupPortable {
 
     /// device: this device. role: optional override (hub | connected | standalone); default: a hub's setup lands as `connected`
     /// pointing at that hub, other roles are kept. Throws SetupImportError.
-    public static func importSetup(_ bundle: JSONValue, device: SetupDeviceIdentity?, role: String? = nil, pairKey: String? = nil, requireHmac: Bool = false) throws -> SetupImportResult {
+    ///
+    /// Anything that changes role, hub, transports or sync (who this device talks to, what it sends) needs BOTH a valid
+    /// pairing-key HMAC and `confirm(changes) == true` (kit rc2 rule). An unsigned bundle may only change cosmetic settings,
+    /// so a forged bundle can never point a device at an attacker's hub. `current` defaults to the factory profile.
+    public static func importSetup(_ bundle: JSONValue, device: SetupDeviceIdentity?, role: String? = nil, pairKey: String? = nil,
+                                   requireHmac: Bool = false, current: SetupProfile? = nil,
+                                   confirm: (([String]) -> Bool)? = nil) throws -> SetupImportResult {
+        var r = try importUnchecked(bundle, device: device, role: role, pairKey: pairKey, requireHmac: requireHmac)
+        let signed = r.signed
+        let cur = (current ?? SetupProfile.defaults()).json.object ?? [:]
+        let next = r.result.profile.json.object ?? [:]
+        var changes: [String] = []
+        for k in ["role", "hub", "transports", "sync"] where (cur[k] ?? .null) != (next[k] ?? .null) { changes.append(k) }
+        if !changes.isEmpty {
+            let list = changes.joined(separator: ", ")
+            guard signed else { throw SetupImportError(code: "signature_required", message: "an unsigned setup may only change cosmetic settings; it would change: \(list)", errors: nil) }
+            guard let confirm, confirm(changes) else { throw SetupImportError(code: "confirm_required", message: "the user must confirm: \(list)", errors: nil) }
+        }
+        r.result.changes = changes
+        return r.result
+    }
+
+    /// The checks of the older vectors (hash, optional HMAC, migration, role rules, validation) without the sensitive-change gate.
+    /// Internal: tests use it to replay Node vectors made before the gate existed. App code calls `importSetup`.
+    static func importUnchecked(_ bundle: JSONValue, device: SetupDeviceIdentity?, role: String? = nil, pairKey: String? = nil, requireHmac: Bool = false) throws -> (result: SetupImportResult, signed: Bool) {
         func fail(_ code: String, _ msg: String, _ errs: [SetupIssue]? = nil) -> SetupImportError { SetupImportError(code: code, message: msg, errors: errs) }
         guard case .object(var body) = bundle, body["format"] == .string(format) else { throw fail("bad_format", "not a Hari setup bundle") }
         guard body["formatVersion"] == .number(Double(formatVersion)) else { throw fail("bad_format_version", "unsupported bundle format version") }
@@ -101,6 +127,7 @@ public enum SetupPortable {
         let text = canonical(.object(body))
         guard shaV == .string(sha(text)) else { throw fail("bad_hash", "bundle was altered or damaged") }
         let key = (pairKey ?? "").isEmpty ? nil : pairKey
+        let signed = JSONValue.truthy(macV) && key != nil
         if JSONValue.truthy(macV) || requireHmac || key != nil {
             guard JSONValue.truthy(macV), let k = key else { throw fail("bad_signature", "bundle is not signed with the pairing key") }
             guard case .string(let m)? = macV, SyncCrypto.safeEqual(Data(mac(k, text).utf8), Data(m.utf8)) else {
@@ -143,7 +170,7 @@ public enum SetupPortable {
         }
         let v = SetupValidator.validate(.object(p))
         guard v.ok else { throw fail("invalid_profile", "imported setup does not fit this device", v.errors) }
-        do { return SetupImportResult(profile: try SetupProfile(json: .object(p)), warnings: v.warnings) }
+        do { return (SetupImportResult(profile: try SetupProfile(json: .object(p)), warnings: v.warnings), signed) }
         catch { throw fail("invalid_profile", "imported setup does not fit this device") }
     }
 }

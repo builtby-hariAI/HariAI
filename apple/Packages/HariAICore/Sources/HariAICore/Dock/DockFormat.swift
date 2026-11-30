@@ -35,7 +35,7 @@ public enum DockFormat {
 
     /// "4:32", "1:04:32". Never negative.
     public static func countdown(_ seconds: TimeInterval) -> String {
-        let s = max(0, Int(seconds.rounded(.up)))
+        let s = SafeInt.clamped(seconds, in: 0...(100 * 3600 * 24), rule: .up)
         let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
         let ss = sec < 10 ? "0\(sec)" : "\(sec)"
         if h > 0 { return "\(h):" + (m < 10 ? "0\(m)" : "\(m)") + ":" + ss }
@@ -99,8 +99,10 @@ public enum DockFormat {
         return "\(t) · \(a)"
     }
 
-    private static func gb(_ v: Double) -> String {
+    static func gb(_ v: Double) -> String {
+        guard v.isFinite, v >= 0, v < 1_000_000_000 else { return "\u{2014}" }
         let r = (v * 10).rounded() / 10
-        return r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)
+        if let i = SafeInt.exact(r) { return String(i) }
+        return String(format: "%.1f", r)
     }
 }
