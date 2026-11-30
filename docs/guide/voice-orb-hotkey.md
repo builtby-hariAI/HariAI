@@ -6,7 +6,7 @@ The orb is the round glowing button. Tap it to talk.
 ## The hotkey
 Hold the push-to-talk key anywhere on your PC. Speak. Let go.
 
-Change the key in **Settings > AI > Voice** (check: hotkey setting not found).
+Change the key in **Settings > AI**, under **Voice**, in the **Push-to-talk shortcut** box. The default is Control+Space.
 
 ## Tips
 - Speak like you would to a friend.
