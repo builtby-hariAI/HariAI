@@ -21,7 +21,7 @@ const mockModel = (tokens = ['Hel', 'lo', '!'], delay = 0) => ({
 async function setup(over = {}) {
   const state = { game: false, open: true };
   const model = over.model || mockModel();
-  const srv = createBrainServer({ dataDir: tmp(), model, host: '127.0.0.1', port: 0, gameMode: () => state.game, appOpen: () => state.open, ...over });
+  const srv = createBrainServer({ dataDir: tmp(), model, host: '127.0.0.1', port: 0, legacyCodePairing: true, gameMode: () => state.game, appOpen: () => state.open, ...over });
   const { port } = await srv.start();
   const base = `http://127.0.0.1:${port}`;
   const call = (p, init = {}) => fetch(base + p, init);
@@ -197,3 +197,5 @@ test('serve helper prints the exact tailscale serve command', () => {
   assert.equal(c.url, 'https://pc.tail1234.ts.net/');
   assert.throws(() => buildServeCommands({}), /no_tailscale_ip/);
 });
+
+require('./pairing.test.js');

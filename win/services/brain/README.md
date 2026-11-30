@@ -29,3 +29,9 @@ No Tailscale (friends): turn on LAN mode; the phone page is then plain HTTP on t
 - Add `services/brain/test/brain.test.js` to the `npm test` script; locale strings for the UI above.
 
 Tests: `node --test services/brain/test/brain.test.js`
+
+## Pairing and peer identity
+- Pairing is commit-then-reveal: `srv.openPairing({ onCode, approve })`; the phone calls `POST /api/pair/commit {c}`, `/api/pair/reveal {sid,eph,n}`, `/api/pair/confirm {sid,code,name}`. Both screens show the same 6 digits and the person confirms on both. One attempt per window. The device token is derived from the key exchange (never sent) and stored hashed. Same exchange as the Swift hub (`HubPairing.swift`).
+- The plain 6-digit `POST /api/pair` (`startPairing()`) answers 404 unless `legacyCodePairing: true`.
+- A request from a tailnet peer must come from the Tailscale node recorded at pairing (`tailscale whois --json <ip>`), else `403 peer_mismatch`. Devices paired before this have no node and must re-pair. Loopback (the `tailscale serve` path) skips the check. `requirePeerIdentity: false` turns it off.
+- `test/fixtures/` holds the Swift hub vectors and their generator; the test regenerates the vectors from this server and asserts equality.
