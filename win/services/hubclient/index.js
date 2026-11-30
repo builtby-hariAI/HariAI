@@ -53,9 +53,12 @@ function createHubClient(opts) {
     return { state: map[r.reason] || 'offline', reason: r.reason, ...(r.caps ? { caps: r.caps } : {}) };
   }
 
-  // Pair with the code the hub shows. `hub` = {tailscaleName?, lanAddress?, port?, name?, scheme?}.
+  // Pair with the hub by commit-then-reveal. `hub` = {tailscaleName?, lanAddress?, port?, name?, scheme?}.
+  // onCode(digits): show this PC's 6 digits (the person at the hub types them there).
+  // promptCode() -> Promise<string>: the digits the HUB shows, typed by the person here. A wrong or empty answer pairs nothing.
   // The identity of the hub (stable id, login) is recorded at this moment through whois when Tailscale is used.
-  async function pair({ code, hub: h = {}, signal } = {}) {
+  async function pair({ hub: h = {}, onCode, promptCode, signal } = {}) {
+    if (typeof promptCode !== 'function') throw new Error('promptCode required');
     const rec = { ...h, port: h.port || DEFAULT_PORT };
     store.clear();
     store.save(rec); // discovery reads the record; replaced below once we hold a token
@@ -65,7 +68,10 @@ function createHubClient(opts) {
       try { const w = await whois(d.ip); rec.stableId = w.stableId; rec.loginName = w.login; } catch { store.clear(); throw new HubError('identity_unverified'); }
     }
     try {
-      const { token, id } = await mk(d.baseUrl, null).pair(code, deviceName, { signal });
+      const session = await mk(d.baseUrl, null).pairBegin({ signal });
+      if (typeof onCode === 'function') onCode(session.digits);
+      const typed = String(await promptCode() || '');
+      const { token, id } = await session.finish(typed, deviceName);
       store.save({ ...rec, deviceId: id }, token);
     } catch (e) { store.clear(); throw e; }
     return { paired: true, via: d.via };

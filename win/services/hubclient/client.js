@@ -2,13 +2,15 @@
 'use strict';
 // HTTP client for the hub's home brain (spec: home-brain.md, HTTP transport). Works against the Node
 // server in win/services/brain and the Swift hub: GET /api/status, GET /api/caps (hub only; falls back
-// to /api/status), POST /api/chat (NDJSON stream), POST /api/pair.
+// to /api/status), POST /api/chat (NDJSON stream), POST /api/pair/{commit,reveal,confirm} (commit-then-reveal).
 //  - every call has a timeout; the chat stream has a first-token timeout and an idle timeout;
 //  - transient failures (unreachable, timeout, 5xx) are retried with jittered exponential backoff,
 //    but a chat is only retried BEFORE the first byte; a stream that breaks later is never replayed
 //    (that would duplicate text), it ends with a `stream_cut` error that carries the partial answer;
 //  - `busy`, `game_mode`, `app_closed` etc. are not retried: the router decides what to do;
 //  - cancel = abort the signal; the connection closes and the hub stops generating.
+const crypto = require('node:crypto');
+const sc = require('../sync/crypto');
 const { HubError } = require('./errors');
 
 const MAX_MESSAGES = 40;
@@ -122,12 +124,27 @@ class HubClient {
     return { source: 'refusal', spec: 1, role: 'hub', brain: { serving: false, models: [], busy: false }, game_mode: code === 'game_mode', reason: code, features: [] };
   }
 
-  // Pair with the 6-digit code shown on the hub. Returns {token, id}. No retries: a code is one use.
-  async pair(code, name, opts = {}) {
-    const { res } = await this._once('/api/pair', { method: 'POST', body: { code: String(code), name }, auth: false, ...opts });
-    const j = await res.json();
-    if (!j.token) throw new HubError('server_error');
-    return { token: j.token, id: j.id };
+  // Commit-then-reveal pairing (the same exchange the iOS app and the Swift hub use, no plain code):
+  //  begin(): POST /api/pair/commit {c = SHA-256(ephI || nI)}, then /api/pair/reveal. Both screens now show the same 6 digits (`digits`).
+  //  finish(typed, name): the person types the digits the HUB shows; POST /api/pair/confirm. The token is derived from the key
+  //  exchange and never crosses the wire. No retries: one attempt per pairing window on the hub.
+  async pairBegin(opts = {}) {
+    const eph = sc.newEphemeral(); const nI = crypto.randomBytes(16);
+    const post = async (path, body) => (await this._once(path, { method: 'POST', body, auth: false, ...opts })).res.json();
+    const c = await post('/api/pair/commit', { c: sc.sha256(eph.pub, nI).toString('base64') });
+    const ephR = Buffer.from(String(c.eph || ''), 'base64'); const nR = Buffer.from(String(c.n || ''), 'base64');
+    if (typeof c.sid !== 'string' || ephR.length !== 32 || nR.length !== 16) throw new HubError('server_error');
+    await post('/api/pair/reveal', { sid: c.sid, eph: eph.pub.toString('base64'), n: nI.toString('base64') });
+    let secret; try { secret = sc.dh(eph.privateKey, ephR); } catch { throw new HubError('server_error'); }
+    const transcript = Buffer.concat([eph.pub, nI, ephR, nR]);
+    return {
+      digits: sc.sasFromTranscript(transcript),
+      finish: async (typed, name) => {
+        const j = await post('/api/pair/confirm', { sid: c.sid, code: String(typed || '').replace(/\s+/g, ''), name });
+        if (typeof j.id !== 'string') throw new HubError('server_error');
+        return { id: j.id, token: sc.hkdf(secret, transcript, Buffer.from('hariai-pairkey')).toString('base64url') };
+      },
+    };
   }
 
   // Streamed answer: yields {t:'token',text} then exactly one {t:'done'} or {t:'cancelled'}; throws HubError otherwise.
