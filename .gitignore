@@ -72,3 +72,4 @@ desktop.ini
 
 # local name list for tests\Scan-Secrets.ps1 (personal names to keep out of the repo)
 legacy/tests/name-list.txt
+node_modules/

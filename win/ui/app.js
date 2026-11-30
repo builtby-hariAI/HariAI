@@ -1,0 +1,60 @@
+// Built by Hari - MIT License
+// Window shell: loads strings, applies the theme, then shows first run, the wizard, chat or settings.
+import { loadLocale, t } from './t.js';
+import { configure } from '../vendor/hari-app-kit/ui/appconfig.js';
+import * as firstrun from '../vendor/hari-app-kit/ui/firstrun.js';
+import * as settingsUI from '../vendor/hari-app-kit/ui/settings.js';
+import { h, applyTheme } from './core.js';
+import * as wizard from './wizard.js';
+import * as chat from './chat.js';
+import { createAiPlugin } from './app.ai.js';
+
+const api = window.hari;
+let view = null;
+let current = '';
+const main = h('main', { class: 'ap-main', id: 'main' });
+const nav = h('nav', { class: 'ap-nav', 'aria-label': t('app.nav') });
+const gm = h('span', { class: 'ap-gm', hidden: true, role: 'status' });
+
+function show(name, mounter) {
+  if (view) view.destroy();
+  main.textContent = '';
+  current = name;
+  view = mounter();
+  for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.v === name ? 'page' : 'false');
+  document.body.classList.toggle('ap-full', name === 'chat');
+}
+const openChat = () => show('chat', () => chat.mount(main, { api, onSetup: openWizard }));
+const openSettings = () => show('settings', () => settingsUI.mount(main, { api }));
+function openWizard() {
+  show('wizard', () => wizard.mount(main, { api, onDone: ({ ok }) => { if (ok) openChat(); else openSettings(); } }));
+}
+
+async function pollGameMode() {
+  if (document.hidden) return;
+  try { const s = await api.gamemode.status(); gm.hidden = !s.active; gm.textContent = s.active ? t('app.gamemode') : ''; } catch { /* PC Manager not here: nothing to show */ }
+}
+
+async function boot() {
+  await loadLocale('hari://app/locales/en.json');
+  const settings = await api.settings.get();
+  applyTheme(settings.theme);
+  configure({
+    appName: 'HariAI', repo: 'builtby-hariAI/HariAI', features: {},
+    tour: [1, 2, 3].map((n) => ({ title: t(`app.tour.${n}.title`), body: t(`app.tour.${n}.body`) })),
+    ai: createAiPlugin({ api, openWizard }),
+  });
+  document.title = 'HariAI';
+  nav.append(
+    h('button', { class: 'ap-tab', type: 'button', 'data-v': 'chat', onclick: openChat }, t('app.chat')),
+    h('button', { class: 'ap-tab', type: 'button', 'data-v': 'settings', onclick: openSettings }, t('app.settings')));
+  const head = h('header', { class: 'ap-head' }, h('b', { class: 'ap-brand' }, 'HariAI'), nav, gm);
+  document.getElementById('app').append(h('a', { class: 'hu-sr', href: '#main' }, t('app.skip')), head, main);
+  if (settings.firstRunDone) openChat();
+  else show('firstrun', () => firstrun.mount(main, { api, onDone: ({ openAi }) => (openAi ? openWizard() : openChat()) }));
+  api.settings.onChange((s) => applyTheme(s.theme));
+  pollGameMode();
+  setInterval(pollGameMode, 15000);
+  document.addEventListener('visibilitychange', pollGameMode);
+}
+boot().catch((e) => { document.getElementById('app').textContent = 'HariAI could not start: ' + e.message; });

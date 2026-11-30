@@ -1,0 +1,28 @@
+// Built by Hari - MIT License
+'use strict';
+// Sandboxed preload: only electron is available here. The channel names mirror electron/routes.js (a test checks they match).
+const { contextBridge, ipcRenderer } = require('electron');
+
+const call = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
+const listen = (ch) => (cb) => {
+  const fn = (_e, p) => cb(p);
+  ipcRenderer.on(ch, fn);
+  return () => ipcRenderer.removeListener(ch, fn);
+};
+
+contextBridge.exposeInMainWorld('hari', {
+  app: { info: call('app:info'), openExternal: call('app:openExternal'), copyText: call('app:copyText') },
+  settings: { get: call('settings:get'), set: call('settings:set'), onChange: listen('settings:changed') },
+  updates: { getState: call('updates:getState'), check: call('updates:check'), onChange: () => () => {} },
+  report: { collect: call('report:collect') },
+  diagnostics: { save: call('diagnostics:save') },
+  gamemode: { status: call('gamemode:status') },
+  power: { state: call('power:state'), wake: call('power:wake'), sleep: call('power:sleep'), onState: listen('ai:state') },
+  ai: {
+    checkSystem: call('ai:checkSystem'), catalog: call('ai:catalog'), recommend: call('ai:recommend'),
+    download: call('ai:download'), cancel: call('ai:cancel'), onProgress: listen('ai:progress'),
+    quickTest: call('ai:quickTest'), voiceTest: call('ai:voiceTest'), models: call('ai:models'),
+  },
+  claude: { status: call('claude:status'), setKey: call('claude:setKey'), clearKey: call('claude:clearKey') },
+  chat: { send: call('chat:send'), cancel: call('chat:cancel'), history: call('chat:history'), clear: call('chat:clear'), undo: call('chat:undo'), onEvent: listen('chat:event') },
+});

@@ -1,0 +1,27 @@
+/* Built by Hari - MIT License */
+.ch-root { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 20px 12px; max-width: 920px; width: 100%; margin: 0 auto; font: 14px/1.5 var(--font); }
+.ch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ch-pick { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 220px; }
+.ch-pick select { font: inherit; color: var(--tx); background: var(--sf); border: 1px solid var(--bd); border-radius: var(--br); padding: 6px 8px; min-width: 0; flex: 1; }
+.ch-pill { font: 600 12px var(--font); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--bd); background: var(--sf); color: var(--mu); }
+.ch-pill[data-state=awake] { color: var(--up); border-color: color-mix(in srgb, var(--up) 50%, var(--bd)); }
+.ch-pill[data-state=starting] { color: var(--a2); }
+.ch-bar .hu-btn { padding: 6px 12px; min-height: 32px; }
+.ch-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 8px; outline-offset: 2px; }
+.ch-msg { max-width: 85%; border-radius: var(--r); padding: 9px 13px; border: 1px solid var(--bd); min-width: 0; overflow-wrap: anywhere; }
+.ch-text { white-space: pre-wrap; }
+.ch-user { align-self: flex-end; background: color-mix(in srgb, var(--a) 16%, var(--sf)); border-color: color-mix(in srgb, var(--a) 40%, var(--bd)); }
+.ch-bot { align-self: flex-start; background: var(--sf); }
+.ch-wait .ch-text { color: var(--mu); font-style: italic; }
+.ch-cut .ch-text::after { content: " ..."; color: var(--mu); }
+.ch-note { align-self: stretch; max-width: none; border: 0; padding: 0; }
+.ch-note .hu-callout { margin: 0; }
+.ch-tool { font: 600 12px var(--font); color: var(--mu); margin-bottom: 4px; }
+.ch-empty { margin: auto; max-width: 520px; text-align: center; }
+.ch-empty .hu-actions { justify-content: center; }
+.ch-composer { display: flex; gap: 10px; align-items: flex-end; }
+.ch-composer textarea { flex: 1; font: inherit; color: var(--tx); background: var(--sf); border: 1px solid var(--bd); border-radius: var(--r); padding: 10px 12px; resize: none; max-height: 160px; min-height: 42px; }
+.ch-composer textarea:focus-visible { outline: 2px solid var(--a); outline-offset: 1px; }
+.ch-composer .hu-btn { min-height: 42px; min-width: 76px; }
+.ch-hint { margin: 0; text-align: center; }
+@media (max-width: 560px) { .ch-root { padding: 10px 12px; } .ch-msg { max-width: 94%; } }

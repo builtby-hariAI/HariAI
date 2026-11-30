@@ -1,0 +1,27 @@
+/* Built by Hari - MIT License */
+/* Window shell + the wizard/download pieces the kit's ui.css does not have. Tokens come from the Hari Signature theme. */
+html, body { height: 100%; }
+body { overflow-y: auto; }
+#app { display: flex; flex-direction: column; min-height: 100%; }
+.ap-head { display: flex; align-items: center; gap: 16px; padding: 10px 20px; border-bottom: 1px solid var(--bd); background: color-mix(in srgb, var(--sf) 82%, transparent); }
+.ap-brand { font-size: 17px; letter-spacing: -.01em; }
+.ap-nav { display: flex; gap: 4px; flex: 1; }
+.ap-tab { font: 500 14px var(--font); background: transparent; color: var(--mu); border: 0; border-radius: var(--br); padding: 6px 12px; cursor: pointer; }
+.ap-tab[aria-current=page] { background: color-mix(in srgb, var(--a) 16%, var(--sf)); color: var(--tx); font-weight: 600; }
+.ap-tab:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+.ap-gm { font: 600 12px var(--font); padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--a2) 22%, transparent); border: 1px solid color-mix(in srgb, var(--a2) 50%, transparent); }
+.ap-gm[hidden] { display: none; }
+.ap-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ap-main > .hu-root { flex: 1; }
+body.ap-full { overflow: hidden; }
+body.ap-full #app { height: 100vh; }
+
+/* wizard + download */
+.hu-check { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--bd); }
+.hu-check:first-of-type { border-top: 0; }
+.hu-bar { height: 10px; border-radius: 999px; background: var(--sf2); border: 1px solid var(--bd); overflow: hidden; margin: 12px 0 6px; }
+.hu-bar-fill { height: 100%; width: 0; background: var(--a); box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--a) 60%, transparent); transition: width .2s; }
+.hu-warn { color: var(--a2); }
+.hu-root input[type=password] { font: inherit; color: var(--tx); background: var(--sf2); border: 1px solid var(--bd); border-radius: var(--br); padding: 8px 10px; width: 100%; }
+.hu-root select { max-width: 100%; }
+@media (prefers-reduced-motion: reduce) { .hu-bar-fill { transition: none; } }
