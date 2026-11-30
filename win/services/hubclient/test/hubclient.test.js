@@ -35,7 +35,7 @@ const text = (evs) => evs.filter((e) => e.t === 'token').map((e) => e.text).join
 async function realHub(over = {}) {
   const state = { game: false, open: true };
   const model = over.model || mockModel();
-  const srv = createBrainServer({ dataDir: tmp(), model, host: '127.0.0.1', port: 0, gameMode: () => state.game, appOpen: () => state.open, ...over });
+  const srv = createBrainServer({ dataDir: tmp(), model, host: '127.0.0.1', port: 0, legacyCodePairing: true, gameMode: () => state.game, appOpen: () => state.open, ...over });
   const { port } = await srv.start();
   return { srv, state, model, port };
 }

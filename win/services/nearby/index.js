@@ -254,7 +254,17 @@ function createNearbyService(o = {}) {
     },
   };
 
-  return { ...agent, state, setEnabled, autoStart, shutdown, refresh, addAddress, sendFromUi, cancel, answer, on: (f) => { ev.on('event', f); return () => ev.off('event', f); },
+  // For the host engine, which shows its OWN confirm card (names, sizes, device) before calling send: no second question here.
+  const confirmedAgent = {
+    installed: true, listPeers: agent.listPeers,
+    async send(files, peer) {
+      if (!nearby) throw Object.assign(new Error('Nearby share is turned off.'), { code: 'not_enabled' });
+      const r = await doSend(files.map((f) => (typeof f === 'string' ? f : f.path)), peerFor(peer));
+      return { sent: r.sent.length };
+    },
+  };
+
+  return { ...agent, confirmedAgent, state, setEnabled, autoStart, shutdown, refresh, addAddress, sendFromUi, cancel, answer, on: (f) => { ev.on('event', f); return () => ev.off('event', f); },
     get enabled() { return enabled; }, get running() { return !!nearby; }, _kit: () => nearby };
 }
 

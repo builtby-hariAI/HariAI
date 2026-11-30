@@ -107,7 +107,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     engine = createEngine({
       dataDir, userName: s.name || undefined, model: s.aiModelId, host: ollamaHost, brain,
       gameMode: link, platform: typeof platform === 'function' ? platform() : platform,
-      memoryIo: sealer.io(), dryRun, adopted: () => (sealer.active ? adopt.loadAdopted({ dataDir, crypt }) : { notes: [], facts: [] }), nearby, personality: readProfile,
+      memoryIo: sealer.io(), dryRun, adopted: () => (sealer.active ? adopt.loadAdopted({ dataDir, crypt }) : { notes: [], facts: [] }), nearby: nearby.confirmedAgent || nearby, personality: readProfile,
       confirmMemory: (fact) => askMemory(fact), confirmSend: (info) => askSend(info), roots, assistantName: s.assistantName, roast: s.roast, tone: s.tone,
       stats: { get: async () => (await link.stats()) || { note: 'PC Manager is not running; basic info only.', ram_gb: Math.round(os.totalmem() / 1024 ** 3), cpus: os.cpus().length } },
     });

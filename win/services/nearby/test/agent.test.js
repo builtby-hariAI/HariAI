@@ -19,7 +19,9 @@ const mk = (name, extra = {}) => {
 
 test('send_file: the tool waits for the confirm card; "no" sends nothing, "yes" sends and the receiver still asks', async () => {
   const me = mk('HariAI-Win'); const phone = mk('Hari Phone', { pin: false });
-  const t = setup({ nearby: me.svc });
+  const cards = [];
+  // The engine's own confirm card (names, sizes, device) comes first; the service then sends without a second question.
+  const t = setup({ nearby: me.svc.confirmedAgent, confirmSend: async (info) => { cards.push(info); return cards.length > 1; } });
   try {
     const sb = await phone.svc.setEnabled(true); await me.svc.setEnabled(true);
     await me.svc.addAddress(`127.0.0.1:${sb.port}`);
@@ -29,13 +31,10 @@ test('send_file: the tool waits for the confirm card; "no" sends nothing, "yes" 
     const d = await t.engine.toolbox.call('list_devices', {});
     assert.deepEqual(d.result.devices.map((x) => x.name), ['Hari Phone']);
 
-    const cards = [];
-    const off = me.svc.on((e) => { if (e.type === 'ask' && e.ask.kind === 'send') { cards.push(e.ask); setImmediate(() => me.svc.answer(e.ask.id, cards.length > 1)); } });
     const no = await t.engine.toolbox.call('send_file', { paths: [f], device: 'hari phone' });
     assert.equal(no.ok, false);
     assert.ok(!fs.existsSync(path.join(phone.dl, 'photo.jpg')), 'nothing left the computer');
     const yes = await t.engine.toolbox.call('send_file', { paths: [f], device: 'hari phone' });
-    off();
     assert.equal(yes.ok, true);
     assert.equal(cards.length, 2, 'a card both times');
     assert.deepEqual(cards[0].files.map((x) => x.name), ['photo.jpg']);
