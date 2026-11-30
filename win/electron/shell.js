@@ -105,7 +105,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         if (!settings.get().homeBrain) throw new Error('Turn on Home brain first.');
         if (!brainServer || !brainServer.running) await startBrain();
         if (!brainServer || !brainServer.running) throw new Error(brainErr || 'Home brain could not start.');
-        return { address: `${brainServer.hosts[0] || 'this PC'}:${brainSvc.DEFAULT_PORT}` };
+        return { address: `${brainServer.hosts[0] || 'this PC'}:${getBrainSvc().DEFAULT_PORT}` };
       },
       open: (o) => brainServer.openPairing(o),
       close: () => { if (brainServer) brainServer.cancelPairing(); },
