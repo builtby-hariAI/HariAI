@@ -13,3 +13,19 @@
 .pe-box textarea, .hu-root textarea { font: inherit; color: var(--tx); background: var(--sf2); border: 1px solid var(--bd-strong); border-radius: var(--br); padding: 8px 10px; width: 100%; }
 .ma-box { position: fixed; z-index: 50; right: 20px; bottom: 20px; max-width: 380px; box-shadow: 0 8px 30px color-mix(in srgb, var(--a) 30%, transparent); }
 .ma-fact { margin: 6px 0 10px; overflow-wrap: anywhere; }
+
+/* Settings > Devices: one list, one add-a-device card. Hari Signature tokens only. */
+.dv-card { border: 1px solid var(--bd); border-radius: var(--r); background: var(--sf); padding: 10px 14px; margin: 8px 0; }
+.dv-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dv-meta { display: block; margin: 0; }
+.dv-pill { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--a) 14%, var(--sf)); color: var(--tx); border: 1px solid color-mix(in srgb, var(--a) 40%, var(--bd)); }
+.dv-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.dv-confirm { flex-basis: 100%; margin: 0; }
+.dv-danger { border-color: var(--a2); color: var(--a2); }
+.dv-add { margin-top: 18px; }
+.dv-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 10px; }
+.dv-kind { border: 1px solid var(--bd); border-radius: var(--r); background: var(--sf); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dv-kind p { margin: 0; }
+.dv-addr { width: 100%; }
+.dv-links { margin-top: 14px; }
+.sw-leave { max-width: 760px; margin: 0 auto 8px; padding: 0 20px; }

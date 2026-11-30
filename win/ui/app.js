@@ -15,6 +15,8 @@ import { mountMemoryAsk } from './memoryask.js';
 import { watchAbout } from './licenses.js';
 import { mountSendAsk } from './sendask.js';
 import * as learnedUI from './learned.js';
+import * as setupWizard from './setup-wizard/wizard.js';
+import { startView, afterFirstRun, afterSetup } from './startup.js';
 
 const api = window.hari;
 let view = null;
@@ -33,6 +35,7 @@ function show(name, mounter) {
   document.body.classList.toggle('ap-full', name === 'chat');
 }
 let pendingAsk = '';
+let wantAi = false;   // the person said yes to the AI wizard on the first-run cards; it opens after the setup wizard
 const openChat = () => { const q = pendingAsk; pendingAsk = ''; return show('chat', () => chat.mount(main, { api, onSetup: openWizard, prefill: q })); };
 const openActions = () => show('actions', () => actions.mount(main, { api, onClose: openChat }));
 const openNearby = () => show('nearby', () => nearbyUI.mount(main, { api, onClose: openChat }));
@@ -41,6 +44,15 @@ const openSettings = () => show('settings', () => {
   const stop = watchAbout(main, { api });   // adds "Licenses" under Settings > About
   return { ...v, destroy: () => { stop(); if (v && v.destroy) v.destroy(); } };
 });
+// The setup wizard (role, main device, what syncs, brain, privacy, updates). First run: no setup profile saved yet. Later: Settings > Run setup again.
+// The screens only draw; the setup host in the main process holds every rule and saves the real profile.
+function openSetup({ again = false } = {}) {
+  Promise.resolve(api.setup.reset ? api.setup.reset() : null).catch(() => {}).then(() => show('setup', () => {
+    const w = setupWizard.mount(main, { api, onDone: ({ ok }) => { if (!ok) return; const next = afterSetup({ openAi: wantAi }); wantAi = false; if (next === 'wizard') openWizard(); else openChat(); } });
+    if (again) main.prepend(h('div', { class: 'hu-actions sw-leave' }, h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: openSettings }, t('setup.leave'))));
+    return w;
+  }));
+}
 function openWizard() {
   show('wizard', () => wizard.mount(main, { api, onDone: ({ ok }) => { if (ok) openChat(); else openSettings(); } }));
 }
@@ -57,7 +69,7 @@ async function boot() {
   configure({
     appName: 'HariAI', repo: 'builtby-hariAI/HariAI', features: {},
     tour: [1, 2, 3].map((n) => ({ title: t(`app.tour.${n}.title`), body: t(`app.tour.${n}.body`) })),
-    ai: createAiPlugin({ api, openWizard }),
+    ai: createAiPlugin({ api, openWizard, openNearby, openSetup: () => openSetup({ again: true }) }),
   });
   document.title = settings.assistantName || 'HariAI';
   const settingsTab = h('button', { class: 'ap-tab', type: 'button', 'data-v': 'settings', onclick: openSettings }, t('app.settings'));
@@ -72,8 +84,17 @@ async function boot() {
   const head = h('header', { class: 'ap-head' }, brand, nav, gm, badgeBox);
   document.getElementById('app').append(h('a', { class: 'hu-sr', href: '#main' }, t('app.skip')), head, main);
   updateBadge.mount(badgeBox, { api, onClick: openSettings });
-  if (settings.firstRunDone) openChat();
-  else show('firstrun', () => firstrun.mount(main, { api, onDone: ({ openAi }) => (openAi ? openWizard() : openChat()) }));
+  let setupNeeded = false;
+  try { setupNeeded = !!(await api.setup.needed()).needed; } catch { /* older main process: no first-run setup */ }
+  const first = startView({ firstRunDone: !!settings.firstRunDone, setupNeeded });
+  if (first === 'chat') openChat();
+  else if (first === 'setup') openSetup();
+  else {
+    show('firstrun', () => firstrun.mount(main, { api, onDone: ({ openAi }) => {
+      const go = afterFirstRun({ setupNeeded, openAi });
+      if (go === 'setup') { wantAi = !!openAi; openSetup(); } else if (go === 'wizard') openWizard(); else openChat();
+    } }));
+  }
   api.settings.onChange((s) => { applyTheme(s.theme); brand.textContent = s.assistantName || 'HariAI'; document.title = s.assistantName || 'HariAI'; });
   mountMemoryAsk(api);
   mountSendAsk(api);
