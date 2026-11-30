@@ -32,7 +32,32 @@ function buildRoutes(s) {
     'chat:history': () => s.chat.history(),
     'chat:clear': () => s.chat.clear(),
     'chat:undo': (n) => s.undo(n),
+    'actions:list': (n) => s.actions.list(n),
+    'actions:undo': (id) => s.actions.undo(id),
+    'actions:getDryRun': () => s.actions.getDryRun(),
+    'actions:setDryRun': (on) => s.actions.setDryRun(on),
+    'memory:answer': (id, yes) => s.memory.answer(id, yes),
+    'devices:status': () => s.devices.status(),
+    'devices:setHomeBrain': (on) => s.devices.setHomeBrain(on),
+    'devices:setLan': (on) => s.devices.setLan(on),
+    'devices:pair': () => s.devices.pair(),
+    'devices:cancelPair': () => s.devices.cancelPair(),
+    'devices:unpair': (id) => s.devices.unpair(id),
+    'persona:status': () => s.persona.status(),
+    'persona:addSource': (t) => s.persona.addSource(t),
+    'persona:startInterview': () => s.persona.startInterview(),
+    'persona:answerInterview': (a) => s.persona.answerInterview(a),
+    'persona:exclude': (id, rel) => s.persona.exclude(id, rel),
+    'persona:setMe': (id, names) => s.persona.setMe(id, names),
+    'persona:run': () => s.persona.run(),
+    'persona:decide': (id, action, text) => s.persona.decide(id, action, text),
+    'persona:save': (o) => s.persona.save(o),
+    'persona:preview': () => s.persona.preview(),
+    'persona:remove': () => s.persona.remove(),
+    'persona:discard': () => s.persona.discard(),
+    'voice:setupStatus': () => s.voice.status(),
+    'voice:setupInstall': (o) => s.voice.install(o),
   };
 }
-const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed'];
+const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'ask:prefill'];
 module.exports = { buildRoutes, EVENTS };

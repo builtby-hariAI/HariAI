@@ -36,6 +36,19 @@ function privateLanIps() {
   return out;
 }
 
+/**
+ * Who may talk to the brain, by source address. 'serve' = loopback or this PC's own address (the `tailscale serve` HTTPS proxy, or the PC itself);
+ * 'https_required' = another tailnet device reaching the plain-HTTP port directly (the phone page must come through `tailscale serve` HTTPS);
+ * 'lan' = private LAN, only with LAN mode on; 'refuse' = anything else.
+ */
+function classifySource(addr, { bound = [], lanMode = false } = {}) {
+  const a = stripV6(addr);
+  if (isLoopback(a) || bound.map((b) => String(b).toLowerCase()).includes(a.toLowerCase())) return 'serve';
+  if (ts.isTailscaleIp(a)) return lanMode ? 'serve' : 'https_required';
+  if (lanMode && isPrivateLan(a)) return 'lan';
+  return 'refuse';
+}
+
 function createBrainServer(opts) {
   const { dataDir, model, gameMode = () => false, appOpen = () => true, lanMode = false, host: explicitHost, port = DEFAULT_PORT,
     tailscale = {}, lanIps = privateLanIps, now = Date.now, phoneDir = PHONE_DIR, allowedHosts = [],
@@ -81,11 +94,7 @@ function createBrainServer(opts) {
       req.on('error', reject);
     });
   }
-  function sourceAllowed(addr) {
-    const a = stripV6(addr);
-    if (isLoopback(a) || ts.isTailscaleIp(a)) return true; // loopback = `tailscale serve` or this PC
-    return lanMode && isPrivateLan(a);
-  }
+  const sourceClass = (addr) => classifySource(addr, { bound, lanMode });
   function hostAllowed(h) {
     const raw = String(h || '').toLowerCase();
     return hosts.has(raw) || hosts.has(raw.replace(/:\d+$/, ''));
@@ -137,8 +146,10 @@ function createBrainServer(opts) {
     const r = refusal();
     if (r) return json(res, r[0], { error: r[1] });
     if (url.pathname === '/api/pair' && req.method === 'POST') {
-      const lim = pairLimiter.take(stripV6(req.socket.remoteAddress));
-      if (!lim.ok) return json(res, 429, { error: 'rate_limited' });
+      // Behind `tailscale serve` every phone shares one source address, so pairing attempts are also counted globally.
+      const lim = pairLimiter.take('all');
+      const lim2 = pairLimiter.take(stripV6(req.socket.remoteAddress));
+      if (!lim.ok || !lim2.ok) return json(res, 429, { error: 'rate_limited' });
       let body; try { body = await readBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
       const d = tryPair(body.code, body.name);
       return d ? json(res, 200, { token: d.token, id: d.id }) : json(res, 403, { error: 'bad_code' });
@@ -164,7 +175,9 @@ function createBrainServer(opts) {
 
   async function handler(req, res) {
     try {
-      if (!sourceAllowed(req.socket.remoteAddress)) { req.socket.destroy(); return; }
+      const src = sourceClass(req.socket.remoteAddress);
+      if (src === 'refuse') { req.socket.destroy(); return; }
+      if (src === 'https_required') return json(res, 421, { error: 'https_required' });
       if (hosts.size && !hostAllowed(req.headers.host)) return json(res, 421, { error: 'bad_host' });
       const url = new URL(req.url, 'http://x');
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
@@ -213,4 +226,4 @@ function createBrainServer(opts) {
     get running() { return servers.length > 0; }, get hosts() { return bound.slice(); } };
 }
 
-module.exports = { createBrainServer, DEFAULT_PORT };
+module.exports = { createBrainServer, classifySource, DEFAULT_PORT };

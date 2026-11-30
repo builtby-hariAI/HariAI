@@ -8,6 +8,8 @@ import { h, applyTheme } from './core.js';
 import * as wizard from './wizard.js';
 import * as chat from './chat.js';
 import { createAiPlugin } from './app.ai.js';
+import * as actions from './actions.js';
+import { mountMemoryAsk } from './memoryask.js';
 
 const api = window.hari;
 let view = null;
@@ -24,7 +26,9 @@ function show(name, mounter) {
   for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.v === name ? 'page' : 'false');
   document.body.classList.toggle('ap-full', name === 'chat');
 }
-const openChat = () => show('chat', () => chat.mount(main, { api, onSetup: openWizard }));
+let pendingAsk = '';
+const openChat = () => { const q = pendingAsk; pendingAsk = ''; return show('chat', () => chat.mount(main, { api, onSetup: openWizard, prefill: q })); };
+const openActions = () => show('actions', () => actions.mount(main, { api, onClose: openChat }));
 const openSettings = () => show('settings', () => settingsUI.mount(main, { api }));
 function openWizard() {
   show('wizard', () => wizard.mount(main, { api, onDone: ({ ok }) => { if (ok) openChat(); else openSettings(); } }));
@@ -47,12 +51,17 @@ async function boot() {
   document.title = 'HariAI';
   nav.append(
     h('button', { class: 'ap-tab', type: 'button', 'data-v': 'chat', onclick: openChat }, t('app.chat')),
+    h('button', { class: 'ap-tab', type: 'button', 'data-v': 'actions', onclick: openActions }, t('app.actions')),
     h('button', { class: 'ap-tab', type: 'button', 'data-v': 'settings', onclick: openSettings }, t('app.settings')));
   const head = h('header', { class: 'ap-head' }, h('b', { class: 'ap-brand' }, 'HariAI'), nav, gm);
   document.getElementById('app').append(h('a', { class: 'hu-sr', href: '#main' }, t('app.skip')), head, main);
   if (settings.firstRunDone) openChat();
   else show('firstrun', () => firstrun.mount(main, { api, onDone: ({ openAi }) => (openAi ? openWizard() : openChat()) }));
   api.settings.onChange((s) => applyTheme(s.theme));
+  mountMemoryAsk(api);
+  // PC Manager's "Ask HariAI": open the window on the chat with the question in the box (never answered silently).
+  api.events.onAsk(({ question }) => { if (!settings.firstRunDone) return; pendingAsk = String(question || ''); openChat(); });
+  api.events.onAutoUnloaded(() => { gm.hidden = false; gm.textContent = t('app.autounload'); setTimeout(pollGameMode, 4000); });
   pollGameMode();
   setInterval(pollGameMode, 15000);
   document.addEventListener('visibilitychange', pollGameMode);

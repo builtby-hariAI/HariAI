@@ -22,16 +22,20 @@
     }
     registerProcessor('hari-pcm16', Pcm16);`;
 
-  function createMicCapture(onChunk) {
+  /** @param {(chunk:ArrayBuffer)=>void} onChunk @param {{workletUrl?:string}} [opts] workletUrl: a same-origin file (needed when the page's CSP has no blob: scripts) */
+  function createMicCapture(onChunk, opts = {}) {
     let stream = null, ctx = null, node = null;
     return {
       async start() {
         if (stream) return;
         stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
         ctx = new AudioContext({ sampleRate: 16000 }); // the browser resamples the mic for us
-        const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
-        await ctx.audioWorklet.addModule(url);
-        URL.revokeObjectURL(url);
+        if (opts.workletUrl) await ctx.audioWorklet.addModule(opts.workletUrl);
+        else {
+          const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+          await ctx.audioWorklet.addModule(url);
+          URL.revokeObjectURL(url);
+        }
         node = new AudioWorkletNode(ctx, 'hari-pcm16');
         node.port.onmessage = (e) => onChunk(e.data);
         ctx.createMediaStreamSource(stream).connect(node);

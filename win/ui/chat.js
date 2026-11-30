@@ -3,23 +3,26 @@
 // the AI process starts only when you send a message or press Wake.
 import { t } from './t.js';
 import { h, liveRegion, say } from './core.js';
+import { mountOrb } from './orb.js';
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 
-/** mount(el, {api, onSetup}) -> {destroy}. onSetup() opens the model wizard. */
-export function mount(el, { api, onSetup }) {
+/** mount(el, {api, onSetup, prefill}) -> {destroy, prefill(text)}. onSetup() opens the model wizard; prefill = a question to put in the box (PC Manager's "Ask HariAI"). */
+export function mount(el, { api, onSetup, prefill: firstPrefill }) {
   const root = h('div', { class: 'ch-root' });
   el.append(root);
   const live = liveRegion();
   const offs = [];
-  const S = { busy: false, id: null, power: 'off', models: null, st: null, bubble: null, text: '', stick: true };
+  const S = { busy: false, id: null, power: 'off', models: null, st: null, bubble: null, text: '', stick: true, spoken: false, cues: true };
+  let orb = null;
 
   // ---- toolbar
   const picker = h('select', { id: 'ch-model', 'aria-label': t('chat.model') });
   const pill = h('span', { class: 'ch-pill', role: 'status' });
   const powerBtn = h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => togglePower() });
   const newBtn = h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => newChat() }, t('chat.new'));
-  const bar = h('div', { class: 'ch-bar' }, h('label', { class: 'ch-pick', for: 'ch-model' }, h('span', { class: 'hu-muted' }, t('chat.model')), picker), pill, powerBtn, newBtn);
+  const orbRoot = h('div', { class: 'hari-orb--compact' });
+  const bar = h('div', { class: 'ch-bar' }, h('label', { class: 'ch-pick', for: 'ch-model' }, h('span', { class: 'hu-muted' }, t('chat.model')), picker), pill, powerBtn, newBtn, orbRoot);
 
   // ---- log + composer
   const log = h('div', { class: 'ch-log', role: 'log', 'aria-label': t('chat.log'), tabindex: '0' });
@@ -97,18 +100,20 @@ export function mount(el, { api, onSetup }) {
   function stop() { if (S.id) api.chat.cancel(S.id); }
   function finish() { S.busy = false; S.id = null; S.bubble = null; drawBusy(); picker.disabled = false; input.focus(); }
 
-  async function send() {
-    const text = input.value.trim();
-    if (!text || S.busy) return;
+  const send = () => sendText(input.value.trim(), { spoken: false });
+  /** One turn. spoken = it came from the orb: the answer is short and is read aloud when it finishes. */
+  async function sendText(text, { spoken = false } = {}) {
+    if (!text || S.busy) { if (spoken && orb) orb.machine.replyDone(); return; }
     if (!log.querySelector('.ch-msg')) log.textContent = '';
     input.value = ''; input.style.height = 'auto';
     userMsg(text);
+    S.spoken = spoken;
     S.busy = true; S.id = uid(); S.text = ''; S.stick = true;
     S.bubble = botMsg('');
     S.bubble.parentNode.classList.add('ch-wait');
     S.bubble.textContent = t('chat.thinking');
     drawBusy(); picker.disabled = true;
-    try { await api.chat.send({ id: S.id, text }); } catch (e) { onEvent({ id: S.id, ev: { type: 'error', message: e.message } }); }
+    try { await api.chat.send({ id: S.id, text, spoken }); } catch (e) { onEvent({ id: S.id, ev: { type: 'error', message: e.message } }); }
   }
 
   function onEvent({ id, ev }) {
@@ -129,17 +134,34 @@ export function mount(el, { api, onSetup }) {
       const box = h('div', { class: 'hu-callout' }, h('p', {}, ev.message || t('chat.error')));
       if (ev.code === 'no_runtime' || ev.code === 'no_model') box.append(h('div', { class: 'hu-actions' }, h('button', { class: 'hu-btn', type: 'button', onclick: () => onSetup && onSetup() }, t('chat.setup.go'))));
       add('ch-note', box); say(live, ev.message || t('chat.error'));
+      if (S.spoken && orb) orb.machine.replyDone();
       finish(); refreshState();
     } else if (ev.type === 'done') {
       wrap.classList.remove('ch-wait');
       if (!S.text) { S.bubble.textContent = ev.text || ''; }
-      say(live, t('chat.done')); finish(); refreshState();
+      say(live, t('chat.done'));
+      const reply = S.text || ev.text || '';
+      if (S.spoken && orb) orb.say(reply);
+      finish(); refreshState();
     }
   }
   async function refreshState() { try { S.st = await api.power.state(); S.power = S.st.power; } catch { /* keep */ } drawPower(); loadModels(); }
 
+  // ---- voice orb (push to talk). Needs the preload bridge and the two classic scripts from app.html; skipped without them.
+  async function startOrb() {
+    if (!window.hariVoice || !window.HariOrbMachine || !window.createMicCapture) return;
+    try { await import('../vendor/hari-app-kit/face/face.js'); } catch { /* icon fallback */ }
+    const workletUrl = new URL('/voice/pcm-worklet.js', location.href).href;
+    orb = mountOrb(orbRoot, { api: window.hariVoice, cues: () => S.cues, mic: (cb) => window.createMicCapture(cb, { workletUrl }),
+      onTranscript: (text) => sendText(text, { spoken: true }) });
+    offs.push(api.events && api.events.onHotkey && api.events.onHotkey(() => orb && orb.toggle()));
+  }
+
   // ---- start
   (async () => {
+    try { S.cues = (await api.settings.get()).soundCues !== false; } catch { /* default on */ }
+    offs.push(api.settings.onChange && api.settings.onChange((s) => { S.cues = s.soundCues !== false; }));
+    startOrb();
     offs.push(api.chat.onEvent(onEvent));
     offs.push(api.power.onState((p) => { S.power = p; drawPower(); loadModels(); }));
     offs.push(api.settings.onChange && api.settings.onChange(() => loadModels()));
@@ -148,8 +170,12 @@ export function mount(el, { api, onSetup }) {
     drawBusy();
     const past = await api.chat.history();
     if (past.length) { log.textContent = ''; for (const m of past) (m.role === 'user' ? userMsg : botMsg)(m.content); S.stick = true; log.scrollTop = log.scrollHeight; } else empty();
+    if (firstPrefill) { input.value = firstPrefill; input.dispatchEvent(new Event('input')); }
     input.focus();
   })();
 
-  return { destroy() { offs.forEach((f) => f && f()); if (S.id) api.chat.cancel(S.id); root.remove(); } };
+  return {
+    prefill(text) { input.value = String(text || ''); input.dispatchEvent(new Event('input')); input.focus(); },
+    destroy() { offs.forEach((f) => f && f()); if (orb) orb.destroy(); if (S.id) api.chat.cancel(S.id); root.remove(); },
+  };
 }

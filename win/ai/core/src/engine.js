@@ -15,26 +15,27 @@ const { createPcManagerGameMode } = require('./pcmanager');
  * Assemble the engine the Electron main process uses.
  * @param {{dataDir:string, userName?:string, model:string, host?:string, keepAlive?:string|number,
  *   notesDir?:string, roots?:string[], stats?:object, gameMode?:object, pcManager?:{discoveryPath?:string,fetch?:Function},
- *   nearby?:object, platform?:object, brain?:object, dryRun?:boolean, fetch?:Function, limits?:object}} cfg
+ *   memoryIo?:{read:Function,write:Function}, confirmMemory?:(fact:string)=>Promise<boolean>, personality?:string|(()=>string), nearby?:object, platform?:object, brain?:object, dryRun?:boolean, fetch?:Function, limits?:object}} cfg
  *   roots default to the user's own folders (Documents, Downloads, ...). gameMode default: PC Manager's local API when its
  *   discovery file exists, otherwise Game Mode tools answer "unavailable". nearby = the kit's Nearby share ({listPeers, send}).
  */
 function createEngine(cfg) {
   const dataDir = cfg.dataDir;
-  const memory = new Memory(path.join(dataDir, 'memory.md'));
+  const memory = new Memory(path.join(dataDir, 'memory.md'), cfg.memoryIo);
   const notes = new Notes(cfg.notesDir || path.join(dataDir, 'notes'));
   const log = new ActionLog(path.join(dataDir, 'actions.log'));
   const brain = cfg.brain || new OllamaBrain({ host: cfg.host, model: cfg.model, keepAlive: cfg.keepAlive, fetch: cfg.fetch });
   const gameMode = cfg.gameMode || createPcManagerGameMode(cfg.pcManager || {});
   const toolbox = createToolbox({
     platform: cfg.platform || createPlatform(), notes, memory, log, stats: cfg.stats, gameMode, nearby: cfg.nearby,
-    roots: cfg.roots, brain: brain.name, dryRun: cfg.dryRun, limits: cfg.limits,
+    roots: cfg.roots, brain: brain.name, dryRun: cfg.dryRun, limits: cfg.limits, confirmMemory: cfg.confirmMemory,
   });
   return {
     brain, toolbox, memory, notes, log, gameMode,
     /** Stream events for one user turn. `history` = earlier {role, content} messages. */
-    chat(text, history = [], signal) {
-      const system = buildSystemPrompt({ name: cfg.userName, memoryFacts: memory.list().map((m) => m.fact) });
+    chat(text, history = [], signal, opts = {}) {
+      const system = buildSystemPrompt({ name: cfg.userName, memoryFacts: memory.list().map((m) => m.fact), spoken: !!opts.spoken,
+        personality: typeof cfg.personality === 'function' ? cfg.personality() : cfg.personality });
       return runAgent({ brain, toolbox, system, messages: [...history, { role: 'user', content: text }], signal });
     },
     /** Undo the last n actions, or only the given ids (from undoList/actions). */

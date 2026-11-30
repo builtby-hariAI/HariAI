@@ -30,6 +30,13 @@ class OllamaRuntime {
     this.idleMs = idleMs; this.onState = onState; this.startTimeoutMs = startTimeoutMs; this.pollMs = pollMs;
     this.setTimer = setTimer; this.clearTimer = clearTimer;
     this.child = null; this.timer = null; this.model = null; this._state = 'off'; this._starting = null;
+    this.busy = 0; // model pulls, streamed replies and phone chats in flight: the idle timer never stops the AI while this is above 0
+  }
+  /** Mark work in flight (a pull, a long reply). Returns release(); call it in finally. Releasing restarts the idle countdown. */
+  acquire() {
+    this.busy++;
+    let done = false;
+    return () => { if (done) return; done = true; this.busy = Math.max(0, this.busy - 1); if (this._state !== 'off') this.touch(); };
   }
   get state() { return this._state; }
   _set(s) { if (s !== this._state) { this._state = s; this.onState(s); } }
@@ -86,7 +93,11 @@ class OllamaRuntime {
   /** Call after every use; restarts the idle countdown. */
   touch() {
     if (this.timer) this.clearTimer(this.timer);
-    this.timer = this.setTimer(() => { this.timer = null; this.sleep().catch(() => {}); }, this.idleMs);
+    this.timer = this.setTimer(() => {
+      this.timer = null;
+      if (this.busy > 0) { this.touch(); return; } // still working: not idle
+      this.sleep().catch(() => {});
+    }, this.idleMs);
     if (this.timer && this.timer.unref) this.timer.unref();
   }
 

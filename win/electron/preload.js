@@ -24,5 +24,15 @@ contextBridge.exposeInMainWorld('hari', {
     quickTest: call('ai:quickTest'), voiceTest: call('ai:voiceTest'), models: call('ai:models'),
   },
   claude: { status: call('claude:status'), setKey: call('claude:setKey'), clearKey: call('claude:clearKey') },
+  actions: { list: call('actions:list'), undo: call('actions:undo'), getDryRun: call('actions:getDryRun'), setDryRun: call('actions:setDryRun') },
+  memory: { answer: call('memory:answer'), onAsk: listen('memory:ask') },
+  devices: { status: call('devices:status'), setHomeBrain: call('devices:setHomeBrain'), setLan: call('devices:setLan'), pair: call('devices:pair'), cancelPair: call('devices:cancelPair'), unpair: call('devices:unpair') },
+  persona: {
+    status: call('persona:status'), addSource: call('persona:addSource'), startInterview: call('persona:startInterview'), answerInterview: call('persona:answerInterview'),
+    exclude: call('persona:exclude'), setMe: call('persona:setMe'), run: call('persona:run'), decide: call('persona:decide'), save: call('persona:save'),
+    preview: call('persona:preview'), remove: call('persona:remove'), discard: call('persona:discard'), onProgress: listen('persona:progress'),
+  },
+  voiceSetup: { status: call('voice:setupStatus'), install: call('voice:setupInstall'), onProgress: listen('voice:install') },
+  events: { onAutoUnloaded: listen('ai:autoUnloaded'), onHotkey: listen('hotkey:toggle'), onAsk: listen('ask:prefill') },
   chat: { send: call('chat:send'), cancel: call('chat:cancel'), history: call('chat:history'), clear: call('chat:clear'), undo: call('chat:undo'), onEvent: listen('chat:event') },
 });

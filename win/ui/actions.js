@@ -88,12 +88,19 @@ export function mount(el, { api, onClose } = {}) {
 
   async function doUndo(a, btn) {
     btn.disabled = true;
+    const rows = [...list.querySelectorAll('.ac-row')];
+    const at = rows.findIndex((r) => r.contains(btn));
     try {
       const r = (await A.undo(a.id))[0];
       if (r && r.result === 'ok') say(live, tr('actions.undo.ok', { what: a.description }));
       else say(live, tr('actions.undo.fail', { what: a.description, why: (r && r.message) || tr('actions.error.generic') }));
     } catch { say(live, tr('actions.error.generic')); }
     await refresh(true);
+    // Keep keyboard focus in the panel: next row's Undo, else the status line.
+    const fresh = [...list.querySelectorAll('.ac-row')];
+    const target = (fresh[at] && fresh[at].querySelector('.ac-btn')) || list.querySelector('.ac-btn') || live;
+    if (target === live) live.setAttribute('tabindex', '-1');
+    target.focus();
   }
 
   async function refresh(keepAnnouncement) {
@@ -112,5 +119,7 @@ export function mount(el, { api, onClose } = {}) {
     await refresh(true);
   })();
 
-  return { refresh, destroy() { dead = true; root.remove(); } };
+  // "3 min ago" stays true while the panel is open.
+  const timer = setInterval(() => { for (const tm of root.querySelectorAll('time[datetime]')) tm.textContent = ago(tm.getAttribute('datetime')); }, 60000);
+  return { refresh, destroy() { dead = true; clearInterval(timer); root.remove(); } };
 }

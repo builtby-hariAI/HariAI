@@ -26,6 +26,9 @@ async function* runAgent({ brain, toolbox, messages, system, maxRounds = MAX_ROU
       rounds++;
       convo.push({ role: 'assistant', content, tool_calls: calls.map((c) => ({ function: { name: c.name, arguments: c.arguments } })) });
       for (let i = 0; i < calls.length; i++) {
+        // Stop cancels the queued tool calls too, and Game Mode turning on mid-turn stops the rest at once.
+        if (signal && signal.aborted) { yield { type: 'done', text, rounds, stopped: true }; return; }
+        if (toolbox.isPaused()) { yield { type: 'error', code: 'game_mode', message: 'Paused: Game Mode is on.' }; return; }
         const c = calls[i];
         const id = `r${round}c${i}`;
         yield { type: 'tool_start', id, name: c.name, args: c.arguments };

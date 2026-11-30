@@ -1,6 +1,7 @@
 // Built by Hari - MIT License
 'use strict';
-const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
 const { OllamaBrain } = require('../ai/core/src/ollama');
 
 /** Split a message list for the CLI: system text goes to --system-prompt, the rest becomes one transcript. */
@@ -26,7 +27,8 @@ class ClaudeCliBrain {
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '', '--no-session-persistence'];
     if (system) args.push('--system-prompt', system);
     if (this.model) args.push('--model', this.model);
-    const child = this.spawn(this.bin, args, { cwd: this.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    // shell:false and a dedicated EMPTY working folder: no stray .claude settings or hooks can be picked up; the prompt goes in on stdin only.
+    const child = this.spawn(this.bin, args, { cwd: this.cwd, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     const kill = () => { try { child.kill(); } catch { /* done */ } };
     if (signal) { if (signal.aborted) kill(); else signal.addEventListener('abort', kill, { once: true }); }
     let errText = '';
@@ -91,13 +93,21 @@ class ClaudeKeyBrain {
 
 const KEY_DEFAULT_MODEL = 'claude-sonnet-5-5'; // the CLI picks its own default; the API needs an explicit id (changeable in Settings)
 
+/** <appData>/claude-cwd: created if missing, and any settings/hooks/instructions a stray process left there are removed. Never %TEMP%. */
+function ensureEmptyCwd(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const n of ['.claude', 'CLAUDE.md', 'CLAUDE.local.md', '.mcp.json']) fs.rmSync(path.join(dir, n), { recursive: true, force: true });
+  return dir;
+}
+
 /** Pick the brain for the current settings. Claude only when the user turned it on. */
-function makeBrain(settings, { ollamaHost, fetch, spawn, key } = {}) {
+function makeBrain(settings, { ollamaHost, fetch, spawn, key, claudeCwd } = {}) {
   if (settings.brain === 'claude' && settings.claudeEnabled) {
     if (settings.claudeMode === 'key') return new ClaudeKeyBrain({ key, model: settings.claudeModel === 'default' ? KEY_DEFAULT_MODEL : settings.claudeModel, fetch });
     const m = settings.claudeModel && settings.claudeModel !== 'default' ? settings.claudeModel : undefined;
-    return new ClaudeCliBrain({ spawn, model: m, cwd: os.tmpdir() });
+    if (!claudeCwd) throw new Error('claudeCwd (an empty folder inside the app data) is required');
+    return new ClaudeCliBrain({ spawn, model: m, cwd: ensureEmptyCwd(claudeCwd) });
   }
   return new OllamaBrain({ host: ollamaHost, model: settings.aiModelId, keepAlive: `${settings.idleMinutes}m`, fetch });
 }
-module.exports = { ClaudeCliBrain, ClaudeKeyBrain, makeBrain, splitMessages };
+module.exports = { ClaudeCliBrain, ClaudeKeyBrain, makeBrain, splitMessages, ensureEmptyCwd };

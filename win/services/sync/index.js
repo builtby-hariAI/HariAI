@@ -27,11 +27,18 @@ const unb64 = (s, len) => {
 const isId = (s) => typeof s === 'string' && /^[0-9a-f]{32}$/.test(s);
 const cleanName = (s) => String(s || 'device').replace(/[^\w .-]/g, '').slice(0, 40) || 'device';
 
+const isPrivateLan = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a);
+function privateLanIps() {
+  const out = [];
+  for (const list of Object.values(require('node:os').networkInterfaces())) for (const i of list || []) if (i.family === 'IPv4' && !i.internal && isPrivateLan(i.address)) out.push(i.address);
+  return out;
+}
+
 function createSyncService(opts) {
   // transport: 'tailscale' (default; listener bound ONLY to this device's Tailscale IP),
-  // 'lan' (opt-in fallback for friends without Tailscale; binds all interfaces, pair with care),
+  // 'lan' (opt-in fallback for friends without Tailscale; binds this PC's private LAN address only, never 0.0.0.0),
   // or an explicit `host` (tests / manual). LAN discovery beacons are off unless lanDiscovery is true.
-  const { dataDir, deviceName, memoryPath, notesDir, host: explicitHost, transport = 'tailscale',
+  const { dataDir, deviceName, memoryPath, notesDir, host: explicitHost, transport = 'tailscale', lanIps = privateLanIps,
     lanDiscovery = false, tailscale = {}, createServer = (h) => net.createServer(h), enabled = false,
     port = explicitHost || transport === 'lan' ? 0 : DEFAULT_PORT,
     settings = { allowlist: DEFAULT_ALLOWLIST, get: () => ({}), apply: () => {} } } = opts;
@@ -191,6 +198,9 @@ function createSyncService(opts) {
   // man-in-the-middle ends up with different keys on each side, so the codes differ; the
   // commitment stops it from grinding keys to force a match (1 in a million per attempt,
   // and each pairing window allows exactly one attempt).
+  // BOTH devices show the 6 digits and BOTH users confirm them: the responder's `approve({peerName})` must return the digits the
+  // person read off the other device (never just true), and the initiator's `promptCode()` returns what they read off this one.
+  // Approving by device name alone can never pair.
   function openPairing({ onCode, approve, timeoutMs = 120000 }) {
     requireEnabled();
     if (typeof onCode !== 'function' || typeof approve !== 'function') throw new Error('onCode and approve are required');
@@ -219,13 +229,15 @@ function createSyncService(opts) {
     const msg = await ch.recv(pw.timeoutMs);
     if (msg.t !== 'pair-ok' || !isId(msg.id) || msg.id === store.self.id) throw new Error('bad pair-ok');
     const name = cleanName(msg.name);
-    if (!(await pw.approve({ sas, peerName: name }))) throw new Error('pairing declined');
+    const typedBack = await pw.approve({ peerName: name });
+    if (typeof typedBack !== 'string' || !typedBack) throw new Error('pairing declined');
+    if (!C.safeEqual(Buffer.from(typedBack.replace(/\s+/g, '')), Buffer.from(sas))) throw new Error('code mismatch: pairing aborted (possible interception)');
     const pairKey = C.hkdf(secret, T, 'hariai-pairkey');
     store.addPeer({ id: msg.id, name, pairKey: b64(pairKey), pairedAt: new Date().toISOString() });
     await ch.send({ t: 'pair-ok', id: store.self.id, name: store.self.name });
   }
 
-  async function pairWith({ host: h, port: p, promptCode, timeoutMs = 120000 }) {
+  async function pairWith({ host: h, port: p, promptCode, onCode, timeoutMs = 120000 }) {
     requireEnabled();
     const crypto = require('node:crypto');
     const conn = await connect(h, p);
@@ -241,6 +253,7 @@ function createSyncService(opts) {
       const keys = C.sessionKeys(secret, Buffer.alloc(0), Buffer.concat([Buffer.from('pair'), T]));
       const ch = new C.SecureChannel(conn, keys.i2r, keys.r2i);
       const sas = C.sasFromTranscript(T);
+      if (typeof onCode === 'function') onCode(sas); // show this device's digits too, so the other person can confirm them
       const typed = String(await promptCode());
       if (!C.safeEqual(Buffer.from(typed), Buffer.from(sas))) throw new Error('code mismatch: pairing aborted (possible interception)');
       await ch.send({ t: 'pair-ok', id: store.self.id, name: store.self.name });
@@ -271,6 +284,7 @@ function createSyncService(opts) {
     get deviceId() { return store.self.id; },
     get deviceName() { return store.self.name; },
     get port() { return server ? server.address().port : null; },
+    _address() { return server ? server.address() : null; },
     get enabled() { return isEnabled; },
     enable() { isEnabled = true; },
     disable() { isEnabled = false; closePairing(); return this.stop(); },
@@ -278,8 +292,12 @@ function createSyncService(opts) {
       requireEnabled();
       let bindHost = explicitHost;
       if (!bindHost) {
-        if (transport === 'lan') bindHost = '0.0.0.0';
-        else {
+        if (transport === 'lan') {
+          // LAN mode binds the private LAN address only, never 0.0.0.0 / ::
+          const ips = lanIps();
+          if (!ips.length) throw new Error('no_lan_address');
+          bindHost = ips[0];
+        } else {
           const st = await ts.getStatus(tailscale);
           if (!st.running || !st.self) throw new Error('tailscale_not_running');
           bindHost = st.self.ip; boundTailscale = true; // never 0.0.0.0

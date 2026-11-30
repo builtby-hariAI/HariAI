@@ -1,6 +1,8 @@
 // Built by Hari - MIT License
 // HariAI's AI plugin for the kit's first run + Settings: the AI tab (model, idle time, voice) and the optional Claude section.
 import { t } from './t.js';
+import { mountDevices } from './devices.js';
+import { mountPersona } from './persona.js';
 
 export function createAiPlugin({ api, openWizard }) {
   return {
@@ -23,6 +25,20 @@ export function createAiPlugin({ api, openWizard }) {
       pane.append(h('label', { class: 'hu-field' }, h('span', {}, t('ai.idle')), sel), h('p', { class: 'hu-hint' }, t('ai.idle.hint')));
 
       pane.append(toggle(t('ai.voice'), !!S.voice, (v) => save({ voice: v }), t('ai.voice.hint')));
+
+      // Voice setup (downloads on demand into the app's own folder), hotkey, sound cues
+      const vstat = h('p', { class: 'hu-hint', role: 'status', 'aria-live': 'polite' });
+      const drawVoice = async () => {
+        try { const v = await api.voiceSetup.status(); vstat.textContent = (v.sttInstalled ? t('voice.stt.ok') : t('voice.stt.missing')) + ' ' + (v.kokoroInstalled ? t('voice.tts.kokoro') : t('voice.tts.os')); } catch { vstat.textContent = ''; }
+      };
+      const offVp = api.voiceSetup.onProgress((p) => { vstat.textContent = p.state === 'done' ? t('voice.install.done') : t('voice.install.working', { part: p.part }); if (p.state === 'done') drawVoice(); });
+      const inst = (withKokoro) => h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: async () => { try { await api.voiceSetup.install({ withKokoro }); } catch (e) { vstat.textContent = e.message; } drawVoice(); } }, t(withKokoro ? 'voice.install.kokoro' : 'voice.install.stt'));
+      pane.append(h('div', { class: 'hu-actions' }, inst(false), inst(true)), vstat);
+      drawVoice();
+      const hk = h('input', { type: 'text', id: 'ai-hotkey', value: S.hotkey || 'Control+Space', maxlength: '40', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('voice.hotkey') });
+      hk.addEventListener('change', async () => { const r = await save({ hotkey: hk.value.trim() }); });
+      pane.append(h('label', { class: 'hu-field' }, h('span', {}, t('voice.hotkey')), hk), h('p', { class: 'hu-hint' }, t('voice.hotkey.hint')));
+      pane.append(toggle(t('voice.cues'), S.soundCues !== false, (v) => save({ soundCues: v }), t('voice.cues.hint')));
 
       // Claude (optional, off)
       const box = h('div');
@@ -51,6 +67,10 @@ export function createAiPlugin({ api, openWizard }) {
       };
       pane.append(h('h2', { style: 'margin-top:22px' }, t('claude.title')), h('p', { class: 'hu-hint' }, t('claude.intro')), box);
       draw();
+
+      const offDev = mountDevices(pane, { api });
+      const offPer = mountPersona(pane, { api });
+      return () => { offVp(); if (offDev) offDev(); if (offPer) offPer(); };
     },
   };
 }

@@ -5,6 +5,7 @@
 //   const orb = mountOrb(el, { onTranscript: (text) => askHari(text).then((r) => orb.say(r)) });
 // Nothing here starts by itself: the mic opens only after the user presses the orb.
 import { t } from './t.js';
+import { createMicGate } from './micgate.js';
 
 const ICONS = {
   idle: '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
@@ -21,9 +22,25 @@ async function loadFallback() {
 }
 const tr = (key) => { const s = t(key); return s !== key ? s : (fallback && fallback[key]) || key; };
 
+/** Soft sound cues (a short, quiet tone per state change). One mute switch: o.cues() false = silent. Never plays without a user action first. */
+const CUES = { listen: [660, 880], done: [880, 660], error: [220, 180], speak: [520, 520] };
+let actx = null;
+function playCue(kind) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = actx.currentTime;
+    CUES[kind].forEach((f, i) => {
+      const osc = actx.createOscillator(); const g = actx.createGain();
+      osc.type = 'sine'; osc.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.09); g.gain.exponentialRampToValueAtTime(0.05, t0 + i * 0.09 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.09 + 0.14);
+      osc.connect(g).connect(actx.destination); osc.start(t0 + i * 0.09); osc.stop(t0 + i * 0.09 + 0.16);
+    });
+  } catch { /* no audio device: stay silent */ }
+}
+
 /**
  * @param {HTMLElement} root
- * @param {{api?:object, machine?:object, mic?:Function, onTranscript?:(text:string)=>void, holdKey?:string}} o
+ * @param {{api?:object, machine?:object, mic?:Function, onTranscript?:(text:string)=>void, holdKey?:string, cues?:()=>boolean, face?:boolean}} o
  * @returns {{say:(text:string)=>Promise<void>, state:()=>string, destroy:()=>void, machine:object}}
  */
 export function mountOrb(root, o = {}) {
@@ -38,28 +55,42 @@ export function mountOrb(root, o = {}) {
   btn.setAttribute('aria-label', 'Voice'); btn.setAttribute('aria-describedby', 'hari-orb-hint');
   const ring = document.createElement('span'); ring.className = 'hari-orb__ring';
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); icon.setAttribute('viewBox', '0 0 24 24'); icon.setAttribute('aria-hidden', 'true');
-  btn.append(ring, icon);
+  // The kit's robot face (<hari-face face-style="minimal">) when it is loaded; the icon otherwise.
+  const face = o.face !== false && window.customElements && customElements.get('hari-face') ? document.createElement('hari-face') : null;
+  if (face) { face.setAttribute('face-style', 'minimal'); face.setAttribute('brain', 'local'); face.setAttribute('aria-hidden', 'true'); face.className = 'hari-orb__face'; }
+  btn.append(ring, face || icon);
   const label = document.createElement('span'); label.className = 'hari-orb__label';
   const msg = document.createElement('span'); msg.className = 'hari-orb__msg'; msg.setAttribute('role', 'status'); msg.setAttribute('aria-live', 'polite');
   const hint = document.createElement('span'); hint.id = 'hari-orb-hint'; hint.className = 'hari-orb__sr';
   root.append(btn, label, msg, hint);
 
-  let audio = null, audioUrl = null, destroyed = false, message = '';
+  let audio = null, audioUrl = null, destroyed = false, message = '', prevState = 'idle', userActed = false;
   const mic = createMic((chunk) => api.pushAudio(chunk));
+  const gate = createMicGate({ api, mic }); // a quick tap can release before start resolves: the gate closes everything again
 
   function render() {
     const s = machine.snapshot();
     const key = s.locked ? 'locked' : s.state;
     root.dataset.state = s.state; root.dataset.locked = String(s.locked);
     icon.innerHTML = ICONS[s.state] || ICONS.idle;
+    if (face) face.setAttribute('state', s.locked ? 'sleep' : s.state);
+    // Fixed name + aria-pressed; the state is spoken once through the status text (no double announcement).
     label.textContent = tr('orb.state.' + key);
-    btn.setAttribute('aria-label', tr('orb.label') + ': ' + tr('orb.state.' + key));
+    btn.setAttribute('aria-label', tr('orb.label'));
     btn.setAttribute('aria-pressed', String(s.state === 'listening'));
-    btn.disabled = s.locked;
-    hint.textContent = tr('orb.hint');
+    // A locked orb stays focusable (aria-disabled, not disabled) and says why.
+    btn.setAttribute('aria-disabled', String(s.locked));
+    hint.textContent = s.locked ? tr('orb.state.locked') : tr('orb.hint');
+    if (prevState !== s.state) {
+      if (o.cues && o.cues() && userActed) {
+        if (s.state === 'listening') playCue('listen'); else if (prevState === 'listening' && s.state === 'thinking') playCue('done');
+        else if (s.state === 'speaking') playCue('speak');
+      }
+      prevState = s.state;
+    }
     msg.textContent = message || (s.error ? tr('orb.error.' + s.error) : '');
   }
-  const fail = (code) => { message = ''; machine.failed(tr('orb.error.' + code) !== 'orb.error.' + code ? code : 'ERROR'); };
+  const fail = (code) => { if (o.cues && o.cues() && userActed) playCue('error'); message = ''; machine.failed(tr('orb.error.' + code) !== 'orb.error.' + code ? code : 'ERROR'); };
 
   function stopAudio() {
     if (audio) { audio.pause(); audio = null; }
@@ -69,18 +100,15 @@ export function mountOrb(root, o = {}) {
   async function begin() {
     message = '';
     try {
-      const r = await api.start();
-      if (!r.ok) throw Object.assign(new Error(r.message), { code: r.code });
-      await mic.start();
+      await gate.start();
     } catch (e) {
       mic.stop(); api.cancel();
       fail(e.code === 'STT_NOT_INSTALLED' || e.code === 'GAME_MODE' ? e.code : (e.name === 'NotAllowedError' || e.name === 'NotFoundError' ? 'MIC' : e.code || 'ERROR'));
     }
   }
   async function finish() {
-    mic.stop();
     try {
-      const r = await api.stop();
+      const r = await gate.stop();
       if (!r.ok) throw Object.assign(new Error(r.message), { code: r.code });
       if (machine.state !== 'thinking') return; // cancelled meanwhile
       machine.transcribed(r.value);
@@ -94,7 +122,7 @@ export function mountOrb(root, o = {}) {
     onEffect: ({ type }) => {
       if (type === 'start') begin();
       else if (type === 'stop') finish();
-      else if (type === 'cancel') { mic.stop(); api.cancel(); }
+      else if (type === 'cancel') { gate.cancel(); }
       else if (type === 'stopSpeech') stopAudio();
       else if (type === 'finishReply') api.finishReply();
     },
@@ -115,11 +143,11 @@ export function mountOrb(root, o = {}) {
     } catch (e) { stopAudio(); machine.replyDone(); }
   }
 
-  const onDown = (e) => { if (e.button === 0 || e.button === undefined) { try { btn.setPointerCapture(e.pointerId); } catch {} machine.press(); } };
+  const onDown = (e) => { userActed = true; if (e.button === 0 || e.button === undefined) { try { btn.setPointerCapture(e.pointerId); } catch {} machine.press(); } };
   const onUp = () => machine.release();
   const onKey = (e) => {
     if (e.key === 'Escape') { machine.escape(); return; }
-    if ((e.key === ' ' || e.key === 'Enter') && e.target === btn && !e.repeat) { e.preventDefault(); machine.press(); }
+    if ((e.key === ' ' || e.key === 'Enter') && e.target === btn && !e.repeat) { e.preventDefault(); userActed = true; machine.press(); }
   };
   const onKeyUp = (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target === btn) machine.release(); };
   btn.addEventListener('pointerdown', onDown);
@@ -136,6 +164,9 @@ export function mountOrb(root, o = {}) {
   render();
   return {
     machine, say, state: () => machine.state,
+    /** Global push-to-talk hotkey: press once to start, press again to stop (the OS gives key presses, not releases). */
+    toggle() { userActed = true; if (machine.state === 'listening') { machine.press(); machine.release(Date.now() + 1000); } else if (machine.state === 'idle') { machine.press(); machine.release(Date.now() + 0); } },
+    focus() { btn.focus(); },
     destroy() {
       destroyed = true; mic.stop(); stopAudio(); offs.forEach((f) => f());
       document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);

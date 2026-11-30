@@ -22,11 +22,13 @@ function device(name, { enabled = true, settings = {} } = {}) {
     settings: { allowlist: ['theme', 'accent', 'apiToken'], get: () => state, apply: (p) => Object.assign(state, p) } });
   return { svc, dir, notesDir, memoryPath, state };
 }
-async function pair(A, B, { typed } = {}) {
+// Both people read the 6 digits off the OTHER device: B types what A shows, A types what B shows.
+async function pair(A, B, { typed, typedBack } = {}) {
   await A.svc.start();
   let setCode; const codeP = new Promise((r) => (setCode = r));
-  A.svc.openPairing({ onCode: setCode, approve: async () => true });
-  const res = await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, promptCode: async () => typed || (await codeP) });
+  let setInit; const initP = new Promise((r) => (setInit = r));
+  A.svc.openPairing({ onCode: setCode, approve: async () => (typedBack !== undefined ? typedBack : await initP) });
+  const res = await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: async () => typed || (await codeP) });
   return res;
 }
 const write = (d, rel, text, mtimeMs) => {
@@ -100,12 +102,34 @@ test('wrong 6-digit code aborts pairing and nothing is stored', async () => {
   } finally { await A.svc.stop(); await B.svc.stop(); }
 });
 
+test('responder must verify the code: approving by device name alone (true) never pairs, a wrong code never pairs', async () => {
+  for (const typedBack of [true, '000000', undefined]) {
+    const A = device('A'); const B = device('B');
+    try {
+      await A.svc.start();
+      let setCode; const codeP = new Promise((r) => (setCode = r));
+      A.svc.openPairing({ onCode: setCode, approve: async ({ peerName, sas }) => { assert.equal(sas, undefined, 'the responder is not handed the code to echo back'); assert.ok(peerName); return typedBack; } });
+      await assert.rejects(B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, promptCode: () => codeP }));
+      assert.equal(A.svc.listPeers().length + B.svc.listPeers().length, 0, String(typedBack));
+    } finally { await A.svc.stop(); await B.svc.stop(); }
+  }
+});
+
+test('LAN transport binds the private LAN address only, never a wildcard', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-sync-lan-'));
+  const mk = (lanIps) => createSyncService({ dataDir: path.join(dir, 'd'), deviceName: 'L', memoryPath: path.join(dir, 'm.md'), notesDir: dir, transport: 'lan', enabled: true, lanIps, settings: { allowlist: [], get: () => ({}), apply: () => {} } });
+  const svc = mk(() => ['127.0.0.1']);
+  await svc.start();
+  try { assert.equal(svc._address().address, '127.0.0.1'); assert.notEqual(svc._address().address, '0.0.0.0'); } finally { await svc.stop(); }
+  await assert.rejects(mk(() => []).start(), /no_lan_address/);
+});
+
 test('pairing window allows one attempt and declines are honoured', async () => {
   const A = device('A'); const B = device('B');
   try {
     await A.svc.start();
     let setCode; const codeP = new Promise((r) => (setCode = r));
-    A.svc.openPairing({ onCode: setCode, approve: async () => false });
+    A.svc.openPairing({ onCode: setCode, approve: async () => '' });
     await assert.rejects(B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, promptCode: () => codeP }));
     assert.equal(A.svc.listPeers().length, 0);
     // window is now closed: a second try gets dropped

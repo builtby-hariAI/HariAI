@@ -46,6 +46,7 @@ const unavailable = (reason) => ({ result: { status: 'unavailable', reason }, re
  */
 function createToolbox(o) {
   const { platform, notes, memory, log, stats, gameMode, nearby } = o;
+  const confirmMemory = typeof o.confirmMemory === 'function' ? o.confirmMemory : null; // Hari's rule: ask before saving each fact
   const L = { ...LIMITS, ...(o.limits || {}) };
   const roots = (o.roots ? o.roots : defaultRoots()).map((r) => path.resolve(r));
   const brain = o.brain || 'local';
@@ -105,6 +106,7 @@ function createToolbox(o) {
       parameters: { type: 'object', required: ['fact'], properties: { fact: S({ minLength: 3, maxLength: 300 }) } },
       target: () => 'memory.md',
       run: async (a) => {
+        if (confirmMemory && !(await confirmMemory(String(a.fact).replace(/\s+/g, ' ').trim()))) return { result: { status: 'declined', note: 'The user chose not to save this.' } };
         const r = memory.add(a.fact, memSource);
         if (r.status === 'rejected') throw new Error(r.reason);
         return { result: { status: r.status, conflictsWith: r.conflictsWith || [] }, undo: r.undo };
@@ -162,7 +164,9 @@ function createToolbox(o) {
       target: (a) => a.action,
       run: async (a) => {
         if (!gameMode) return unavailable('PC Manager is not installed or not running');
-        const st = gameMode.refresh ? await gameMode.refresh() : { available: true, on: gameMode.isOn() };
+        // PC Manager's real shape is {active, since, available}; older adapters used {on}. Accept both.
+        const st0 = gameMode.refresh ? await gameMode.refresh() : { available: true, on: gameMode.isOn() };
+        const st = { available: st0.available !== false, on: !!(st0.active ?? st0.on) };
         if (!st.available) return unavailable('PC Manager is not installed or not running');
         if (a.action === 'status') return { result: { on: st.on }, readOnly: true };
         if (st.on) return { result: { on: true, already: true } };

@@ -31,6 +31,14 @@ function describe(action, target) {
   }
 }
 
+/** Optional `undo_info` on an actions.log line (written by the Swift side): a short string or a small object. Anything else is dropped. */
+function cleanUndoInfo(v) {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v === 'string') return v.slice(0, 500);
+  if (typeof v === 'object' && !Array.isArray(v)) { try { const j = JSON.stringify(v); return j.length <= 1000 ? JSON.parse(j) : undefined; } catch { return undefined; } }
+  return undefined;
+}
+
 function readJsonl(file) {
   if (!fs.existsSync(file)) return [];
   const out = [];
@@ -55,6 +63,8 @@ class ActionLog {
   /** @param {{action:string,target:string,brain:string,dry_run:boolean,result:'ok'|'error'|'denied'}} e @param {object|null} undo */
   append(e, undo = null) {
     const entry = { time: isoNow(), action: e.action, target: e.target, brain: e.brain, dry_run: !!e.dry_run, result: e.result };
+    const ui = cleanUndoInfo(e.undo_info);
+    if (ui !== undefined) entry.undo_info = ui; // optional; the Apple side writes it too
     fs.appendFileSync(this.logPath, JSON.stringify(entry) + '\n');
     if (undo && e.result === 'ok' && !e.dry_run) {
       const rows = this.journal();
@@ -63,7 +73,23 @@ class ActionLog {
     }
     return entry;
   }
-  read(n = 50) { return readJsonl(this.logPath).slice(-n); }
+  read(n = 50) { return readJsonl(this.logPath).slice(-n).map((e) => { if ('undo_info' in e) { const u = cleanUndoInfo(e.undo_info); if (u === undefined) delete e.undo_info; else e.undo_info = u; } return e; }); }
+  /** Logs are kept 30 days (Hari's privacy answer): drop older lines from actions.log and the undo journal. Returns how many log lines went. */
+  prune(days = 30, now = Date.now()) {
+    const cut = now - days * 86400000;
+    const keep = (o) => { const t = Date.parse(o.time); return !Number.isFinite(t) || t >= cut; };
+    const all = readJsonl(this.logPath);
+    const kept = all.filter(keep);
+    if (kept.length !== all.length) {
+      const tmp = `${this.logPath}.tmp`;
+      fs.writeFileSync(tmp, kept.map((r) => JSON.stringify(r)).join('\n') + (kept.length ? '\n' : ''));
+      fs.renameSync(tmp, this.logPath);
+    }
+    const rows = this.journal();
+    const jk = rows.filter(keep);
+    if (jk.length !== rows.length) this._saveJournal(jk);
+    return all.length - kept.length;
+  }
   journal() {
     return readJsonl(this.journalPath).map((r, i) => (r.id ? r : { ...r, id: `legacy-${i}` })).filter((r) => r.undo && r.undo.kind);
   }
@@ -130,4 +156,4 @@ class ActionLog {
     });
   }
 }
-module.exports = { ActionLog, describe };
+module.exports = { ActionLog, describe, cleanUndoInfo };

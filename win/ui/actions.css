@@ -1,25 +1,10 @@
 /* Built by Hari - MIT License */
-/* Actions panel in the Hari Signature look: soft haze, indigo/blue accent, glow on the primary button, 10px cards, Inter with system fallback. */
+/* Actions panel: uses the shared Hari Signature tokens (theme/hari-signature.css), so it follows light/dark and never drifts. */
 .ac-root {
-  --ac-bg: #eef1fb; --ac-sf: #ffffff; --ac-sf2: #e1e6f7; --ac-bd: #c9d1ee; --ac-tx: #141a3a; --ac-mu: #565f8a;
-  --ac-a: #4257b3; --ac-on: #ffffff; --ac-up: #16915a; --ac-dn: #d5433a; --ac-warn: #b3593a; --ac-glow: 5px;
-  --ac-r: 10px; --ac-br: 8px;
-  font: 14px/1.5 "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  color: var(--ac-tx); box-sizing: border-box; max-width: 720px; margin: 0 auto; padding: 20px; min-height: 100%;
-  background-color: var(--ac-bg);
-  background-image:
-    radial-gradient(120% 70% at 85% -10%, color-mix(in srgb, #4b5daa 34%, transparent), transparent 62%),
-    radial-gradient(90% 60% at 0% 105%, color-mix(in srgb, var(--ac-a) 26%, transparent), transparent 62%);
-}
-:root[data-hu-theme="dark"] .ac-root, :root[data-theme="dark"] .ac-root {
-  --ac-bg: #181c3c; --ac-sf: #20254b; --ac-sf2: #292f5c; --ac-bd: #363d70; --ac-tx: #eceefb; --ac-mu: #a5aace;
-  --ac-a: #86b4e8; --ac-on: #06182a; --ac-up: #4fd08a; --ac-dn: #ff7b6e; --ac-warn: #e39a78; --ac-glow: 10px;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-hu-theme="light"]):not([data-theme="light"]) .ac-root {
-    --ac-bg: #181c3c; --ac-sf: #20254b; --ac-sf2: #292f5c; --ac-bd: #363d70; --ac-tx: #eceefb; --ac-mu: #a5aace;
-    --ac-a: #86b4e8; --ac-on: #06182a; --ac-up: #4fd08a; --ac-dn: #ff7b6e; --ac-warn: #e39a78; --ac-glow: 10px;
-  }
+  --ac-bg: var(--bg); --ac-sf: var(--sf); --ac-sf2: var(--sf2); --ac-bd: var(--bd); --ac-tx: var(--tx); --ac-mu: var(--mu);
+  --ac-a: var(--a); --ac-on: var(--on); --ac-up: var(--up); --ac-dn: var(--dn); --ac-warn: var(--a2); --ac-glow: var(--glow);
+  --ac-r: var(--r); --ac-br: var(--br);
+  font: 14px/1.5 var(--font); color: var(--ac-tx); box-sizing: border-box; max-width: 720px; margin: 0 auto; padding: 20px; min-height: 100%;
 }
 .ac-root *, .ac-root *::before, .ac-root *::after { box-sizing: border-box; }
 .ac-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -40,11 +25,11 @@
 .ac-dim .ac-desc { color: var(--ac-mu); font-weight: 500; }
 .ac-bad { border-left: 4px solid var(--ac-dn); }
 .ac-pill { font-size: 11px; font-weight: 600; padding: 0 8px; border-radius: 999px; border: 1px solid var(--ac-bd); background: var(--ac-sf2); color: var(--ac-tx); }
-.ac-bad .ac-pill { color: var(--ac-dn); }
+.ac-bad .ac-pill { color: var(--ac-tx); border-color: var(--ac-dn); }
 .ac-empty { color: var(--ac-mu); text-align: center; padding: 24px 12px; background: var(--ac-sf); border: 1px dashed var(--ac-bd); border-radius: var(--ac-r); }
-.ac-btn { background: var(--ac-a); color: var(--ac-on); border: 0; border-radius: var(--ac-br); padding: 7px 14px; min-height: 34px; font-weight: 600; font-size: 13px; font-family: inherit; cursor: pointer; flex: none; box-shadow: 0 0 var(--ac-glow) color-mix(in srgb, var(--ac-a) 60%, transparent); }
+.ac-btn { background: var(--ac-a); color: var(--ac-on); border: 0; border-radius: var(--ac-br); padding: 7px 14px; min-height: 44px; font-weight: 600; font-size: 13px; font-family: inherit; cursor: pointer; flex: none; box-shadow: 0 0 var(--ac-glow) color-mix(in srgb, var(--ac-a) 60%, transparent); }
 .ac-btn[disabled] { opacity: .5; cursor: not-allowed; box-shadow: none; }
-.ac-btn2 { background: transparent; color: var(--ac-tx); border: 1px solid var(--ac-bd); border-radius: var(--ac-br); padding: 6px 12px; min-height: 34px; font-weight: 600; font-size: 13px; font-family: inherit; cursor: pointer; }
+.ac-btn2 { background: transparent; color: var(--ac-tx); border: 1px solid var(--ac-bd); border-radius: var(--ac-br); padding: 6px 12px; min-height: 44px; font-weight: 600; font-size: 13px; font-family: inherit; cursor: pointer; }
 .ac-btn:focus-visible, .ac-btn2:focus-visible, .ac-root .hu-switch:focus-visible { outline: 2px solid var(--ac-a); outline-offset: 2px; }
 .ac-root .hu-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 520px) { .ac-root { padding: 12px; } .ac-row { flex-wrap: wrap; } }

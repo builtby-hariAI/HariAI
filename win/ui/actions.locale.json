@@ -13,7 +13,7 @@
   "actions.status.denied": "Blocked",
   "actions.status.failed": "Did not work",
   "actions.status.undone": "Undone",
-  "actions.dry.label": "Practice mode (dry run)",
+  "actions.dry.label": "Practice mode",
   "actions.dry.hint": "The assistant says what it would do, but changes nothing.",
   "actions.dry.on": "Practice mode is on. Nothing will be changed.",
   "actions.dry.off": "Practice mode is off.",

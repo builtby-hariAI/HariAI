@@ -8,32 +8,35 @@
 
 :root {
   color-scheme: light;
-  --bg:#eef1fb; --sf:#ffffff; --sf2:#e1e6f7; --bd:#c9d1ee; --tx:#141a3a; --mu:#565f8a;
+  --bg:#eef1fb; --sf:#ffffff; --sf2:#e1e6f7; --bd:#c9d1ee; --bd-strong:#8e99c9; --tx:#141a3a; --mu:#565f8a;
   --a:#4257b3; --a2:#b3593a; --on:#ffffff;
-  --up:#16915a; --dn:#d5433a;
+  --up:#0e7a4b; --dn:#c0362d;
   --glow:5px; --r:10px; --br:8px; --pad:14px; --gap:12px;
   --font:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg:#181c3c; --sf:#20254b; --sf2:#292f5c; --bd:#363d70; --tx:#eceefb; --mu:#a5aace;
+  --bg:#181c3c; --sf:#20254b; --sf2:#292f5c; --bd:#363d70; --bd-strong:#6c75b0; --tx:#eceefb; --mu:#a5aace;
   --a:#86b4e8; --a2:#e39a78; --on:#06182a;
   --up:#4fd08a; --dn:#ff7b6e;
   --glow:10px;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   color-scheme: dark;
-  --bg:#181c3c; --sf:#20254b; --sf2:#292f5c; --bd:#363d70; --tx:#eceefb; --mu:#a5aace;
+  --bg:#181c3c; --sf:#20254b; --sf2:#292f5c; --bd:#363d70; --bd-strong:#6c75b0; --tx:#eceefb; --mu:#a5aace;
   --a:#86b4e8; --a2:#e39a78; --on:#06182a;
   --up:#4fd08a; --dn:#ff7b6e;
   --glow:10px;
 } }
 
-/* Base + soft haze background */
+/* Base + soft haze background. Hari rule (30 Nov): always a soft 26px grid (accent ~6%, 1px) under the haze; charts and tables keep the stronger grid. */
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background-color: var(--bg); color: var(--tx); font: 14px/1.5 var(--font);
+  background-size: 26px 26px, 26px 26px, auto, auto; background-position: -1px -1px, -1px -1px, 0 0, 0 0;
   background-image:
+    linear-gradient(color-mix(in srgb, var(--a) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--a) 6%, transparent) 1px, transparent 1px),
     radial-gradient(120% 70% at 85% -10%, color-mix(in srgb, #4b5daa 34%, transparent), transparent 62%),
     radial-gradient(90% 60% at 0% 105%, color-mix(in srgb, var(--a) 26%, transparent), transparent 62%);
   background-attachment: fixed; }

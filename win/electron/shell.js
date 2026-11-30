@@ -16,13 +16,19 @@ const { OllamaRuntime, findOllama } = require('./runtime');
 const { makeBrain } = require('./brains');
 const aiSetup = require('./aisetup');
 const { PcManagerLink } = require('./pcm');
+const { Sealer } = require('./atrest');
+const { createNearbyStub } = require('./nearby');
+const { OllamaBrain } = require('../ai/core/src/ollama');
+const persona = require('../ai/persona/src');
+const brainSvc = require('../services/brain');
 
 const REPO = 'builtby-hariAI/HariAI';
 const MAX_HISTORY = 40;
 const scrub = (s) => String(s || '').split(os.userInfo().username).join('<user>').split(os.homedir()).join('~');
 
 function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pcm, exec, send = () => {}, clipboard, openUrl = () => {},
-  appVersion = '0.1.0', ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [] } = {}) {
+  appVersion = '0.1.0', ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
+  pickPath = async () => null, voice = null, createBrain = brainSvc.createBrainServer, nearby = createNearbyStub(), askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const settings = new SettingsStore(path.join(dataDir, 'settings.json'));
   const vault = new KeyVault(path.join(dataDir, 'claude.key'), crypt || { available: () => false, encrypt: () => Buffer.alloc(0), decrypt: () => '' });
@@ -31,10 +37,18 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     host: ollamaHost, fetch, spawn, kill, findExe: findExe || (() => findOllama({ env })),
     idleMs: settings.get().idleMinutes * 60000, onState: (s) => send('ai:state', s),
   });
+  const sealer = new Sealer(crypt);
   const historyFile = path.join(dataDir, 'chat-history.json');
   let history = [];
-  try { history = JSON.parse(fs.readFileSync(historyFile, 'utf8')).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'); } catch { /* none yet */ }
-  const saveHistory = () => { try { fs.writeFileSync(historyFile, JSON.stringify(history.slice(-MAX_HISTORY))); } catch { /* disk full: keep going */ } };
+  try { history = JSON.parse(sealer.read(historyFile) || '[]').filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'); } catch { /* none yet */ }
+  const saveHistory = () => { try { sealer.write(historyFile, JSON.stringify(history.slice(-MAX_HISTORY))); } catch { /* disk full: keep going */ } };
+  const personaDir = path.join(dataDir, 'persona');
+  const profileFile = path.join(personaDir, persona.FILE);
+  const readProfile = () => sealer.read(profileFile) || '';
+  let dryRun = false;
+  let brainServer = null; let brainErr = '';
+  const asks = new Map(); // memory facts waiting for the user's yes/no
+  let askSeq = 0;
   const aborts = new Map();
   let engine = null; let engineKey = '';
   let dlAbort = null;
@@ -44,17 +58,54 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
 
   function getEngine() {
     const s = settings.get();
-    const key = [s.brain, s.claudeMode, s.claudeModel, s.aiModelId, s.name, s.idleMinutes, vault.has()].join('|');
+    const key = [s.brain, s.claudeMode, s.claudeModel, s.aiModelId, s.name, s.idleMinutes, vault.has(), sealer.active].join('|');
     if (engine && key === engineKey) return engine;
-    const brain = makeBrain(s, { ollamaHost, fetch, spawn, key: s.brain === 'claude' && s.claudeMode === 'key' ? vault.get() : '' });
+    const brain = makeBrain(s, { ollamaHost, fetch, spawn, claudeCwd: path.join(dataDir, 'claude-cwd'), key: s.brain === 'claude' && s.claudeMode === 'key' ? vault.get() : '' });
     engine = createEngine({
       dataDir, userName: s.name || undefined, model: s.aiModelId, host: ollamaHost, brain,
       gameMode: link, platform: typeof platform === 'function' ? platform() : platform,
+      memoryIo: sealer.io(), dryRun, nearby, personality: readProfile,
+      confirmMemory: (fact) => askMemory(fact),
       stats: { get: async () => (await link.stats()) || { note: 'PC Manager is not running; basic info only.', ram_gb: Math.round(os.totalmem() / 1024 ** 3), cpus: os.cpus().length } },
     });
     engineKey = key;
     return engine;
   }
+
+  /** Hari's rule: ask before saving each fact. The window shows the fact; no answer in time means no. */
+  function askMemory(fact) {
+    const id = 'm' + (++askSeq);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { asks.delete(id); resolve(false); }, askTimeoutMs);
+      if (timer.unref) timer.unref();
+      asks.set(id, (yes) => { clearTimeout(timer); asks.delete(id); resolve(!!yes); });
+      send('memory:ask', { id, fact });
+    });
+  }
+
+  // ---- home brain: a paired phone asks THIS machine's local model
+  function brainModel() {
+    return {
+      get name() { return settings.get().aiModelId || null; },
+      async *stream({ messages, signal }) {
+        const s = settings.get();
+        if (!s.aiModelId) throw new Error('no_model');
+        await runtime.ensureUp(); runtime.model = s.aiModelId;
+        const brain = new OllamaBrain({ host: ollamaHost, model: s.aiModelId, fetch });
+        const release = runtime.acquire();
+        try { for await (const ev of brain.chat({ messages, tools: [], signal })) if (ev.type === 'token') yield ev.text; } finally { release(); }
+      },
+    };
+  }
+  async function startBrain() {
+    const s = settings.get();
+    if (!brainServer) brainServer = createBrain({ dataDir, model: brainModel(), gameMode: () => link.isOn(), appOpen: () => !closing, lanMode: s.lanMode });
+    try { await brainServer.start(); brainErr = ''; } catch (e) { brainErr = String(e.message || e); log('home brain: ' + brainErr); }
+  }
+  async function stopBrain() { if (brainServer) { await brainServer.stop(); brainServer = null; } }
+  const brainStatus = () => ({ homeBrain: settings.get().homeBrain, lanMode: settings.get().lanMode, running: !!(brainServer && brainServer.running),
+    hosts: brainServer ? brainServer.hosts : [], error: brainErr, devices: brainServer ? brainServer.listDevices() : new (require('../services/brain/devices').DeviceStore)(dataDir).list() });
+  let closing = false;
 
   const api = {
     app: {
@@ -72,6 +123,8 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         const before = settings.get();
         const next = settings.set(patch);
         if (next.idleMinutes !== before.idleMinutes) runtime.setIdleMs(next.idleMinutes * 60000);
+        if (next.hotkey !== before.hotkey) next.hotkeyOk = applyHotkey(next.hotkey) !== false;
+        if (next.lanMode !== before.lanMode && brainServer) { await stopBrain(); if (next.homeBrain) await startBrain(); }
         send('settings:changed', next);
         return next;
       },
@@ -128,7 +181,8 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
           }
           if (ctrl.signal.aborted) { emit({ modelId, state: 'paused', received: 0, total: 0 }); return; }
           log(`download ${modelId}`);
-          await aiSetup.pullModel({ runtime, fetch, modelId, signal: ctrl.signal, onProgress: emit });
+          const release = runtime.acquire(); // a long pull is activity: the idle timer must not stop the AI mid-download
+          try { await aiSetup.pullModel({ runtime, fetch, modelId, signal: ctrl.signal, onProgress: emit }); } finally { release(); }
           runtime.touch();
         } catch (e) {
           if (ctrl.signal.aborted) emit({ modelId, state: 'paused', received: 0, total: 0 });
@@ -163,13 +217,14 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       async clear() { history = []; saveHistory(); },
       async cancel(id) { const c = aborts.get(id); if (c) c.abort(); },
       /** Starts a turn and returns at once; events stream out on 'chat:event' as {id, ev}. */
-      async send({ id, text }) {
+      async send({ id, text, spoken = false }) {
         const clean = String(text || '').trim().slice(0, 8000);
         if (!clean) return;
         const emit = (ev) => send('chat:event', { id, ev });
         const ctrl = new AbortController();
         aborts.set(id, ctrl);
         let answer = '';
+        let releaseBusy = () => {};
         try {
           const s = settings.get();
           if (s.brain === 'local' && !s.aiModelId) { emit({ type: 'error', code: 'no_model', message: 'No model yet. Open Settings > AI to set one up.' }); return; }
@@ -181,7 +236,8 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
             emit({ type: 'status', status: 'thinking' });
           }
           const eng = getEngine();
-          for await (const ev of eng.chat(clean, history.slice(-MAX_HISTORY), ctrl.signal)) {
+          releaseBusy = s.brain === 'local' ? runtime.acquire() : () => {};
+          for await (const ev of eng.chat(clean, history.slice(-MAX_HISTORY), ctrl.signal, { spoken: spoken === true })) {
             if (ev.type === 'token') answer += ev.text;
             if (ev.type === 'done' && !answer) answer = ev.text || '';
             emit(ev);
@@ -193,14 +249,148 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
           const code = e.code === 'no_runtime' ? 'no_runtime' : 'brain';
           log(`chat failed: ${e.message}`);
           emit({ type: 'error', code, message: e.name === 'AbortError' ? 'Stopped.' : e.message });
-        } finally { aborts.delete(id); }
+        } finally { releaseBusy(); aborts.delete(id); }
+        return answer;
       },
     },
     undo: async (n) => getEngine().undo(n || 1),
+
+    /** Actions panel: what the AI did, undo, practice (dry-run) mode. */
+    actions: {
+      list: async (limit) => getEngine().actions(Math.min(50, Math.max(1, Number(limit) || 20))),
+      undo: async (id) => getEngine().undo(1, [String(id)]),
+      getDryRun: async () => dryRun,
+      async setDryRun(on) { dryRun = !!on; getEngine().setDryRun(dryRun); return dryRun; },
+    },
+
+    memory: {
+      /** The window's answer to a "save this fact?" question. */
+      answer: async (id, yes) => { const f = asks.get(String(id)); if (f) f(yes === true); },
+      list: async () => getEngine().memory.list(),
+    },
+
+    /** Settings > Devices: home brain, pairing, paired list. */
+    devices: {
+      status: async () => brainStatus(),
+      async setHomeBrain(on) {
+        settings.set({ homeBrain: !!on });
+        if (on) await startBrain(); else await stopBrain();
+        send('settings:changed', settings.get());
+        return brainStatus();
+      },
+      async setLan(on) { await api.settings.set({ lanMode: !!on }); return brainStatus(); },
+      async pair() {
+        if (!settings.get().homeBrain) throw new Error('Turn on Home brain first.');
+        if (!brainServer || !brainServer.running) await startBrain();
+        if (!brainServer || !brainServer.running) throw new Error(brainErr || 'Home brain could not start.');
+        return brainServer.startPairing();
+      },
+      cancelPair: async () => { if (brainServer) brainServer.cancelPairing(); },
+      async unpair(id) { if (brainServer) brainServer.unpair(String(id)); else new (require('../services/brain/devices').DeviceStore)(dataDir).remove(String(id)); return brainStatus(); },
+    },
+
+    /** Settings > Personality: pick sources, preview, review each section, save. Private, sealed at rest. */
+    persona: (() => {
+      let sess = null; let interview = null;
+      const need = () => { if (!sess) throw new Error('Start by choosing a source.'); return sess; };
+      const needModel = () => {
+        const s = settings.get();
+        if (!s.aiModelId) { const e = new Error('Choose a local model first (Settings > AI). Your text is summarised on this PC only.'); e.code = 'no_model'; throw e; }
+        if (!sess) sess = new persona.PersonaSession({ provider: persona.ollamaProvider({ host: ollamaHost, model: s.aiModelId, fetchImpl: fetch }), dataDir: personaDir, now });
+      };
+      const view = () => ({
+        hasProfile: sealer.read(profileFile) !== null,
+        updated: (() => { try { return JSON.parse(fs.readFileSync(path.join(personaDir, persona.META), 'utf8')).updated; } catch { return null; } })(),
+        sync: persona.isSyncEnabled(personaDir), sources: sess ? sess.preview() : [], sections: sess ? sess.sections.map((x) => ({ ...x })) : [],
+        pending: sess ? sess.pending : [], sealed: sealer.active,
+      });
+      return {
+        status: async () => view(),
+        async addSource(type) {
+          if (!['vault', 'chat', 'text'].includes(type)) throw new Error('Unknown source type.');
+          const p = await pickPath(type === 'vault' ? 'folder' : 'file');
+          if (!p) return view();
+          needModel();
+          sess.addSource({ type, path: p });
+          return view();
+        },
+        async startInterview() { needModel(); interview = new persona.Interview({ now }); return { questions: interview.nextBatch() }; },
+        async answerInterview(answers) {
+          if (!interview) throw new Error('No interview is open.');
+          for (const [id, text] of Object.entries(answers || {})) interview.answer(id, text);
+          const more = interview.nextBatch();
+          if (more.length) return { questions: more };
+          needModel();
+          sess.addInterview(interview); interview = null;
+          return { questions: [], view: view() };
+        },
+        async exclude(id, rel) { need().exclude(id, rel); return view(); },
+        async setMe(id, names) { need().setMe(id, names); return view(); },
+        async run() {
+          const s = need();
+          await link.refresh(true);
+          if (link.isOn()) { const e = new Error('Game Mode is on, so HariAI is staying asleep.'); e.code = 'game_mode'; throw e; }
+          await runtime.ensureUp(); runtime.model = settings.get().aiModelId;
+          const release = runtime.acquire();
+          try { await s.run({ onProgress: (p) => send('persona:progress', p) }); } finally { release(); }
+          return view();
+        },
+        async decide(id, action, text) {
+          const s = need();
+          if (action === 'approve') s.approve(id); else if (action === 'reject') s.reject(id); else if (action === 'edit') s.edit(id, text); else throw new Error('Unknown action.');
+          return view();
+        },
+        async save({ sync = false } = {}) {
+          need().save({ syncOptIn: !!sync });
+          sealer.seal(profileFile);
+          sess = null;
+          return { ...view(), saved: true };
+        },
+        preview: async () => readProfile(),
+        async remove() { for (const f of [persona.FILE, persona.META]) fs.rmSync(path.join(personaDir, f), { force: true }); sess = null; return view(); },
+        discard: async () => { sess = null; interview = null; return view(); },
+      };
+    })(),
+
+    voice: voice ? {
+      status: async () => voice.status(),
+      install: async (o = {}) => voice.install({ withKokoro: !!(o && o.withKokoro), onProgress: (p) => send('voice:install', p) }),
+    } : { status: async () => ({ sttInstalled: false }), install: async () => { throw new Error('Voice is not available.'); } },
+
+    /**
+     * Start-up work that is allowed without a user action: housekeeping and the watch for games. It never starts the AI.
+     * - logs older than 30 days are deleted;
+     * - PC Manager's game_detect (or full Game Mode) unloads the AI and the voice at once;
+     * - the home brain comes back up if the user left it on.
+     */
+    async init() {
+      try { getEngine().log.prune(30); } catch (e) { log('log cleanup failed: ' + e.message); }
+      for (const f of [path.join(dataDir, 'memory.md'), historyFile, profileFile]) { try { sealer.seal(f); } catch { /* next start */ } }
+      if (typeof link.on === 'function') {
+        const unload = async (why) => {
+          log('unload: ' + why);
+          try { await runtime.sleep(); } catch { /* gone */ }
+          if (voice) { try { await voice.engine.shutdown(); } catch { /* idle */ } }
+          send('ai:autoUnloaded', { why });
+        };
+        link.on('game', (on) => { if (on) unload('a game started'); });
+        link.on('change', (on) => { if (on) unload('Game Mode on'); });
+        if (typeof link.watch === 'function') link.watch();
+      }
+      if (settings.get().homeBrain) await startBrain();
+    },
     /** Called on quit: stop what we started. */
-    async shutdown() { for (const c of aborts.values()) c.abort(); await runtime.sleep(); },
+    async shutdown() {
+      closing = true;
+      for (const c of aborts.values()) c.abort();
+      for (const f of [...asks.values()]) f(false);
+      if (typeof link.unwatch === 'function') link.unwatch();
+      await stopBrain().catch(() => {});
+      if (voice) await voice.engine.shutdown().catch(() => {});
+      await runtime.sleep();
+    },
   };
-  return Object.assign(api, { _runtime: runtime, _settings: settings, _vault: vault });
+  return Object.assign(api, { _runtime: runtime, _settings: settings, _vault: vault, _sealer: sealer, getEngine });
 }
 
 function createPlatformLazy() { return require('../ai/core/src/platform').createPlatform(); }

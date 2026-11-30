@@ -18,11 +18,16 @@ const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
 
 /** memory.md per CONVENTIONS.md. Newest first. */
 class Memory {
-  constructor(file) { this.file = file; }
+  /** @param {string} file @param {{read:(f:string)=>string|null, write:(f:string,t:string)=>void}} [io] optional storage layer (the app encrypts memory.md at rest with it) */
+  constructor(file, io) {
+    this.file = file;
+    this.io = io || { read: (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null), write: (f, t) => fs.writeFileSync(f, t) };
+  }
 
   list() {
-    if (!fs.existsSync(this.file)) return [];
-    return fs.readFileSync(this.file, 'utf8').split('\n').map((l) => l.match(LINE)).filter(Boolean)
+    const raw = this.io.read(this.file);
+    if (raw === null || raw === undefined) return [];
+    return raw.split('\n').map((l) => l.match(LINE)).filter(Boolean)
       .map((m) => ({ fact: m[1], source: m[2], date: m[3] }));
   }
 
@@ -42,20 +47,21 @@ class Memory {
     const subj = subjectOf(fact);
     const conflictsWith = subj ? existing.filter((e) => subjectOf(e.fact) === subj).map((e) => e.fact) : [];
     const line = `- ${fact} (source: ${source}, date: ${dateNow(now)})`;
-    const old = fs.existsSync(this.file) ? fs.readFileSync(this.file, 'utf8') : '';
+    const old = this.io.read(this.file) || '';
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, line + '\n' + old);
+    this.io.write(this.file, line + '\n' + old);
     return { status: 'added', line, conflictsWith, undo: { kind: 'memory_line', file: this.file, hash: hash(line) } };
   }
 
   /** Remove the line we added (found by hash, wherever it moved to). Refuses if it was edited or already removed. */
   undoAdd(u) {
-    if (!fs.existsSync(u.file)) throw new Error('memory file is gone');
-    const lines = fs.readFileSync(u.file, 'utf8').split('\n');
+    const raw = this.io.read(u.file);
+    if (raw === null || raw === undefined) throw new Error('memory file is gone');
+    const lines = raw.split('\n');
     const i = lines.findIndex((l) => hash(l) === u.hash);
     if (i < 0) throw new Error('memory changed since');
     lines.splice(i, 1);
-    fs.writeFileSync(u.file, lines.join('\n'));
+    this.io.write(u.file, lines.join('\n'));
   }
 }
 module.exports = { Memory, LINE };

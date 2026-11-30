@@ -8,10 +8,13 @@ const DEFAULTS = Object.freeze({
   aiModelId: '', aiFlavor: 'standard', voice: false, idleMinutes: 10,
   // Claude is optional and off. mode 'cli' = the user's own logged-in `claude -p`; 'key' = their own API key.
   claudeEnabled: false, claudeMode: 'cli', claudeModel: 'default', brain: 'local',
+  // Home brain (a paired phone asks this PC), LAN mode, global push-to-talk hotkey, soft sound cues (one mute switch).
+  homeBrain: false, lanMode: false, hotkey: 'Control+Space', soundCues: true,
 });
 const THEMES = ['light', 'dark', 'system'];
 const CHANNELS = ['stable', 'beta'];
 const FLAVORS = ['standard', 'uncensored'];
+const HOTKEY = /^(?:(?:Control|Ctrl|Alt|Shift|Super|CommandOrControl)\+)*(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Tab|Enter|Up|Down|Left|Right)$/;
 const KEYS = new Set(Object.keys(DEFAULTS));
 
 /** Fill missing keys and clamp bad values so a damaged file cannot break the app. Unknown keys are dropped. */
@@ -26,6 +29,10 @@ function normalize(s = {}) {
   o.showBuiltByHari = o.showBuiltByHari !== false;
   o.firstRunDone = o.firstRunDone === true;
   o.voice = o.voice === true;
+  o.homeBrain = o.homeBrain === true;
+  o.lanMode = o.lanMode === true;
+  o.soundCues = o.soundCues !== false;
+  o.hotkey = HOTKEY.test(String(o.hotkey)) ? String(o.hotkey) : DEFAULTS.hotkey;
   o.claudeEnabled = o.claudeEnabled === true;
   if (!o.claudeEnabled && o.brain === 'claude') o.brain = 'local'; // Claude off means local only
   o.name = String(o.name || '').slice(0, 40);

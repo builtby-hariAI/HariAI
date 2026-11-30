@@ -1,7 +1,8 @@
 // Built by Hari - MIT License
 'use strict';
-const { execFile } = require('node:child_process');
-const { walkFind, RUNNABLE, SAFE_APP_NAME } = require('./common');
+const { execFile, spawn } = require('node:child_process');
+const { walkFind, RUNNABLE } = require('./common');
+const { listInstalledApps, resolveApp } = require('./apps');
 
 const run = (file, args, env) => new Promise((resolve, reject) => {
   execFile(file, args, { windowsHide: true, timeout: 30000, env: { ...process.env, ...env }, cwd: process.env.SystemRoot || undefined },
@@ -58,9 +59,15 @@ $pid2 = 0
 function createWinPlatform(overrides = {}) {
   return {
     id: 'win',
+    /** Resolves the name against the installed-apps list, then launches that shortcut: no cmd, no shell, no arguments. */
     async openApp(name) {
-      if (!SAFE_APP_NAME.test(name) || RUNNABLE.test(name) && !/\.exe$/i.test(name)) throw new Error('unsafe app name');
-      await run('cmd.exe', ['/d', '/s', '/c', 'start', '""', name]);
+      const app = resolveApp(name, (overrides.listApps || listInstalledApps)());
+      const launch = overrides.launch || ((file) => new Promise((resolve, reject) => {
+        // explorer opens the .lnk exactly like a double-click; the path comes from our own list, never from the model.
+        const p = spawn('explorer.exe', [file], { shell: false, windowsHide: true, detached: true, stdio: 'ignore' });
+        p.once('error', reject); p.unref(); setTimeout(resolve, 150);
+      }));
+      await launch(app.file);
       return { undo: null }; // cannot know if it was already running
     },
     async openFile(p) {

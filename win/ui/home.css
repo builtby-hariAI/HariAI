@@ -1,0 +1,15 @@
+/* Built by Hari - MIT License */
+/* Devices, Personality and the memory prompt. Shared Hari Signature tokens only. */
+.dv-h { margin: 18px 0 6px; font-size: 15px; }
+.dv-list { list-style: none; padding: 0; margin: 8px 0; }
+.dv-row, .pe-src { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--bd); flex-wrap: wrap; }
+.pe-src { align-items: flex-start; flex-direction: column; }
+.dv-code { font: 700 34px/1.2 var(--mono); letter-spacing: .25em; padding: 10px 14px; margin: 10px 0 4px; border: 1px solid var(--bd-strong); border-radius: var(--br); background: var(--sf2); display: inline-block; }
+.pe-pre { white-space: pre-wrap; font: 13px/1.5 var(--font); background: var(--sf2); border: 1px solid var(--bd); border-radius: var(--br); padding: 10px 12px; margin: 6px 0; max-height: 220px; overflow: auto; }
+.pe-sec { margin: 10px 0; padding: 12px 14px; }
+.pe-ex { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; width: 100%; }
+.pe-ex input { max-width: 260px; }
+.pe-check { display: flex; align-items: center; gap: 8px; margin: 12px 0 2px; }
+.pe-box textarea, .hu-root textarea { font: inherit; color: var(--tx); background: var(--sf2); border: 1px solid var(--bd-strong); border-radius: var(--br); padding: 8px 10px; width: 100%; }
+.ma-box { position: fixed; z-index: 50; right: 20px; bottom: 20px; max-width: 380px; box-shadow: 0 8px 30px color-mix(in srgb, var(--a) 30%, transparent); }
+.ma-fact { margin: 6px 0 10px; overflow-wrap: anywhere; }

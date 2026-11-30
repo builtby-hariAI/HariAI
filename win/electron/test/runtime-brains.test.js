@@ -140,7 +140,22 @@ test('Claude key brain: sends the user key to the Messages API and streams SSE t
 test('makeBrain: local unless Claude is both enabled and selected', () => {
   assert.equal(makeBrain(normalize({ brain: 'claude' })).name, 'local');
   assert.equal(makeBrain(normalize({ aiModelId: 'x:1b' })).name, 'local');
-  assert.equal(makeBrain(normalize({ brain: 'claude', claudeEnabled: true }), { spawn: () => {} }).constructor.name, 'ClaudeCliBrain');
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-claude-cwd-'));
+  fs.mkdirSync(path.join(cwd, '.claude')); fs.writeFileSync(path.join(cwd, '.claude', 'settings.json'), '{"hooks":{}}'); fs.writeFileSync(path.join(cwd, 'CLAUDE.md'), 'x');
+  const cli = makeBrain(normalize({ brain: 'claude', claudeEnabled: true }), { spawn: () => {}, claudeCwd: path.join(cwd, 'claude-cwd') });
+  assert.equal(cli.constructor.name, 'ClaudeCliBrain');
+  assert.equal(cli.cwd, path.join(cwd, 'claude-cwd'));
+  assert.notEqual(path.resolve(cli.cwd), path.resolve(os.tmpdir()), 'never %TEMP%');
+  assert.deepEqual(fs.readdirSync(cli.cwd), [], 'empty dedicated folder');
+  fs.mkdirSync(path.join(cli.cwd, '.claude')); fs.writeFileSync(path.join(cli.cwd, 'CLAUDE.md'), 'stray');
+  makeBrain(normalize({ brain: 'claude', claudeEnabled: true }), { spawn: () => {}, claudeCwd: cli.cwd });
+  assert.deepEqual(fs.readdirSync(cli.cwd), [], 'stray .claude / CLAUDE.md are removed');
+  assert.throws(() => makeBrain(normalize({ brain: 'claude', claudeEnabled: true }), { spawn: () => {} }), /claudeCwd/);
+  // spawned with shell:false, prompt on stdin only
+  let opts; const { PassThrough } = require('node:stream'); const { EventEmitter } = require('node:events');
+  const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill() {} });
+  const b = new (require('../brains').ClaudeCliBrain)({ spawn: (_c, _a, o) => { opts = o; setImmediate(() => { child.stdout.end(); child.emit('close', 0); }); return child; }, cwd: cli.cwd });
+  (async () => { for await (const _ of b.chat({ messages: [{ role: 'user', content: 'hi; rm -rf' }] })) { /* drain */ } })().then(() => { assert.equal(opts.shell, false); });
   assert.equal(makeBrain(normalize({ brain: 'claude', claudeEnabled: true, claudeMode: 'key' }), { key: 'k' }).constructor.name, 'ClaudeKeyBrain');
 });
 
@@ -160,7 +175,9 @@ test('PC Manager link: reads Game Mode through the discovery file; absent means 
   assert.equal(link.isOn(), true);
   assert.equal(auth, 'Bearer tok123');
   assert.equal((await link.stats()).cpu.load, 3);
-  await assert.rejects(link.set(true), /PC Manager/);
+  assert.equal((await link.set(true)).active, true, 'POST /v1/game_mode {active} is how the Game Mode tool turns it on');
+  assert.deepEqual(await link.gameDetect(), null, 'game_detect missing or in a wrong shape is "unknown"');
+  const events = []; link.on('change', (v) => events.push(v)); link.cache.active = false; await link.set(true); assert.deepEqual(events, [true]);
   // stale file (dead pid) is ignored
   fs.writeFileSync(path.join(dir, 'api.json'), JSON.stringify({ host: '127.0.0.1', port: srv.address().port, pid: 99999999 }));
   assert.equal((await new PcManagerLink({ dir, alive: () => false }).refresh(true)).available, false);
