@@ -1,0 +1,340 @@
+// Built by Hari - MIT License
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { createBrainServer } = require('../../brain/index');
+const { createHubClient, HubClient, HubError, discoverHub, featureAvailability } = require('../index');
+const { fitMessages } = require('../client');
+
+// ---- helpers (loopback only; temp dirs live next to the tests, never in the system temp) ----
+const TMP = path.join(__dirname, '.tmp');
+const tmp = () => { fs.mkdirSync(TMP, { recursive: true }); return fs.mkdtempSync(path.join(TMP, 'h-')); };
+test.after(() => { fs.rmSync(TMP, { recursive: true, force: true }); });
+
+const sleepNow = async () => {}; // no real backoff waiting in tests
+const mockModel = (tokens = ['Hel', 'lo', '!'], delay = 0) => ({
+  name: 'mock-model', aborted: 0, calls: 0,
+  async *stream({ signal }) {
+    this.calls++;
+    signal.addEventListener('abort', () => { this.aborted++; }, { once: true });
+    for (const t of tokens) { if (delay) await new Promise((r) => setTimeout(r, delay)); if (signal.aborted) return; yield t; }
+  },
+});
+// A profile as @hari/setup writes it for a connected PC; LAN transport = loopback here.
+const profile = (over = {}) => ({
+  role: 'connected', hub: { id: 'h', tailscaleName: 'mac', lanAddress: '127.0.0.1' }, transports: { tailscale: false, lan: true },
+  brain: { primary: 'home', fallback: 'local', localModelEnabled: false }, gameMode: { behavior: 'pause' }, sync: { memory: true, notes: true }, ...over,
+});
+const localBrain = (tokens = ['L1', 'L2']) => ({ name: 'pc-local', calls: 0, async *stream() { this.calls++; for (const t of tokens) yield t; } });
+const collect = async (h) => { const out = []; for await (const e of h.events) out.push(e); return out; };
+const text = (evs) => evs.filter((e) => e.t === 'token').map((e) => e.text).join('');
+
+async function realHub(over = {}) {
+  const state = { game: false, open: true };
+  const model = over.model || mockModel();
+  const srv = createBrainServer({ dataDir: tmp(), model, host: '127.0.0.1', port: 0, gameMode: () => state.game, appOpen: () => state.open, ...over });
+  const { port } = await srv.start();
+  return { srv, state, model, port };
+}
+async function connect(hubInfo, { prof = profile(), local = null, game = () => false, pairIt = true, sleep = sleepNow } = {}) {
+  const client = createHubClient({ dataDir: tmp(), profile: prof, localBrain: local, gameMode: game, sleep, random: () => 0.5, timeouts: { connectMs: 2000, probeMs: 2000, idleMs: 400 } });
+  if (pairIt) {
+    const { code } = hubInfo.srv.startPairing();
+    await client.pair({ code, hub: { lanAddress: '127.0.0.1', port: hubInfo.port, name: 'Mac' } });
+  }
+  return client;
+}
+
+// ---------------- against the REAL Node brain server ----------------
+
+test('pairs with the real brain server, probes health, streams an answer', async () => {
+  const hub = await realHub();
+  const c = await connect(hub);
+  assert.equal(c.isPaired(), true);
+  const p = await c.probe();
+  assert.equal(p.state, 'online');
+  assert.deepEqual(p.caps.brain.models, ['mock-model']); // Node server has no /api/caps: described from /api/status
+  assert.equal(p.caps.source, 'status');
+  const evs = await collect(c.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }));
+  assert.equal(evs[0].t, 'route'); assert.equal(evs[0].via, 'hub');
+  assert.equal(text(evs), 'Hello!');
+  assert.deepEqual(evs.at(-1), { t: 'done', via: 'hub' });
+  await hub.srv.stop();
+});
+
+test('wrong pairing code fails and leaves nothing paired', async () => {
+  const hub = await realHub();
+  const c = createHubClient({ dataDir: tmp(), profile: profile(), sleep: sleepNow });
+  hub.srv.startPairing();
+  await assert.rejects(c.pair({ code: '000000', hub: { lanAddress: '127.0.0.1', port: hub.port } }), (e) => e.code === 'bad_code');
+  assert.equal(c.isPaired(), false);
+  assert.equal((await c.probe()).state, 'unpaired');
+  await hub.srv.stop();
+});
+
+test('ask refuses unless a person asked (AI never starts by itself)', async () => {
+  const hub = await realHub();
+  const c = await connect(hub);
+  assert.throws(() => c.ask([{ role: 'user', content: 'hi' }]), /never_starts/);
+  assert.throws(() => c.ask([{ role: 'user', content: 'hi' }], { userInitiated: 'yes' }), /never_starts/);
+  assert.equal(hub.model.calls, 0);
+  await hub.srv.stop();
+});
+
+test('cancel mid-stream stops the hub generating and ends with cancelled', async () => {
+  const hub = await realHub({ model: mockModel(Array(200).fill('x'), 10) });
+  const c = await connect(hub);
+  const h = c.ask([{ role: 'user', content: 'long' }], { userInitiated: true });
+  const evs = [];
+  for await (const e of h.events) { evs.push(e); if (evs.filter((x) => x.t === 'token').length === 3) h.cancel(); }
+  assert.equal(evs.at(-1).t, 'cancelled');
+  assert.ok(evs.filter((x) => x.t === 'token').length < 200);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(hub.model.aborted >= 1, 'hub saw the connection close');
+  await hub.srv.stop();
+});
+
+test('hub Game Mode / closed app: no local brain -> card, local brain -> used (and announced)', async () => {
+  const hub = await realHub();
+  const c1 = await connect(hub);
+  hub.state.game = true;
+  const card = (await collect(c1.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }))).at(-1);
+  assert.equal(card.t, 'card'); assert.equal(card.id, 'mac_not_serving'); assert.equal(card.reason, 'game_mode');
+
+  hub.state.game = false; hub.state.open = false;
+  const card2 = (await collect(c1.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }))).at(-1);
+  assert.equal(card2.id, 'mac_offline'); assert.equal(card2.message, 'Mac is offline'); assert.match(card2.hint, /Open HariAI/);
+
+  const local = localBrain();
+  hub.state.open = true;
+  const c2 = await connect(hub, { prof: profile({ brain: { localModelEnabled: true } }), local });
+  hub.state.open = false;
+  const evs = await collect(c2.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }));
+  assert.deepEqual(evs[0], { t: 'route', via: 'local', reason: 'app_closed', model: 'pc-local' });
+  assert.equal(text(evs), 'L1L2');
+  await hub.srv.stop();
+});
+
+test('hub busy (all streams taken) falls back to the card or the local brain', async () => {
+  const hub = await realHub({ model: mockModel(Array(30).fill('z'), 20), maxStreams: 1 });
+  const c = await connect(hub);
+  const first = c.ask([{ role: 'user', content: 'one' }], { userInitiated: true });
+  const it = first.events[Symbol.asyncIterator]();
+  await it.next(); await it.next(); // route + first token: the one stream slot is taken
+  const second = await collect(c.ask([{ role: 'user', content: 'two' }], { userInitiated: true }));
+  assert.equal(second.at(-1).t, 'card'); assert.equal(second.at(-1).id, 'mac_busy');
+  first.cancel(); await it.return();
+  await hub.srv.stop();
+});
+
+test('hub stopped: "Mac is offline", after bounded retries with backoff', async () => {
+  const hub = await realHub();
+  const delays = [];
+  const c = await connect(hub, { sleep: async (ms) => { delays.push(ms); } });
+  await hub.srv.stop();
+  const evs = await collect(c.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }));
+  assert.equal(evs.at(-1).id, 'mac_offline'); assert.equal(evs.at(-1).message, 'Mac is offline');
+  assert.deepEqual(delays, [225, 450]); // 300ms and 600ms, jittered at 0.75, two retries then give up
+});
+
+test('revoked device is reported as pair_needed', async () => {
+  const hub = await realHub();
+  const c = await connect(hub);
+  for (const d of hub.srv.listDevices()) hub.srv.unpair(d.id);
+  const card = (await collect(c.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }))).at(-1);
+  assert.equal(card.id, 'pair_needed');
+  await hub.srv.stop();
+});
+
+// ---------------- fake hub that goes offline mid-stream ----------------
+
+async function fakeHub({ mode }) {
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/api/pair') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ token: 'T'.repeat(43), id: 'fake' })); }
+    if (req.url === '/api/status') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, device: 'pc', model: 'fake' })); }
+    if (req.url === '/api/caps') { res.writeHead(404, { 'content-type': 'application/json' }); return res.end('{"error":"not_found"}'); }
+    res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+    res.write('{"token":"Par"}\n');
+    setTimeout(() => res.write('{"token":"is"}\n'), 20);
+    if (mode === 'drop') setTimeout(() => { res.socket.destroy(); }, 60);        // Mac goes offline mid-answer
+    if (mode === 'stall') { /* never finishes, never sends more */ }
+    if (mode === 'error') setTimeout(() => { res.write('{"error":"model_error"}\n'); res.end(); }, 60);
+  });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  return { srv, port: srv.address().port, close: () => new Promise((ok) => { srv.closeAllConnections(); srv.close(ok); }) };
+}
+async function pairFake(f, opts) {
+  const c = createHubClient({ dataDir: tmp(), profile: profile(opts.prof), localBrain: opts.local || null, sleep: sleepNow, timeouts: { idleMs: 300, probeMs: 1000, connectMs: 1000 } });
+  await c.pair({ code: '123456', hub: { lanAddress: '127.0.0.1', port: f.port } });
+  return c;
+}
+
+test('fake hub drops mid-stream: partial text kept, interrupted, NO silent replay on the local brain', async () => {
+  const f = await fakeHub({ mode: 'drop' });
+  const local = localBrain();
+  const c = await pairFake(f, { local, prof: { brain: { localModelEnabled: true } } });
+  const evs = await collect(c.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }));
+  assert.equal(text(evs), 'Paris');
+  const last = evs.at(-1);
+  assert.equal(last.t, 'interrupted'); assert.equal(last.via, 'hub'); assert.equal(last.partial, 'Paris'); assert.equal(last.code, 'stream_cut');
+  assert.equal(local.calls, 0);
+  await f.close();
+});
+
+test('fake hub stalls: idle timeout ends the stream with timeout and the partial text', async () => {
+  const f = await fakeHub({ mode: 'stall' });
+  const c = await pairFake(f, {});
+  const evs = await collect(c.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }));
+  assert.equal(evs.at(-1).t, 'interrupted'); assert.equal(evs.at(-1).code, 'timeout'); assert.equal(evs.at(-1).partial, 'Paris');
+  await f.close();
+});
+
+test('stream error line from the hub after words is surfaced as interrupted with its code', async () => {
+  const f = await fakeHub({ mode: 'error' });
+  const c = await pairFake(f, {});
+  const evs = await collect(c.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }));
+  assert.equal(evs.at(-1).code, 'model_error');
+  await f.close();
+});
+
+test('hub goes away between probe and chat: before the first word it falls back', async () => {
+  const f = await fakeHub({ mode: 'drop' });
+  const local = localBrain();
+  const c = await pairFake(f, { local, prof: { brain: { localModelEnabled: true } } });
+  assert.equal((await c.probe()).state, 'online');
+  await f.close(); // Mac gone now
+  const evs = await collect(c.ask([{ role: 'user', content: 'hi' }], { userInitiated: true }));
+  assert.equal(evs[0].via, 'local'); assert.equal(text(evs), 'L1L2');
+});
+
+// ---------------- client: retry, backoff, limits ----------------
+
+const resp = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+
+test('transient failures retry with capped exponential backoff, then succeed', async () => {
+  let n = 0; const delays = [];
+  const c = new HubClient({ baseUrl: 'http://127.0.0.1:1', token: 't', retry: { max: 3, baseMs: 100, capMs: 250 }, random: () => 1, sleep: async (ms) => { delays.push(ms); },
+    fetch: async () => { if (++n < 4) throw new TypeError('fetch failed'); return resp(200, { ok: true, model: 'm' }); } });
+  assert.equal((await c.status()).model, 'm');
+  assert.deepEqual(delays, [100, 200, 250]);
+});
+
+test('retries are bounded; busy and game_mode are never retried; rate_limited honors retry-after', async () => {
+  let n = 0;
+  const bounded = new HubClient({ baseUrl: 'http://x', retry: { max: 2 }, sleep: async () => {}, fetch: async () => { n++; return resp(500, {}); } });
+  await assert.rejects(bounded.status(), (e) => e.code === 'server_error'); assert.equal(n, 3);
+  for (const [status, code] of [[429, 'busy'], [503, 'game_mode'], [503, 'app_closed'], [401, 'not_paired']]) {
+    n = 0;
+    const c = new HubClient({ baseUrl: 'http://x', sleep: async () => {}, fetch: async () => { n++; return resp(status, { error: code }); } });
+    await assert.rejects(c.status(), (e) => e.code === code); assert.equal(n, 1, code);
+  }
+  n = 0; const waits = [];
+  const rl = new HubClient({ baseUrl: 'http://x', sleep: async (ms) => { waits.push(ms); },
+    fetch: async () => (++n === 1 ? resp(429, { error: 'rate_limited' }, { 'retry-after': '2' }) : resp(200, { ok: true })) });
+  assert.equal((await rl.status()).ok, true); assert.deepEqual(waits, [2000]);
+});
+
+test('a hung connection times out', async () => {
+  const c = new HubClient({ baseUrl: 'http://x', timeouts: { probeMs: 30 }, retry: { max: 0 },
+    fetch: (u, { signal }) => new Promise((_, bad) => signal.addEventListener('abort', () => bad(new Error('aborted')))) });
+  await assert.rejects(c.status(), (e) => e.code === 'timeout');
+});
+
+test('fitMessages keeps within hub limits and ends with a user message', () => {
+  const many = Array.from({ length: 60 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x'.repeat(9000) }));
+  const out = fitMessages([...many, { role: 'assistant', content: 'dangling' }]);
+  assert.ok(out.length <= 40); assert.equal(out.at(-1).role, 'user'); assert.equal(out[0].role, 'user'); assert.ok(out.every((m) => m.content.length <= 8000));
+  assert.throws(() => fitMessages([]), (e) => e.code === 'bad_messages');
+});
+
+// ---------------- discovery: Tailscale status + whois ----------------
+
+const peer = (o = {}) => ({ name: 'mac', dnsName: 'mac.tail.ts.net', ip: '100.64.0.2', os: 'macOS', ...o });
+const status = (peers) => async () => ({ running: true, self: { name: 'pc', dnsName: 'pc.tail.ts.net', ip: '100.64.0.1' }, peers });
+const whoisOf = (map) => async (ip) => { if (!map[ip]) throw new Error('x'); return map[ip]; };
+const IDS = { '100.64.0.1': { name: 'pc.tail.ts.net', shortName: 'pc', stableId: 'S-pc', login: 'u@example.test' },
+  '100.64.0.2': { name: 'mac.tail.ts.net', shortName: 'mac', stableId: 'S-mac', login: 'u@example.test' } };
+const rec = { name: 'Mac', tailscaleName: 'mac', port: 47822, scheme: 'http', stableId: 'S-mac', loginName: 'u@example.test' };
+
+test('discovery: paired hub online on the tailnet and verified by whois', async () => {
+  const d = await discoverHub({ record: rec, profile: { transports: { tailscale: true } }, getStatus: status([peer()]), whois: whoisOf(IDS) });
+  assert.equal(d.ok, true); assert.equal(d.baseUrl, 'http://100.64.0.2:47822'); assert.equal(d.via, 'tailscale');
+});
+
+test('discovery: wrong node, other user, failed whois and offline hub are all refused with a reason', async () => {
+  const go = (peers, ids, r = rec, p = { transports: { tailscale: true } }) => discoverHub({ record: r, profile: p, getStatus: status(peers), whois: whoisOf(ids) });
+  assert.equal((await go([peer()], { ...IDS, '100.64.0.2': { ...IDS['100.64.0.2'], stableId: 'S-other' } })).reason, 'identity_mismatch');
+  assert.equal((await go([peer()], { ...IDS, '100.64.0.2': { ...IDS['100.64.0.2'], login: 'x@example.test' } })).reason, 'identity_mismatch');
+  assert.equal((await go([peer()], { '100.64.0.1': IDS['100.64.0.1'] })).reason, 'identity_unverified');
+  assert.equal((await go([], IDS)).reason, 'hub_offline');
+  assert.equal((await discoverHub({ record: null })).reason, 'not_paired');
+  const down = await discoverHub({ record: rec, profile: { transports: { tailscale: true } }, getStatus: async () => { throw new Error('no'); }, whois: whoisOf(IDS) });
+  assert.equal(down.reason, 'no_tailscale');
+});
+
+test('discovery: LAN fallback only when LAN mode is on and the address is private', async () => {
+  const r = { ...rec, lanAddress: '192.168.1.20' };
+  const off = { transports: { tailscale: true, lan: false } };
+  assert.equal((await discoverHub({ record: r, profile: off, getStatus: status([]), whois: whoisOf(IDS) })).reason, 'hub_offline');
+  const on = await discoverHub({ record: r, profile: { transports: { tailscale: true, lan: true } }, getStatus: status([]), whois: whoisOf(IDS) });
+  assert.equal(on.baseUrl, 'http://192.168.1.20:47822'); assert.equal(on.via, 'lan');
+  const pub = await discoverHub({ record: { ...rec, lanAddress: '8.8.8.8' }, profile: { transports: { lan: true, tailscale: false } } });
+  assert.equal(pub.ok, false);
+});
+
+// ---------------- routing policy and availability (no network) ----------------
+
+const fakeHubOpen = (result) => ({ open: async () => result });
+const { createRouter } = require('../router');
+
+test('Game Mode on this PC: hub still answers; local brain is blocked unless behavior is ignore', async () => {
+  const onlineHub = { ok: true, caps: { brain: { models: ['m'] } }, client: { async *chat() { yield { t: 'token', text: 'A' }; yield { t: 'done' }; } } };
+  const prof = profile({ brain: { localModelEnabled: true } });
+  const local = localBrain();
+  const r1 = createRouter({ profile: prof, hub: fakeHubOpen(onlineHub), localBrain: local, gameMode: () => true });
+  assert.equal(text(await collect(r1.ask([{ role: 'user', content: 'x' }], { userInitiated: true }))), 'A');
+  const r2 = createRouter({ profile: prof, hub: fakeHubOpen({ ok: false, reason: 'hub_offline' }), localBrain: local, gameMode: () => true });
+  const evs = await collect(r2.ask([{ role: 'user', content: 'x' }], { userInitiated: true }));
+  assert.equal(evs[0].id, 'paused_game_mode'); assert.equal(local.calls, 0);
+  const r3 = createRouter({ profile: profile({ brain: { localModelEnabled: true }, gameMode: { behavior: 'ignore' } }), hub: fakeHubOpen({ ok: false, reason: 'hub_offline' }), localBrain: local, gameMode: () => true });
+  assert.equal(text(await collect(r3.ask([{ role: 'user', content: 'x' }], { userInitiated: true }))), 'L1L2');
+});
+
+test('local brain is never used when the user did not enable one; game starting mid local answer stops it', async () => {
+  const local = localBrain();
+  const off = createRouter({ profile: profile(), hub: fakeHubOpen({ ok: false, reason: 'hub_offline' }), localBrain: local });
+  const evs = await collect(off.ask([{ role: 'user', content: 'x' }], { userInitiated: true }));
+  assert.deepEqual(evs.map((e) => e.t), ['card']); assert.equal(evs[0].message, 'Mac is offline'); assert.equal(local.calls, 0);
+  let game = false;
+  const slow = { name: 'l', async *stream() { yield 'a'; game = true; yield 'b'; } };
+  const mid = createRouter({ profile: profile({ brain: { localModelEnabled: true } }), hub: fakeHubOpen({ ok: false, reason: 'unreachable' }), localBrain: slow, gameMode: () => game });
+  const e2 = await collect(mid.ask([{ role: 'user', content: 'x' }], { userInitiated: true }));
+  assert.equal(e2.at(-1).code, 'game_mode'); assert.equal(text(e2), 'a');
+});
+
+test('router is only for a connected profile', async () => {
+  const r = createRouter({ profile: { role: 'hub' }, hub: fakeHubOpen({ ok: false, reason: 'hub_offline' }) });
+  await assert.rejects(collect(r.ask([{ role: 'user', content: 'x' }], { userInitiated: true })), /not_connected/);
+});
+
+test('feature availability: hub-owned data vs PC-owned features', () => {
+  const on = featureAvailability({ profile: profile(), hub: { state: 'online' } });
+  assert.equal(on.memory.source, 'hub'); assert.equal(on.assistant.source, 'hub');
+  const off = featureAvailability({ profile: profile(), hub: { state: 'offline' }, gameMode: true, cache: { notes: true, lastSyncAt: 5 } });
+  assert.equal(off.memory.available, false); assert.equal(off.notes.mode, 'read_only'); assert.equal(off.assistant.message, 'Mac is offline');
+  for (const k of ['game_mode', 'pc_manager', 'local_tools']) { assert.equal(off[k].available, true); assert.equal(off[k].source, 'local'); }
+  const gaming = featureAvailability({ profile: profile({ brain: { localModelEnabled: true } }), hub: { state: 'offline' }, gameMode: true, localBrain: true });
+  assert.equal(gaming.assistant.reason, 'game_mode');
+  const own = featureAvailability({ profile: profile({ brain: { localModelEnabled: true } }), hub: { state: 'offline' }, localBrain: true });
+  assert.equal(own.assistant.source, 'local');
+  assert.equal(featureAvailability({ profile: profile(), hub: { state: 'unpaired' } }).memory.reason, 'pair_needed');
+});
+
+test('HubError flags', () => {
+  assert.equal(new HubError('busy').fallbackable, true);
+  assert.equal(new HubError('bad_messages').fallbackable, false);
+  assert.equal(new HubError('timeout').transient, true);
+});
