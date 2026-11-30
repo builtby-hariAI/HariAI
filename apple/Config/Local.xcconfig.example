@@ -1,0 +1,6 @@
+// Built by Hari - MIT License
+// Copy to Local.xcconfig (not committed) and set your own values.
+// DEVELOPMENT_TEAM is your free "Personal Team" ID: Xcode > Settings > Accounts > your Apple ID > Team ID.
+DEVELOPMENT_TEAM =
+// If the default bundle id is taken on your Apple ID, make it unique, e.g. com.yourname.hariai
+// PRODUCT_BUNDLE_IDENTIFIER = com.yourname.hariai

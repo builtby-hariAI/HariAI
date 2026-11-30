@@ -1,0 +1,40 @@
+# Built by Hari - MIT License
+# XcodeGen spec. On the Mac:  brew install xcodegen && cd apple && xcodegen generate && open HariAI.xcodeproj
+# (BUILD.md also lists the manual Xcode steps if you would rather not use XcodeGen.)
+name: HariAI
+options:
+  bundleIdPrefix: com.builtbyhari
+  deploymentTarget:
+    macOS: "13.0"
+    iOS: "16.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+packages:
+  HariAICore:
+    path: Packages/HariAICore
+targets:
+  HariAI:
+    type: application
+    supportedDestinations: [macOS, iOS]
+    sources:
+      - path: App
+        excludes:
+          - "*.entitlements"
+    dependencies:
+      - package: HariAICore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: HariAI
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: HariAI listens only while you hold the talk button.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: HariAI turns your speech into text on this device.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: HariAI talks to your own devices that you paired.
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        TARGETED_DEVICE_FAMILY: "1,2"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/HariAI-Mac.entitlements

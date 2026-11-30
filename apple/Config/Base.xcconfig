@@ -1,0 +1,13 @@
+// Built by Hari - MIT License
+// Shared build settings. Personal values (your Apple Development team) go in Config/Local.xcconfig,
+// which is never committed. Copy Config/Local.xcconfig.example to Config/Local.xcconfig and fill it in.
+#include? "Local.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = com.builtbyhari.hariai
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+SWIFT_VERSION = 5.0
+MACOSX_DEPLOYMENT_TARGET = 13.0
+IPHONEOS_DEPLOYMENT_TARGET = 16.0
+CODE_SIGN_STYLE = Automatic
+ENABLE_HARDENED_RUNTIME = YES

@@ -1,0 +1,386 @@
+// Built by Hari - MIT License
+import SwiftUI
+import HariAICore
+
+struct DisplayMessage: Identifiable, Equatable {
+    let id = UUID()
+    var role: ChatMessage.Role
+    var text: String
+    var route: RouteTarget?
+    var isError = false
+}
+
+struct PairApproval: Equatable { var code: String; var peerName: String }
+
+/// Asks the person through the UI. Risky tool actions wait here for a yes.
+struct ModelConfirmer: ActionConfirmer {
+    let ask: @Sendable (String) async -> Bool
+    func confirm(_ message: String) async -> Bool { await ask(message) }
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    let paths: AppPaths
+    let settings: SettingsStore
+    let memory: MemoryStore
+    let notes: NotesStore
+    let actionLog: ActionLog
+    let secrets: SecretStore
+    let widgets = WidgetStore()
+
+    @Published var messages: [DisplayMessage] = []
+    @Published var draft = ""
+    @Published var faceState: FaceState = .idle
+    @Published var activeRoute: RouteTarget?
+    @Published var availableBrains: [RouteTarget] = []
+    @Published var notice: String?
+    @Published var toolChip: String?
+    @Published var cards: [WidgetStore.Widget] = []
+    @Published var pendingConfirm: String?
+    @Published var dockMode: Bool = UserDefaults.standard.bool(forKey: "dockMode") {
+        didSet { UserDefaults.standard.set(dockMode, forKey: "dockMode") }
+    }
+
+    // Devices
+    @Published var peers: [PeerRecord] = []
+    @Published var syncStatus: String = ""
+    @Published var pairingCode: String?
+    @Published var askingForCode = false
+    @Published var pairApproval: PairApproval?
+
+    private(set) var router = BrainRouter(brains: [:])
+    private var toolRunner: ToolRunner!
+    private var sendTask: Task<Void, Never>?
+    private var confirmContinuation: CheckedContinuation<Bool, Never>?
+    private var codeContinuation: CheckedContinuation<String, Never>?
+    private var approvalContinuation: CheckedContinuation<Bool, Never>?
+    private(set) var sync: SyncService?
+
+    static var isPhone: Bool {
+        #if os(iOS)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    init() {
+        let p = AppPaths.standard()
+        try? p.ensure()
+        paths = p
+        settings = SettingsStore(url: p.settingsFile)
+        memory = MemoryStore(url: p.memoryFile)
+        notes = NotesStore(dir: p.notesDir)
+        actionLog = ActionLog(url: p.actionsLog)
+        secrets = KeychainSecretStore()
+        widgets.onChange = { [weak self] list in Task { @MainActor in self?.cards = list } }
+        rebuild()
+        Task { await self.configureSync() }
+    }
+
+    var assistantName: String { settings.assistantName }
+
+    // MARK: brains and tools
+
+    /// Build the brains this device can use right now. Missing parts are not errors: the chat shows an "add this" card.
+    func rebuild() {
+        let v = settings.values
+        var brains: [RouteTarget: Brain] = [:]
+        #if os(macOS)
+        let ollamaURL = URL(string: v.ollamaURL) ?? OllamaConfig().baseURL
+        brains[.local] = OllamaBrain(config: OllamaConfig(baseURL: ollamaURL, model: v.ollamaModel))
+        if v.useClaudeCLI {
+            let cli = ClaudeCLIBrain()
+            if cli.executable != nil { brains[.cloud] = cli }
+        }
+        #endif
+        if brains[.cloud] == nil && v.useClaudeAPI {
+            let api = ClaudeAPIBrain(secrets: secrets)
+            if api.hasKey { brains[.cloud] = api }
+        }
+        #if canImport(FoundationModels)
+        if brains[.local] == nil, #available(macOS 26.0, iOS 26.0, *), OnDeviceBrain.isAvailable {
+            brains[.local] = OnDeviceBrain()
+        }
+        #endif
+        let old = router
+        Task { await old.stopMonitoring() }
+        let order = Self.isPhone ? BrainRouter.phoneOrder : BrainRouter.macOrder
+        let fresh = BrainRouter(brains: brains, order: order, mode: v.routeMode)
+        router = fresh
+        availableBrains = order.filter { brains[$0] != nil }
+        Task { await fresh.startMonitoring() }
+        Task { await self.refreshPeers() }
+
+        let ctx = ToolContext(memory: memory, notes: notes, trasher: FileManagerTrasher(), host: Self.makeHost(), widgets: widgets,
+                              allowedShortcuts: { [settings] in settings.values.allowedShortcuts })
+        let confirmer = ModelConfirmer { [weak self] message in await self?.requestConfirmation(message) ?? false }
+        toolRunner = ToolRunner(tools: BuiltinTools.all(), context: ctx, log: actionLog, confirmer: confirmer,
+                                dryRun: { [settings] in settings.values.dryRun })
+    }
+
+    private static func makeHost() -> HostActions {
+        #if os(macOS)
+        return MacHostActions()
+        #else
+        return UnsupportedHostActions()
+        #endif
+    }
+
+    func settingsChanged() { rebuild() }
+
+    func saveAPIKey(_ key: String) {
+        let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty { try? secrets.delete(ClaudeAPIBrain.keyAccount) } else { try? secrets.set(ClaudeAPIBrain.keyAccount, value: clean) }
+        rebuild()
+    }
+
+    var hasAPIKey: Bool { ((try? secrets.get(ClaudeAPIBrain.keyAccount)) ?? nil)?.isEmpty == false }
+
+    // MARK: chat
+
+    func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, sendTask == nil else { return }
+        draft = ""
+        notice = nil
+        messages.append(DisplayMessage(role: .user, text: text))
+        let history = messages.suffix(20).filter { !$0.isError && !$0.text.isEmpty }.map { ChatMessage(role: $0.role, content: $0.text) }
+        messages.append(DisplayMessage(role: .assistant, text: ""))
+        let index = messages.count - 1
+        faceState = .thinking
+        let system = PromptBuilder.system(settings: settings.values, memory: memory.promptSection())
+        let agent = AgentLoop(router: router, tools: toolRunner)
+        let tier = TierClassifier.tier(for: text)
+        sendTask = Task { [weak self] in
+            do {
+                for try await event in agent.run(system: system, history: history, tier: tier) {
+                    guard let self else { return }
+                    self.handle(event, at: index)
+                }
+            } catch {
+                self?.fail(error, at: index)
+            }
+            self?.finishSend()
+        }
+    }
+
+    func stop() { sendTask?.cancel() }
+
+    private func handle(_ event: AgentLoop.Event, at i: Int) {
+        guard messages.indices.contains(i) else { return }
+        switch event {
+        case .route(let target, _):
+            activeRoute = target
+            messages[i].route = target
+        case .token(let s):
+            faceState = .speaking
+            messages[i].text += s
+        case .failover:
+            messages[i].text = ""
+            notice = "That brain failed, so I switched to another one."
+        case .toolStarted(let name):
+            messages[i].text = ""
+            toolChip = "Running \(name)..."
+        case .toolFinished:
+            toolChip = nil
+            faceState = .thinking
+        case .finished(let text):
+            messages[i].text = text
+        }
+    }
+
+    private func fail(_ error: Error, at i: Int) {
+        guard messages.indices.contains(i) else { return }
+        if error is CancellationError { return }
+        messages[i].text = Self.friendly(error)
+        messages[i].isError = true
+    }
+
+    private func finishSend() {
+        sendTask = nil
+        toolChip = nil
+        faceState = .idle
+    }
+
+    static func friendly(_ error: Error) -> String {
+        if let b = error as? BrainError {
+            switch b {
+            case .unavailable(let s), .notConfigured(let s): return s
+            case .refused(let why):
+                switch why {
+                case "game_mode": return "The other computer is busy with a game, so it cannot answer right now."
+                case "no_model": return "The other computer has no AI model installed yet."
+                case "busy": return "The other computer is answering someone else. Try again in a moment."
+                case "app_closed": return "Open HariAI on the other computer first."
+                default: return "The other computer said no (\(why))."
+                }
+            case .http(let status, _): return status == 401 ? "The Claude key was not accepted. Check it in Settings." : "The AI service answered with an error (\(status))."
+            case .timeout: return "That took too long. Try again."
+            case .emptyReply: return "The AI sent back an empty answer."
+            case .process(_, let s): return s.isEmpty ? "Claude Code stopped with an error. Is it logged in?" : "Claude Code: \(s)"
+            case .provider(let s), .badResponse(let s): return s
+            }
+        }
+        if error is URLError { return "I could not reach the AI service. Check the connection." }
+        return "Something went wrong. Try again."
+    }
+
+    // MARK: confirmations
+
+    func requestConfirmation(_ message: String) async -> Bool {
+        await withCheckedContinuation { cont in
+            pendingConfirm = message
+            confirmContinuation = cont
+        }
+    }
+
+    func answerConfirmation(_ yes: Bool) {
+        pendingConfirm = nil
+        confirmContinuation?.resume(returning: yes)
+        confirmContinuation = nil
+    }
+
+    func undoLast() {
+        let result = toolRunner.undoLast()
+        notice = result.text
+    }
+
+    // MARK: devices (off by default)
+
+    func configureSync() async {
+        let on = settings.values.devicesEnabled
+        guard on else {
+            if let s = sync { await s.disable() }
+            sync = nil
+            peers = []
+            syncStatus = ""
+            return
+        }
+        if sync == nil {
+            let store = SyncStore(dir: paths.syncDir, deviceName: nil, secrets: secrets)
+            #if os(macOS)
+            let provider: Brain? = OllamaBrain(config: OllamaConfig(baseURL: URL(string: settings.values.ollamaURL) ?? OllamaConfig().baseURL,
+                                                                    model: settings.values.ollamaModel))
+            let caps: @Sendable () -> [String] = { ["model"] }
+            #else
+            let provider: Brain? = nil
+            let caps: @Sendable () -> [String] = { [] }
+            #endif
+            let config = SyncService.Config(memory: memory, notes: notes, settings: SettingsStoreSyncAdapter(store: settings),
+                                            hubNames: settings.values.hubDeviceNames, provider: provider, advertisedCaps: caps)
+            sync = SyncService(store: store, config: config, enabled: true)
+        }
+        #if os(macOS)
+        do {
+            try await sync?.startListening(mode: settings.values.lanMode ? .lan : .tailscale)
+            syncStatus = "Listening for your paired devices."
+        } catch {
+            syncStatus = "Devices are on, but I cannot listen yet: start Tailscale (or turn on LAN mode for a home network)."
+        }
+        #else
+        syncStatus = "Devices are on. Pair with your hub to use its model."
+        #endif
+        await refreshPeers()
+    }
+
+    func refreshPeers() async {
+        guard let sync else { peers = []; await router.setBrain(nil, for: .home); return }
+        let list = await sync.peers()
+        peers = list
+        let role = await sync.deviceRole
+        if role == .satellite, let hub = list.first(where: { $0.role == .hub }) {
+            let hubID = hub.id
+            let brain = HomeBrain(client: SyncHomeBrainClient(service: sync, peerID: { hubID }))
+            await router.setBrain(brain, for: .home)
+            if !availableBrains.contains(.home) { availableBrains.append(.home) }
+        } else {
+            await router.setBrain(nil, for: .home)
+            availableBrains.removeAll { $0 == .home }
+        }
+    }
+
+    func setDevices(enabled: Bool) {
+        settings.update { $0.devicesEnabled = enabled }
+        Task { await configureSync() }
+    }
+
+    func setRole(_ setting: RoleSetting) {
+        sync?.store.setRoleSetting(setting)
+        Task { await refreshPeers() }
+    }
+
+    /// Show a code on this device so another device can join it.
+    func startPairingAsHost() {
+        guard let sync else { return }
+        pairingCode = nil
+        Task {
+            do {
+                try await sync.openPairing(onCode: { [weak self] code in Task { @MainActor in self?.pairingCode = code } },
+                                           approve: { [weak self] code, name in await self?.approvePairing(code: code, name: name) ?? false })
+                syncStatus = "Waiting for another device. Enter the code it shows."
+            } catch { syncStatus = "Turn on Devices first." }
+        }
+    }
+
+    private func approvePairing(code: String, name: String) async -> Bool {
+        await withCheckedContinuation { cont in
+            pairApproval = PairApproval(code: code, peerName: name)
+            approvalContinuation = cont
+        }
+    }
+
+    func answerPairApproval(_ yes: Bool) {
+        pairApproval = nil
+        pairingCode = nil
+        approvalContinuation?.resume(returning: yes)
+        approvalContinuation = nil
+        Task { await refreshPeers() }
+    }
+
+    /// Join a device that is showing a code. The person types the code when asked.
+    func pair(with host: String) {
+        guard let sync else { return }
+        Task {
+            do {
+                _ = try await sync.pair(host: host.trimmingCharacters(in: .whitespaces), promptCode: { [weak self] in
+                    await self?.askForCode() ?? ""
+                })
+                syncStatus = "Paired."
+                await refreshPeers()
+            } catch {
+                askingForCode = false
+                syncStatus = (error as? SyncError) == .codeMismatch ? "The code did not match, so nothing was paired." : "Pairing did not finish. Check the name and try again."
+            }
+        }
+    }
+
+    private func askForCode() async -> String {
+        await withCheckedContinuation { cont in
+            askingForCode = true
+            codeContinuation = cont
+        }
+    }
+
+    func submitCode(_ code: String) {
+        askingForCode = false
+        codeContinuation?.resume(returning: code.trimmingCharacters(in: .whitespaces))
+        codeContinuation = nil
+    }
+
+    func syncNow(with peer: PeerRecord) {
+        guard let sync else { return }
+        Task {
+            do {
+                let s = try await sync.sync(with: peer.id)
+                syncStatus = "Synced. Notes updated: \(s.notesUpdated). Conflicts: \(s.conflicts)."
+            } catch { syncStatus = "Could not sync with \(peer.name). Is it on and open?" }
+            await refreshPeers()
+        }
+    }
+
+    func unpair(_ peer: PeerRecord) {
+        guard let sync else { return }
+        Task { _ = await sync.unpair(peer.id); await refreshPeers() }
+    }
+}
