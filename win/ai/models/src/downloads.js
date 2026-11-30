@@ -250,10 +250,15 @@ class DownloadManager {
     const m = list.find((x) => x.name === job.modelId || x.model === job.modelId);
     if (!m) throw err('verify_failed', 'The model is not in Ollama\'s list after the download.', { retryable: true });
     job.digest = m.digest || '';
-    const want = String(this.expectedDigests[job.modelId] || '').replace(/^sha256:/, '');
-    if (want && job.digest && !job.digest.replace(/^sha256:/, '').startsWith(want.slice(0, Math.min(want.length, 12)))) {
-      await this.fetch(`${this.origin}/api/delete`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: job.modelId }) }).catch(() => {});
-      throw err('digest_mismatch', 'The downloaded model does not match its expected checksum, so it was removed.', { retryable: false });
+    const want = String(this.expectedDigests[job.modelId] || '').toLowerCase().replace(/^sha256:/, '');
+    if (want) {
+      // Fail closed: a pinned model with no reported digest, or one that differs anywhere (full sha256; a short pin is a prefix, 12+ hex), is removed.
+      const have = String(job.digest || '').toLowerCase().replace(/^sha256:/, '');
+      const ok = /^[0-9a-f]+$/.test(want) && want.length >= 12 && /^[0-9a-f]{64}$/.test(have) && (want.length === 64 ? have === want : have.startsWith(want));
+      if (!ok) {
+        await this.fetch(`${this.origin}/api/delete`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: job.modelId }) }).catch(() => {});
+        throw err('digest_mismatch', 'The downloaded model does not match its expected checksum, so it was removed.', { retryable: false });
+      }
     }
     return job.digest;
   }

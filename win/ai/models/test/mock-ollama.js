@@ -75,7 +75,7 @@ async function startMock(opts = {}) {
     if (!(await gate())) return;
     await out({ status: 'verifying sha256 digest' });
     await out({ status: 'writing manifest' });
-    models.set(json.model, { size: layers.reduce((a, l) => a + l.total, 0), digest: opts.digest || 'sha256:' + 'c'.repeat(64) });
+    models.set(json.model, { size: layers.reduce((a, l) => a + l.total, 0), digest: opts.digest !== undefined ? opts.digest : 'sha256:' + 'c'.repeat(64) });
     if (!plan.noSuccess) await out({ status: 'success' });
     res.end();
   }
