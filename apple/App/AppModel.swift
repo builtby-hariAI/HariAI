@@ -212,7 +212,10 @@ final class AppModel: ObservableObject {
                 case "game_mode": return "The other computer is busy with a game, so it cannot answer right now."
                 case "no_model": return "The other computer has no AI model installed yet."
                 case "busy": return "The other computer is answering someone else. Try again in a moment."
-                case "app_closed": return "Open HariAI on the other computer first."
+                case "app_closed", "not_open": return "Open HariAI on the other computer first."
+                case "model_unavailable": return "The other computer does not have that model."
+                case "too_large": return "That conversation is too long to send to the other computer."
+                case "internal": return "The other computer could not answer. Try again."
                 default: return "The other computer said no (\(why))."
                 }
             case .http(let status, _): return status == 401 ? "The Claude key was not accepted. Check it in Settings." : "The AI service answered with an error (\(status))."
@@ -228,10 +231,19 @@ final class AppModel: ObservableObject {
 
     // MARK: confirmations
 
+    /// Every prompt below resolves its continuation exactly once: when the person answers, when the task is cancelled
+    /// (Stop), or when a newer prompt replaces it. Otherwise the chat would stay locked on a lost continuation.
     func requestConfirmation(_ message: String) async -> Bool {
-        await withCheckedContinuation { cont in
-            pendingConfirm = message
-            confirmContinuation = cont
+        confirmContinuation?.resume(returning: false)
+        confirmContinuation = nil
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled { cont.resume(returning: false); return }
+                pendingConfirm = message
+                confirmContinuation = cont
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.answerConfirmation(false) }
         }
     }
 
@@ -268,7 +280,18 @@ final class AppModel: ObservableObject {
             let caps: @Sendable () -> [String] = { [] }
             #endif
             let config = SyncService.Config(memory: memory, notes: notes, settings: SettingsStoreSyncAdapter(store: settings),
-                                            hubNames: settings.values.hubDeviceNames, provider: provider, advertisedCaps: caps)
+                                            hubNames: settings.values.hubDeviceNames, provider: provider, advertisedCaps: caps,
+                                            confirmWipe: { [weak self] in
+                                                await self?.requestConfirmation("The other device asked to remove the synced notes and memory from this one. They go to the Trash. Allow it?") ?? false
+                                            },
+                                            onListener: { [weak self] state in
+                                                Task { @MainActor in
+                                                    switch state {
+                                                    case .ready: self?.syncStatus = "Listening for your paired devices."
+                                                    case .waiting, .failed: self?.syncStatus = "Devices are on, but the network address went away. Trying again."
+                                                    }
+                                                }
+                                            })
             sync = SyncService(store: store, config: config, enabled: true)
         }
         #if os(macOS)
@@ -328,9 +351,21 @@ final class AppModel: ObservableObject {
     }
 
     private func approvePairing(code: String, name: String) async -> Bool {
-        await withCheckedContinuation { cont in
-            pairApproval = PairApproval(code: code, peerName: name)
-            approvalContinuation = cont
+        approvalContinuation?.resume(returning: false)
+        approvalContinuation = nil
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled { cont.resume(returning: false); return }
+                pairApproval = PairApproval(code: code, peerName: name)
+                approvalContinuation = cont
+                // The pairing window lasts two minutes; an unanswered prompt is a "no" and must not stay on screen.
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 125_000_000_000)
+                    if self?.pairApproval?.code == code { self?.answerPairApproval(false) }
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.answerPairApproval(false) }
         }
     }
 
@@ -360,9 +395,16 @@ final class AppModel: ObservableObject {
     }
 
     private func askForCode() async -> String {
-        await withCheckedContinuation { cont in
-            askingForCode = true
-            codeContinuation = cont
+        codeContinuation?.resume(returning: "")
+        codeContinuation = nil
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<String, Never>) in
+                if Task.isCancelled { cont.resume(returning: ""); return }
+                askingForCode = true
+                codeContinuation = cont
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.submitCode("") }
         }
     }
 

@@ -135,6 +135,19 @@ public final class MemoryStore: @unchecked Sendable {
     @discardableResult
     public func write(_ text: String) throws -> Bool {
         lock.lock(); defer { lock.unlock() }
+        return try writeLocked(text)
+    }
+
+    /// Read, transform and write under ONE lock, so a fact added by `remember` between a sync's read and its write is merged, not lost.
+    /// Returns true when the file changed.
+    @discardableResult
+    public func update(_ transform: (String) -> String) throws -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let cur = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        return try writeLocked(transform(cur))
+    }
+
+    private func writeLocked(_ text: String) throws -> Bool {
         let fm = FileManager.default
         let cur = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         if cur == text { return false }

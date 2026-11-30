@@ -81,15 +81,19 @@ public actor BrainRouter {
 
     // MARK: answering
 
-    public nonisolated func respond(_ request: BrainRequest) -> AsyncThrowingStream<RouterEvent, Error> {
+    /// `excluding`: targets that already failed for THIS user message (a multi-round tool loop passes them on, so the next
+    /// round starts on the brain that answered). `allowFailover: false` once the message has used its one failover.
+    public nonisolated func respond(_ request: BrainRequest, excluding: Set<RouteTarget> = [],
+                                    allowFailover: Bool = true) -> AsyncThrowingStream<RouterEvent, Error> {
         AsyncThrowingStream { continuation in
-            let task = Task { await self.run(request, continuation) }
+            let task = Task { await self.run(request, excluding, allowFailover, continuation) }
             continuation.onTermination = { _ in task.cancel() }
         }
     }
 
-    private func run(_ request: BrainRequest, _ out: AsyncThrowingStream<RouterEvent, Error>.Continuation) async {
-        guard let first = candidates().first, let firstBrain = brains[first] else {
+    private func run(_ request: BrainRequest, _ excluded: Set<RouteTarget>, _ allowFailover: Bool,
+                     _ out: AsyncThrowingStream<RouterEvent, Error>.Continuation) async {
+        guard let first = candidates(excluding: excluded).first, let firstBrain = brains[first] else {
             out.finish(throwing: BrainError.unavailable("No brain is available. Add Ollama, a Claude login or a paired hub."))
             return
         }
@@ -101,7 +105,7 @@ public actor BrainRouter {
         } catch {
             if Task.isCancelled || error is CancellationError { out.finish(throwing: error); return }
             markDown(first)
-            guard mode == .auto, let second = candidates(excluding: [first]).first, let secondBrain = brains[second] else {
+            guard mode == .auto, allowFailover, let second = candidates(excluding: excluded.union([first])).first, let secondBrain = brains[second] else {
                 out.finish(throwing: error)
                 return
             }

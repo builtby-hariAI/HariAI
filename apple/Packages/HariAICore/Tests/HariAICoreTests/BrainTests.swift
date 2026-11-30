@@ -184,13 +184,20 @@ final class ClaudeCLITests: XCTestCase {
         XCTAssertThrowsError(try p.parse(line: #"{"type":"result","result":"Not logged in","is_error":true}"#))
     }
 
-    #if os(macOS)
     struct FakeRunner: CLIProcessRunner, @unchecked Sendable {
         let lines: [String]
         let capture: Capture
-        final class Capture: @unchecked Sendable { var args: [String] = []; var stdin = ""; var env: [String: String] = [:] }
-        func run(executable: URL, arguments: [String], stdin: Data, environment: [String: String]) -> AsyncThrowingStream<String, Error> {
-            capture.args = arguments; capture.stdin = String(decoding: stdin, as: UTF8.self); capture.env = environment
+        final class Capture: @unchecked Sendable {
+            var args: [String] = []; var stdin = ""; var env: [String: String] = [:]
+            var options: CLIRunOptions?; var systemFileText: String?; var systemFileMode: Int?
+        }
+        func run(executable: URL, arguments: [String], stdin: Data, environment: [String: String], options: CLIRunOptions) -> AsyncThrowingStream<String, Error> {
+            capture.args = arguments; capture.stdin = String(decoding: stdin, as: UTF8.self); capture.env = environment; capture.options = options
+            // The system prompt file must exist while the process runs.
+            if let i = arguments.firstIndex(of: "--append-system-prompt-file"), i + 1 < arguments.count {
+                capture.systemFileText = try? String(contentsOfFile: arguments[i + 1], encoding: .utf8)
+                capture.systemFileMode = (try? FileManager.default.attributesOfItem(atPath: arguments[i + 1]))?[.posixPermissions] as? Int
+            }
             let ls = lines
             return AsyncThrowingStream { c in for l in ls { c.yield(l) }; c.finish() }
         }
@@ -199,25 +206,68 @@ final class ClaudeCLITests: XCTestCase {
     func testCLIBrainNeverPassesAnAPIKeyAndSendsPromptOnStdin() async throws {
         let cap = FakeRunner.Capture()
         let runner = FakeRunner(lines: [#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"ok"}}}"#], capture: cap)
+        let work = tempDir("cli-cwd"), scratch = tempDir("cli-tmp")
         let brain = ClaudeCLIBrain(executable: URL(fileURLWithPath: "/usr/bin/true"), runner: runner,
-                                   environment: ["PATH": "/usr/bin", "ANTHROPIC_API_KEY": "not-a-real-key"])
+                                   environment: ["PATH": "/usr/bin", "ANTHROPIC_API_KEY": "not-a-real-key"], workDir: work, scratchDir: scratch)
         let out = try await brain.complete(BrainRequest(system: "Be brief.", messages: [.user("hello there")]))
         XCTAssertEqual(out, "ok")
         XCTAssertNil(cap.env["ANTHROPIC_API_KEY"])
         XCTAssertEqual(cap.stdin, "hello there")
         XCTAssertTrue(cap.args.contains("-p"))
         XCTAssertFalse(cap.args.contains("hello there"))
-        XCTAssertEqual(cap.args.last, "Be brief.")
+        // The system prompt (memory facts, persona notes) is in a private file, never in argv, so `ps` cannot show it.
+        XCTAssertFalse(cap.args.contains("Be brief."))
+        XCTAssertFalse(cap.args.contains("--append-system-prompt"))
+        XCTAssertEqual(cap.systemFileText, "Be brief.")
+        #if !os(Windows)
+        XCTAssertEqual(cap.systemFileMode, 0o600)
+        #endif
+        // No tools at all, a dedicated working folder, and time limits.
+        let t = try XCTUnwrap(cap.args.firstIndex(of: "--tools"))
+        XCTAssertEqual(cap.args[t + 1], "")
+        XCTAssertEqual(cap.options?.workingDirectory, work)
+        XCTAssertEqual(cap.options?.idleTimeout, 60)
+        XCTAssertEqual(cap.options?.totalTimeout, 300)
+        // The temp file is gone afterwards.
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: scratch.path))?.count, 0)
     }
 
+    func testCLIBrainWithoutASystemPromptWritesNoFile() async throws {
+        let cap = FakeRunner.Capture()
+        let runner = FakeRunner(lines: [#"{"type":"result","result":"fine"}"#], capture: cap)
+        let brain = ClaudeCLIBrain(executable: URL(fileURLWithPath: "/usr/bin/true"), runner: runner, environment: ["PATH": "/usr/bin"],
+                                   workDir: tempDir("cli-cwd"), scratchDir: tempDir("cli-tmp"))
+        _ = try await brain.complete(BrainRequest(messages: [.user("x")]))
+        XCTAssertFalse(cap.args.contains("--append-system-prompt-file"))
+    }
+
+    #if !os(Windows)   // the child PATH is a POSIX concept (":" separators); Windows temp paths contain "C:"
+    func testCLIChildPathHasNodeNextToClaudeAndTheUsualPlaces() throws {
+        let home = tempDir("home").path
+        let nvm = "\(home)/.nvm/versions/node"
+        for v in ["v18.19.0", "v20.11.1", "v9.0.0"] { try FileManager.default.createDirectory(atPath: "\(nvm)/\(v)/bin", withIntermediateDirectories: true) }
+        let exe = URL(fileURLWithPath: "\(nvm)/v20.11.1/bin/claude")
+        let path = ClaudeCLIBrain.childPath(environment: ["PATH": "/usr/bin:/custom/bin"], executable: exe, home: home)
+        let parts = path.split(separator: ":").map(String.init)
+        XCTAssertEqual(parts.first, "\(nvm)/v20.11.1/bin", "claude's own folder first: nvm keeps node next to it")
+        XCTAssertTrue(parts.contains("/custom/bin"))
+        XCTAssertTrue(parts.contains("/opt/homebrew/bin") && parts.contains("/usr/local/bin"))
+        XCTAssertEqual(parts.count, Set(parts).count, "no duplicates")
+        let newest = parts.filter { $0.contains(".nvm/versions/node/") }
+        XCTAssertEqual(newest.first, "\(nvm)/v20.11.1/bin")
+        XCTAssertLessThan(try XCTUnwrap(parts.firstIndex(of: "\(nvm)/v18.19.0/bin")), try XCTUnwrap(parts.firstIndex(of: "\(nvm)/v9.0.0/bin")), "numeric version order")
+    }
+
+    #endif
+
     func testMissingCLIIsNotConfigured() async {
-        let brain = ClaudeCLIBrain(executable: nil, runner: FakeRunner(lines: [], capture: .init()), environment: ["PATH": "/nonexistent"])
+        let brain = ClaudeCLIBrain(executable: nil, runner: FakeRunner(lines: [], capture: .init()), environment: ["PATH": "/nonexistent"],
+                                   workDir: tempDir("cli-cwd"), scratchDir: tempDir("cli-tmp"))
         if brain.executable == nil {
             do { _ = try await brain.complete(BrainRequest(messages: [.user("x")])); XCTFail("expected error") }
             catch { if case BrainError.notConfigured = error {} else { XCTFail("wrong error \(error)") } }
         }
     }
-    #endif
 }
 
 final class TierTests: XCTestCase {
