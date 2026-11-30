@@ -5,6 +5,14 @@ import Foundation
 
 /// Regression tests for the Mac builder's Nearby review findings (HTTP parsing, stop, peers, startup, addresses, prompts).
 final class NearbyFixTests: XCTestCase {
+    func testReadTimeoutsAreBoundedAndTheHeadDeadlineWins() {
+        XCTAssertEqual(NearbyTimeouts.readIdle, 30)
+        XCTAssertEqual(NearbyTimeouts.headReadWait(elapsed: 0), 15, accuracy: 0.001)
+        XCTAssertEqual(NearbyTimeouts.headReadWait(elapsed: 10), 5, accuracy: 0.001)
+        XCTAssertEqual(NearbyTimeouts.headReadWait(elapsed: 100), 0.1, accuracy: 0.001, "never zero or negative")
+        XCTAssertGreaterThan(NearbyTimeouts.maxConnections, 0)
+    }
+
     private func head(_ lines: String...) -> Data { Data(("POST /x HTTP/1.1\r\n" + lines.map { $0 + "\r\n" }.joined() + "\r\n").utf8) }
 
     // 1) Content-Length

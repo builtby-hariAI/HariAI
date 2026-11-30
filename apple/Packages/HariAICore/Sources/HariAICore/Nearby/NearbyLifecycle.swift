@@ -129,3 +129,16 @@ public final class NearbyReadyWaiter: @unchecked Sendable {
         lock.unlock()
     }
 }
+
+/// Read limits for the Nearby receiver (a LAN device with any self-signed certificate can connect, so none may wait forever).
+public enum NearbyTimeouts {
+    /// One read (head, JSON body or upload chunk) must produce bytes within this long, or the connection is closed.
+    public static let readIdle: TimeInterval = 30
+    /// The whole request head must arrive within this long, however slowly the bytes trickle in.
+    public static let headTotal: TimeInterval = 15
+    /// Open connections at once.
+    public static let maxConnections = 32
+
+    /// The wait for the next read of the head: the idle limit, but never beyond the head deadline.
+    public static func headReadWait(elapsed: TimeInterval) -> TimeInterval { max(0.1, min(readIdle, headTotal - elapsed)) }
+}

@@ -220,6 +220,30 @@ public final class FoundationProcessRunner: CLIProcessRunner, @unchecked Sendabl
 
     private static let ignoreSIGPIPE: Void = { signal(SIGPIPE, SIG_IGN) }()
 
+    /// Best-effort kill of the child's own children (a shell shim or version manager that did not `exec` leaves a
+    /// grandchild holding the stdout pipe, so the reader would never see EOF).
+    private static func killChildren(of pid: Int32, signal sig: String) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        p.arguments = ["-\(sig)", "-P", String(pid)]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
+        p.waitUntilExit()
+    }
+
+    /// Stops the child and everything under it, escalating from TERM to KILL, without ever blocking the caller.
+    private static func stopTree(_ process: Process) {
+        let pid = process.processIdentifier
+        guard pid > 0 else { return }
+        killChildren(of: pid, signal: "TERM")
+        if process.isRunning { process.terminate() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
+            killChildren(of: pid, signal: "KILL")
+            if process.isRunning { kill(pid, SIGKILL) }
+        }
+    }
+
     private final class LineBuffer: @unchecked Sendable {
         private var data = Data()
         func append(_ d: Data) -> [String] {
@@ -302,14 +326,16 @@ public final class FoundationProcessRunner: CLIProcessRunner, @unchecked Sendabl
                     if state.isFinished { return }
                     if state.idle() > options.idleTimeout || Date().timeIntervalSince(started) > options.totalTimeout {
                         state.markTimedOut()
-                        process.terminate()
-                        Thread.sleep(forTimeInterval: 2)
-                        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                        // Finish the stream now. Waiting for stdout EOF would hang forever when a grandchild keeps the pipe open.
+                        continuation.finish(throwing: BrainError.timeout)
+                        Self.stopTree(process)
+                        // Closing our read ends makes the reader threads return even if some process still holds the pipe.
+                        DispatchQueue.global().asyncAfter(deadline: .now() + 3) { try? outH.close(); try? errH.close() }
                         return
                     }
                 }
             }
-            continuation.onTermination = { _ in if process.isRunning { process.terminate() } }
+            continuation.onTermination = { _ in if process.isRunning { Self.stopTree(process) } }
         }
     }
 }

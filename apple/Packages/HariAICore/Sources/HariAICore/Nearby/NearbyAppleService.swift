@@ -52,10 +52,10 @@ public final class NearbyService: @unchecked Sendable {
 
     /// Starts the HTTPS listener(s) and waits until they are ready. On any failure everything is stopped and the error thrown.
     public func start() async throws {
-        stop()      // a clean slate: no leftover server or multicast from an earlier start
+        await stop()      // a clean slate, and the old server is fully down before the new one resumes the shared receiver
         let s = NearbyServer(identity: identity, receiver: receiver)
         server = s
-        do { try await s.start(addresses: nearbyLocalIPv4Addresses()) } catch { stop(); throw error }
+        do { try await s.start(addresses: nearbyLocalIPv4Addresses()) } catch { await stop(); throw error }
         let m = NearbyMulticast(getInfo: { [myInfo] in myInfo }, onHeard: { [weak self] heard in
             guard let self else { return }
             self.add(heard.peer)
@@ -74,10 +74,11 @@ public final class NearbyService: @unchecked Sendable {
         gate.set(true)      // only now may offers reach the owner
     }
 
-    public func stop() {
+    public func stop() async {
         gate.set(false)
         multicast?.stop(); multicast = nil
-        server?.stop(); server = nil
+        let old = server; server = nil
+        await old?.stopAndWait()
     }
 
     public func refresh() { multicast?.announce(true) }

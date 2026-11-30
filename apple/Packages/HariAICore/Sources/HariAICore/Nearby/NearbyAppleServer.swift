@@ -74,7 +74,9 @@ public final class NearbyServer: @unchecked Sendable {
     /// Cancel listeners, every accepted connection and every serving task, then close the receiver (503 from now on).
     public func stop() { Task { await stopAndWait() } }
 
-    private func stopAndWait() async {
+    /// Same as `stop()` but returns only when everything is down and the receiver is shut. `NearbyService.start` awaits this
+    /// so an old shutdown can never land after the new server's `receiver.resume()`.
+    public func stopAndWait() async {
         lock.lock()
         stopped = true
         let ls = listeners, cs = Array(conns.values), ts = Array(tasks.values)
@@ -93,7 +95,7 @@ public final class NearbyServer: @unchecked Sendable {
     private func accept(_ c: NWConnection) {
         let id = UUID()
         lock.lock()
-        if stopped { lock.unlock(); c.cancel(); return }
+        if stopped || conns.count >= NearbyTimeouts.maxConnections { lock.unlock(); c.cancel(); return }
         conns[id] = c
         lock.unlock()
         c.start(queue: queue)
@@ -116,8 +118,17 @@ final class NearbyConnection: @unchecked Sendable {
     var buffer = Data()
     init(_ c: NWConnection, queue: DispatchQueue) { self.c = c; self.queue = queue }
 
-    func recv() async -> Data? {
-        await withCheckedContinuation { (k: CheckedContinuation<Data?, Never>) in
+    /// One read. When nothing arrives within `timeout` the connection is cancelled (the pending receive then fails and
+    /// this returns nil). `timeout: nil` waits without limit (only for the "did the sender hang up" watcher).
+    func recv(timeout: TimeInterval? = NearbyTimeouts.readIdle) async -> Data? {
+        var timer: DispatchWorkItem?
+        if let timeout {
+            let w = DispatchWorkItem { [c] in c.cancel() }
+            timer = w
+            queue.asyncAfter(deadline: .now() + timeout, execute: w)
+        }
+        defer { timer?.cancel() }
+        return await withCheckedContinuation { (k: CheckedContinuation<Data?, Never>) in
             c.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { data, _, isComplete, error in
                 k.resume(returning: (error != nil || (data == nil && isComplete)) ? nil : (data ?? Data()))
             }
@@ -148,9 +159,11 @@ final class NearbyConnection: @unchecked Sendable {
         if isStopped() { await send(NearbyHTTPHead.response(.msg(503, "Not receiving"))); return }
         // read the head
         var headEnd: Int?
+        let started = Date()
         while headEnd == nil {
             if buffer.count > NearbyHTTPHead.maxHead { await send(NearbyHTTPHead.response(.init(400))); return }
-            guard let d = await recv() else { return }
+            guard let d = await recv(timeout: NearbyTimeouts.headReadWait(elapsed: Date().timeIntervalSince(started))) else { return }
+            if Date().timeIntervalSince(started) > NearbyTimeouts.headTotal { return }
             buffer.append(d)
             headEnd = NearbyHTTPHead.headEnd(in: buffer)
         }
@@ -191,7 +204,7 @@ final class NearbyConnection: @unchecked Sendable {
         // The owner may hold the offer open for a while: if the sender hangs up meanwhile, drop the offer.
         let pendingId = PendingBox()
         let watcher = Task { [self] in
-            _ = await recv()
+            _ = await recv(timeout: nil)
             if !Task.isCancelled, let sid = pendingId.get() { await receiver.abandonOffer(sessionId: sid) }
         }
         let resp = await receiver.handle(req, onSession: { pendingId.set($0) })
