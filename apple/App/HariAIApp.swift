@@ -10,7 +10,7 @@ struct HariAIApp: App {
         #if os(macOS)
         RootView().environmentObject(model).frame(minWidth: 420, minHeight: 520)
         #else
-        RootView().environmentObject(model)
+        IOSHost(model: model)     // phone and iPad screens: App/iOS
         #endif
     }
 

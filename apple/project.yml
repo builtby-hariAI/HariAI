@@ -14,6 +14,8 @@ configFiles:
 packages:
   HariAICore:
     path: Packages/HariAICore
+  HariAIAppModel:
+    path: Packages/HariAIAppModel
 targets:
   HariAI:
     type: application
@@ -22,8 +24,10 @@ targets:
       - path: App
         excludes:
           - "*.entitlements"
+          - "iOS/*.plist"
     dependencies:
       - package: HariAICore
+      - package: HariAIAppModel
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -31,6 +35,8 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSMicrophoneUsageDescription: HariAI listens only while you hold the talk button.
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: HariAI turns your speech into text on this device.
+        INFOPLIST_KEY_NSFaceIDUsageDescription: HariAI uses Face ID or your passcode to keep your notes and chats private.
+        "INFOPLIST_FILE[sdk=iphone*]": App/iOS/Info-iOS.plist
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: HariAI talks to your own devices that you paired.
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

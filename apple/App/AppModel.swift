@@ -49,7 +49,7 @@ final class AppModel: ObservableObject {
     @Published var pairApproval: PairApproval?
 
     private(set) var router = BrainRouter(brains: [:])
-    private var toolRunner: ToolRunner!
+    private(set) var toolRunner: ToolRunner!
     private var sendTask: Task<Void, Never>?
     private var confirmContinuation: CheckedContinuation<Bool, Never>?
     private var codeContinuation: CheckedContinuation<String, Never>?
