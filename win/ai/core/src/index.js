@@ -12,4 +12,6 @@ module.exports = {
   ...require('./memory'),
   ...require('./notes'),
   ...require('./platform'),
+  ...require('./safepath'),
+  ...require('./pcmanager'),
 };

@@ -19,7 +19,7 @@ async function* runAgent({ brain, toolbox, messages, system, maxRounds = MAX_ROU
       let calls = [];
       for await (const ev of brain.chat({ messages: convo, tools: last ? [] : toolbox.definitions(), signal })) {
         if (ev.type === 'token') { content += ev.text; yield ev; }
-        else if (ev.type === 'tool_calls' && !last) calls = ev.calls;
+        else if (ev.type === 'tool_calls' && !last) calls = ev.calls.slice(0, 6);
       }
       text = content;
       if (!calls.length) break;
