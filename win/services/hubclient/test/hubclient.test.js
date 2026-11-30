@@ -396,3 +396,27 @@ test('HubError flags', () => {
   assert.equal(new HubError('bad_messages').fallbackable, false);
   assert.equal(new HubError('timeout').transient, true);
 });
+
+test('hub secrets are sealed with the OS crypt (DPAPI via safeStorage); plain files from older versions are migrated once', () => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const { fileSecrets } = require('../secrets');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-sec-'));
+  const crypt = { available: () => true, encrypt: (s) => Buffer.from('E!' + s), decrypt: (b) => b.toString().slice(2) };
+  const file = path.join(dir, 'hubclient', 'hub-token.secret');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'plain-token'); // an old version's plain secret
+  const s = fileSecrets(dir, { crypt });
+  assert.equal(s.get('hub-token'), 'plain-token');
+  assert.ok(fs.readFileSync(file, 'utf8').startsWith('HARIENC1:'), 'migrated to sealed');
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('plain-token'));
+  assert.equal(s.get('hub-token'), 'plain-token'); // sealed read round-trips
+  s.set('hub-token', 'new-token');
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('new-token'));
+  assert.equal(s.get('hub-token'), 'new-token');
+  fs.writeFileSync(file, 'again-plain'); s.migrate();
+  assert.ok(fs.readFileSync(file, 'utf8').startsWith('HARIENC1:'));
+  // without OS encryption it stays a plain owner-only file (never a home-made cipher)
+  const p = fileSecrets(fs.mkdtempSync(path.join(os.tmpdir(), 'hari-sec-')), { crypt: { available: () => false } });
+  p.set('x', 'v'); assert.equal(p.get('x'), 'v');
+  s.delete('hub-token'); assert.equal(s.get('hub-token'), null);
+});

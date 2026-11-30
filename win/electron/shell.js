@@ -28,6 +28,7 @@ const { createProfileStore } = require('./setupprofile');
 const { createModelManager } = require('../ai/models/src');
 const { createHubControl } = require('../services/brain/control');
 const { createHubClient } = require('../services/hubclient');
+const { fileSecrets } = require('../services/hubclient/secrets');
 const { claudeFallback } = require('../services/hubclient/claude-fallback');
 const { ClaudeCliBrain, ensureEmptyCwd } = require('./brains');
 const { createStatsFeed, policyFromProfile } = require('../services/statsfeed');
@@ -146,7 +147,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     const localBrain = p.brain.localModelEnabled && settings.get().aiModelId ? brainModel() : null;
     const claudeBrain = findClaude && findClaude() ? claudeFallback(new ClaudeCliBrain({ spawn, bin: findClaude(), cwd: ensureEmptyCwd(path.join(dataDir, 'claude-cwd')) })) : null;
     const mk = hubClientFactory || createHubClient;
-    hubClient = mk({ dataDir, profile, fetch, localBrain, claudeBrain, gameMode: () => link.isOn(), deviceName: (os.hostname() || 'PC').slice(0, 40) });
+    hubClient = mk({ dataDir, secrets: fileSecrets(dataDir, { crypt }), profile, fetch, localBrain, claudeBrain, gameMode: () => link.isOn(), deviceName: (os.hostname() || 'PC').slice(0, 40) });
     return hubClient;
   }
 
