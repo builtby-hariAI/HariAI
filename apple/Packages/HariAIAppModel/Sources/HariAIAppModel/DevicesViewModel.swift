@@ -1,0 +1,235 @@
+// Built by Hari - MIT License
+import Foundation
+import HariAICore
+
+// MARK: seams
+
+/// Pairing and syncing with the user's own devices. Production wraps `SyncService`; tests use a fake.
+public protocol DeviceService: Sendable {
+    var isEnabled: Bool { get async }
+    func setEnabled(_ on: Bool) async
+    func peers() async -> [PeerRecord]
+    /// Join a device that is showing a 6-digit code.
+    func pair(host: String, code: String) async throws -> PeerRecord
+    func unpair(_ id: String) async
+    func sync(peerID: String) async throws -> SyncService.Summary
+}
+
+/// What a PC or Mac reports about itself (PC Manager / HariAI on the hub).
+public struct HubStats: Equatable, Sendable {
+    public var cpuTempC: Double?
+    public var gpuTempC: Double?
+    public var cpuLoadPercent: Double?
+    public var ramUsedPercent: Double?
+    public var gameMode: Bool
+    /// Names the hub allows to be opened remotely (its own allow-list). The phone never invents app names.
+    public var openableApps: [String]
+    public init(cpuTempC: Double? = nil, gpuTempC: Double? = nil, cpuLoadPercent: Double? = nil, ramUsedPercent: Double? = nil,
+                gameMode: Bool = false, openableApps: [String] = []) {
+        self.cpuTempC = cpuTempC; self.gpuTempC = gpuTempC; self.cpuLoadPercent = cpuLoadPercent
+        self.ramUsedPercent = ramUsedPercent; self.gameMode = gameMode; self.openableApps = openableApps
+    }
+}
+
+public enum HubControlError: Error, Equatable, Sendable {
+    case unreachable
+    case notPaired
+    case unsupported          // an older hub without the control endpoints
+    case refused(String)
+}
+
+/// The hub's control API (paired devices only, over Tailscale). The endpoints are a spec addition, see docs/handoff/ios-app.md.
+public protocol HubControl: Sendable {
+    func stats(peerID: String) async throws -> HubStats
+    func setGameMode(peerID: String, on: Bool) async throws -> Bool
+    func openApp(peerID: String, name: String) async throws
+}
+
+// MARK: pairing input rules
+
+public enum PairInput {
+    /// "123 456" and "123-456" are fine. Returns nil unless exactly six digits remain.
+    public static func normalizedCode(_ raw: String) -> String? {
+        let digits = raw.filter { $0.isASCII && $0.isNumber }
+        let extra = raw.filter { !($0.isASCII && $0.isNumber) && !" -".contains($0) }
+        return digits.count == 6 && extra.isEmpty ? digits : nil
+    }
+
+    /// A Tailscale name or address: letters, digits, dot, dash, underscore; at most 253 characters. No scheme, path or spaces.
+    public static func cleanHost(_ raw: String) -> String? {
+        let h = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !h.isEmpty, h.count <= 253 else { return nil }
+        let ok = h.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || ".-_".contains($0) }
+        return ok ? h : nil
+    }
+}
+
+public struct DeviceRow: Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var roleText: String
+    public var lastSyncText: String
+    public var canServeBrain: Bool
+}
+
+public struct StatTile: Equatable, Identifiable, Sendable {
+    public var id: String
+    public var label: String
+    public var value: String
+    public var level: TempLevel
+}
+
+@MainActor
+public final class DevicesViewModel: ViewModel {
+    public private(set) var devicesOn = false { willSet { changed() } }
+    public private(set) var peers: [PeerRecord] = [] { willSet { changed() } }
+    public var selectedPeerID: String? { willSet { changed() } }
+    public var host = "" { willSet { changed() } }
+    public var code = "" { willSet { changed() } }
+    public private(set) var status = "" { willSet { changed() } }
+    public private(set) var isPairing = false { willSet { changed() } }
+    public private(set) var stats: HubStats? { willSet { changed() } }
+    public private(set) var statsError: String? { willSet { changed() } }
+    public private(set) var gameModeBusy = false { willSet { changed() } }
+    public private(set) var lastStatsAt: Date? { willSet { changed() } }
+
+    private let service: DeviceService
+    private let control: HubControl
+    private let now: @Sendable () -> Date
+
+    public init(service: DeviceService, control: HubControl, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.service = service; self.control = control; self.now = now
+        super.init()
+    }
+
+    public var canPair: Bool { devicesOn && !isPairing && PairInput.cleanHost(host) != nil && PairInput.normalizedCode(code) != nil }
+
+    public var rows: [DeviceRow] {
+        let t = now()
+        return peers.map {
+            DeviceRow(id: $0.id, name: $0.name,
+                      roleText: $0.role == .hub ? "Hub" : ($0.role == .satellite ? "Satellite" : "Device"),
+                      lastSyncText: "Synced " + Format.ago(fromISO: $0.lastSync, to: t),
+                      canServeBrain: $0.caps.contains("model") || $0.role == .hub)
+        }
+    }
+
+    public var selectedPeer: PeerRecord? { peers.first { $0.id == selectedPeerID } }
+
+    public var tiles: [StatTile] {
+        guard let s = stats else { return [] }
+        return [
+            StatTile(id: "cpu", label: "CPU temp", value: Format.temperature(s.cpuTempC), level: Format.tempLevel(s.cpuTempC)),
+            StatTile(id: "gpu", label: "GPU temp", value: Format.temperature(s.gpuTempC), level: Format.tempLevel(s.gpuTempC)),
+            StatTile(id: "load", label: "CPU load", value: Format.percent(s.cpuLoadPercent), level: .unknown),
+            StatTile(id: "ram", label: "Memory", value: Format.percent(s.ramUsedPercent), level: .unknown),
+        ]
+    }
+
+    // MARK: lifecycle
+
+    public func load() async {
+        devicesOn = await service.isEnabled
+        peers = await service.peers()
+        if selectedPeer == nil { selectedPeerID = peers.first(where: { $0.role == .hub })?.id ?? peers.first?.id }
+    }
+
+    public func setDevices(_ on: Bool) async {
+        await service.setEnabled(on)
+        await load()
+        if !on { stats = nil; statsError = nil }
+        status = on ? "Devices are on. Pair with your Mac or PC to use its AI." : ""
+    }
+
+    // MARK: pairing
+
+    public func pair() async {
+        guard let h = PairInput.cleanHost(host) else { status = "Type the name of your Mac or PC (as Tailscale shows it)."; return }
+        guard let c = PairInput.normalizedCode(code) else { status = "The code is 6 digits."; return }
+        guard devicesOn, !isPairing else { return }
+        isPairing = true
+        status = "Pairing..."
+        defer { isPairing = false }
+        do {
+            let peer = try await service.pair(host: h, code: c)
+            code = ""
+            host = ""
+            status = "Paired with \(peer.name)."
+            await load()
+            selectedPeerID = peer.id
+        } catch {
+            code = ""      // a code is single use; never keep a failed one around
+            status = Format.friendly(sync: error, peer: h)
+        }
+    }
+
+    public func unpair(_ id: String) async {
+        await service.unpair(id)
+        if selectedPeerID == id { stats = nil; selectedPeerID = nil }
+        await load()
+        status = "Unpaired. That device can no longer reach this phone."
+    }
+
+    public func syncNow(_ id: String) async {
+        let name = peers.first { $0.id == id }?.name ?? "the other device"
+        do {
+            let s = try await service.sync(peerID: id)
+            status = "Synced with \(name). Notes updated: \(s.notesUpdated). Conflicts: \(s.conflicts)."
+        } catch {
+            status = Format.friendly(sync: error, peer: name)
+        }
+        await load()
+    }
+
+    // MARK: control (stats, Game Mode, open apps)
+
+    public func refreshStats() async {
+        guard let id = selectedPeerID else { stats = nil; return }
+        do {
+            stats = try await control.stats(peerID: id)
+            statsError = nil
+            lastStatsAt = now()
+        } catch {
+            statsError = Self.controlMessage(error, peer: selectedPeer?.name)
+        }
+    }
+
+    /// Flip Game Mode on the hub. The switch shows the hub's answer, never a guess.
+    public func setGameMode(_ on: Bool) async {
+        guard let id = selectedPeerID, !gameModeBusy else { return }
+        gameModeBusy = true
+        defer { gameModeBusy = false }
+        do {
+            let actual = try await control.setGameMode(peerID: id, on: on)
+            var s = stats ?? HubStats()
+            s.gameMode = actual
+            stats = s
+            statsError = nil
+            status = actual ? "Game Mode is on. The AI is unloaded." : "Game Mode is off."
+        } catch {
+            statsError = Self.controlMessage(error, peer: selectedPeer?.name)
+        }
+    }
+
+    public func openApp(_ name: String) async {
+        guard let id = selectedPeerID else { return }
+        guard stats?.openableApps.contains(name) == true else { statsError = "\(name) is not on the allowed list of that computer."; return }
+        do {
+            try await control.openApp(peerID: id, name: name)
+            status = "Opening \(name) on \(selectedPeer?.name ?? "your computer")."
+        } catch {
+            statsError = Self.controlMessage(error, peer: selectedPeer?.name)
+        }
+    }
+
+    static func controlMessage(_ error: Error, peer: String?) -> String {
+        let who = peer ?? "your computer"
+        switch error as? HubControlError {
+        case .unreachable?: return "I could not reach \(who). Is it on, with HariAI open, and on Tailscale?"
+        case .notPaired?: return "\(who) does not know this phone any more. Pair again."
+        case .unsupported?: return "\(who) needs a newer HariAI to be controlled from the phone."
+        case .refused(let why)?: return "\(who) said no (\(why))."
+        default: return "That did not work. Try again."
+        }
+    }
+}
