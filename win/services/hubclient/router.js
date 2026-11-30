@@ -38,19 +38,29 @@ const card = (reason, extra = {}) => {
 };
 
 // profile: setup profile (role 'connected'); hub: {open({signal}) -> {ok, client, caps} | {ok:false, reason}};
-// localBrain: {name, stream({messages, signal}) -> async iterable of strings} or null;
-// gameMode: () => boolean (PC Manager's Game Mode or the full-screen check).
-function createRouter({ profile, hub, localBrain = null, gameMode = () => false } = {}) {
+// fallbacks: {'claude-cli': brain, local: brain}, each {name, stream({messages, signal}) -> async iterable of strings};
+// localBrain is shorthand for fallbacks.local. gameMode: () => boolean (PC Manager's Game Mode or the full-screen check).
+// Order after the hub comes from the profile's brain list (primary, fallback): Hari's preset is home -> claude-cli,
+// and 'local' is appended last only when localModelEnabled. A brain the profile does not list is never used.
+// Game Mode holds only the GPU-heavy local model (and PC voice processing); the hub and Claude CLI (cloud) are allowed.
+function createRouter({ profile, hub, localBrain = null, fallbacks = {}, gameMode = () => false } = {}) {
   const getProfile = typeof profile === 'function' ? profile : () => profile;
+  const brains = { ...fallbacks, ...(localBrain ? { local: localBrain } : {}) };
+  const gaming = (p) => (((p.gameMode && p.gameMode.behavior) || 'pause') !== 'ignore') && gameMode();
 
-  // May the PC's own brain run right now? 'light' and 'pause' both stop local AI; only 'ignore' lets it run.
+  // Ordered list of fallback brain ids for the current profile.
+  function order(p = getProfile() || {}) {
+    const b = p.brain || {};
+    const ids = [b.primary, b.fallback].filter((x) => x && x !== 'home' && x !== 'none');
+    if (b.localModelEnabled && !ids.includes('local')) ids.push('local');
+    // 'local' only counts when the user enabled it; own-key is not offered by this router.
+    return [...new Set(ids)].filter((id) => (id === 'local' ? !!b.localModelEnabled : id === 'claude-cli') && brains[id]);
+  }
+  // 'ok' | 'disabled' | 'game_mode' for the local model.
   function localState() {
     const p = getProfile() || {};
-    const enabled = !!(localBrain && p.brain && p.brain.localModelEnabled);
-    if (!enabled) return 'disabled';
-    const behavior = (p.gameMode && p.gameMode.behavior) || 'pause';
-    if (behavior !== 'ignore' && gameMode()) return 'game_mode';
-    return 'ok';
+    if (!(brains.local && p.brain && p.brain.localModelEnabled && order(p).includes('local'))) return 'disabled';
+    return gaming(p) ? 'game_mode' : 'ok';
   }
 
   async function* run(messages, signal) {
@@ -64,14 +74,15 @@ function createRouter({ profile, hub, localBrain = null, gameMode = () => false 
     if (signal.aborted) { yield { t: 'cancelled' }; return; }
     if (!opened.ok) reason = opened.reason;
     else {
+      const model = (opened.caps.brain.models || [])[0] || null;
       try {
         for await (const ev of opened.client.chat({ messages, signal })) {
           if (ev.t === 'token') {
-            if (!tokens) yield { t: 'route', via: 'hub', model: (opened.caps.brain.models || [])[0] || null };
+            if (!tokens) yield { t: 'route', via: 'hub', model };
             tokens++;
             yield ev;
           } else if (ev.t === 'done') {
-            if (!tokens) yield { t: 'route', via: 'hub', model: (opened.caps.brain.models || [])[0] || null };
+            if (!tokens) yield { t: 'route', via: 'hub', model };
             yield { t: 'done', via: 'hub' }; return;
           } else if (ev.t === 'cancelled') { yield ev; return; }
         }
@@ -84,27 +95,33 @@ function createRouter({ profile, hub, localBrain = null, gameMode = () => false 
       }
     }
 
-    // ----- 2. the PC's own brain, only if the user turned it on -----
-    const local = localState();
-    if (local === 'game_mode') { yield { t: 'card', id: 'paused_game_mode', message: 'Paused while you game. The Mac is not reachable, so I am waiting.', reason }; return; }
-    if (local === 'disabled') { yield card(reason); return; }
-    yield { t: 'route', via: 'local', reason, model: localBrain.name || null };
-    try {
-      for await (const tok of localBrain.stream({ messages, signal })) {
-        if (signal.aborted) { yield { t: 'cancelled' }; return; }
-        const p2 = getProfile() || {};
-        if (((p2.gameMode && p2.gameMode.behavior) || 'pause') !== 'ignore' && gameMode()) {
-          yield { t: 'interrupted', via: 'local', code: 'game_mode', partial: '' }; return;
+    // ----- 2. the profile's other brains, in order -----
+    let blockedByGame = false;
+    for (const id of order(p)) {
+      const brain = brains[id];
+      const via = id === 'local' ? 'local' : id;
+      if (id === 'local' && gaming(getProfile() || {})) { blockedByGame = true; continue; }
+      let sent = '';
+      let announced = false;
+      try {
+        for await (const tok of brain.stream({ messages, signal })) {
+          if (signal.aborted) { yield { t: 'cancelled' }; return; }
+          if (id === 'local' && gaming(getProfile() || {})) { yield { t: 'interrupted', via, code: 'game_mode', partial: sent }; return; }
+          if (!announced) { announced = true; yield { t: 'route', via, reason, model: brain.name || null }; }
+          sent += String(tok);
+          yield { t: 'token', text: String(tok) };
         }
-        tokens++;
-        yield { t: 'token', text: String(tok) };
+        if (signal.aborted) { yield { t: 'cancelled' }; return; }
+        if (!announced) yield { t: 'route', via, reason, model: brain.name || null };
+        yield { t: 'done', via }; return;
+      } catch (e) {
+        if (signal.aborted) { yield { t: 'cancelled' }; return; }
+        if (announced) { yield { t: 'interrupted', via, code: 'model_error', partial: sent }; return; }
+        // failed before any word: try the next brain in the list
       }
-      if (signal.aborted) { yield { t: 'cancelled' }; return; }
-      yield { t: 'done', via: 'local' };
-    } catch (e) {
-      if (signal.aborted) { yield { t: 'cancelled' }; return; }
-      yield { t: 'interrupted', via: 'local', code: 'model_error', partial: '' };
     }
+    if (blockedByGame) { yield { t: 'card', id: 'paused_game_mode', message: 'Paused while you game. The Mac is not reachable, so I am waiting.', reason }; return; }
+    yield card(reason);
   }
 
   // Start one answer. Returns {events, cancel}. `userInitiated` must be true: a person pressed send or spoke.

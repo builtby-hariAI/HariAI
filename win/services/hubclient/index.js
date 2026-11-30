@@ -14,9 +14,9 @@ const tsDefault = require('../sync/tailscale');
 const whoisDefault = require('./whois');
 
 // opts: dataDir, profile (object or function, setup profile v2), tailscale ({exec,candidates}, tests), whois (fn),
-// fetch, secrets, localBrain, gameMode, deviceName, timeouts, retry, sleep, random.
+// fetch, secrets, localBrain, claudeBrain (see claude-fallback.js), gameMode, deviceName, timeouts, retry, sleep, random.
 function createHubClient(opts) {
-  const { dataDir, fetch: f = globalThis.fetch, localBrain = null, gameMode = () => false, deviceName = 'PC', timeouts, retry, sleep, random } = opts;
+  const { dataDir, fetch: f = globalThis.fetch, localBrain = null, claudeBrain = null, gameMode = () => false, deviceName = 'PC', timeouts, retry, sleep, random } = opts;
   const getProfile = typeof opts.profile === 'function' ? opts.profile : () => opts.profile || {};
   const secrets = opts.secrets || fileSecrets(dataDir);
   const store = new HubRecordStore(dataDir, secrets);
@@ -71,7 +71,7 @@ function createHubClient(opts) {
     return { paired: true, via: d.via };
   }
 
-  const router = createRouter({ profile: getProfile, hub: { open }, localBrain, gameMode });
+  const router = createRouter({ profile: getProfile, hub: { open }, localBrain, fallbacks: claudeBrain ? { 'claude-cli': claudeBrain } : {}, gameMode });
 
   return {
     open, probe, pair, discover,
@@ -80,7 +80,7 @@ function createHubClient(opts) {
     ask: router.ask,
     localState: router.localState,
     availability: ({ hubState, cache, pcManager } = {}) => featureAvailability({
-      profile: getProfile(), hub: hubState || { state: store.load() ? 'offline' : 'unpaired' }, gameMode: gameMode(), cache, pcManager, localBrain: !!localBrain }),
+      profile: getProfile(), hub: hubState || { state: store.load() ? 'offline' : 'unpaired' }, gameMode: gameMode(), cache, pcManager, localBrain: !!localBrain, claudeBrain: !!claudeBrain }),
   };
 }
 

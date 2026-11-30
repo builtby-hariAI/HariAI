@@ -315,6 +315,64 @@ test('local brain is never used when the user did not enable one; game starting 
   assert.equal(e2.at(-1).code, 'game_mode'); assert.equal(text(e2), 'a');
 });
 
+const { claudeFallback } = require('../claude-fallback');
+const { ClaudeCliBrain } = require('../../../electron/brains');
+const { EventEmitter } = require('node:events');
+const { PassThrough } = require('node:stream');
+// A fake `claude -p` process: no real CLI, no network.
+function fakeSpawn(lines, calls) {
+  return (bin, args, o) => {
+    calls.push({ bin, args, o });
+    const child = new EventEmitter(); child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.kill = () => {};
+    setImmediate(() => { for (const l of lines) child.stdout.write(JSON.stringify(l) + String.fromCharCode(10)); child.stdout.end(); child.emit('close', 0); });
+    return child;
+  };
+}
+const delta = (t) => ({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: t } } });
+
+test('fallback order follows the profile: hub -> Claude CLI -> local (only if enabled)', async () => {
+  const calls = []; const local = localBrain();
+  const claude = claudeFallback(new ClaudeCliBrain({ spawn: fakeSpawn([delta('C1'), delta('C2')], calls), cwd: 'G:\empty' }));
+  const down = fakeHubOpen({ ok: false, reason: 'hub_offline' });
+  const hari = profile({ brain: { primary: 'home', fallback: 'claude-cli', localModelEnabled: true } });
+  const r = createRouter({ profile: hari, hub: down, localBrain: local, fallbacks: { 'claude-cli': claude } });
+  const evs = await collect(r.ask([{ role: 'user', content: 'x' }], { userInitiated: true }));
+  assert.equal(evs[0].via, 'claude-cli'); assert.equal(text(evs), 'C1C2'); assert.equal(local.calls, 0);
+  assert.equal(calls[0].o.shell, false); assert.equal(calls[0].o.cwd, 'G:\empty'); assert.equal(calls[0].bin, 'claude');
+  // Claude fails before any word -> next in order is the local model
+  const bad = { name: 'claude', async *stream() { throw new Error('not signed in'); } };
+  const r2 = createRouter({ profile: hari, hub: down, localBrain: local, fallbacks: { 'claude-cli': bad } });
+  assert.equal(text(await collect(r2.ask([{ role: 'user', content: 'x' }], { userInitiated: true }))), 'L1L2');
+  // Claude is allowed while gaming (cloud, no GPU); local is not
+  const r3 = createRouter({ profile: hari, hub: down, localBrain: local, fallbacks: { 'claude-cli': claude }, gameMode: () => true });
+  assert.equal((await collect(r3.ask([{ role: 'user', content: 'x' }], { userInitiated: true })))[0].via, 'claude-cli');
+});
+
+test('Claude is never used when the profile does not list it', async () => {
+  const calls = []; const local = localBrain();
+  const claude = claudeFallback(new ClaudeCliBrain({ spawn: fakeSpawn([delta('C')], calls), cwd: 'x' }));
+  const down = fakeHubOpen({ ok: false, reason: 'hub_offline' });
+  for (const brain of [{ primary: 'home', fallback: 'none' }, { primary: 'home', fallback: 'local', localModelEnabled: true }, { primary: 'home' }]) {
+    const r = createRouter({ profile: profile({ brain }), hub: down, localBrain: local, fallbacks: { 'claude-cli': claude } });
+    const evs = await collect(r.ask([{ role: 'user', content: 'x' }], { userInitiated: true }));
+    assert.ok(!evs.some((e) => e.via === 'claude-cli'));
+  }
+  assert.equal(calls.length, 0);
+  // hub online: Claude is not touched either
+  const up = { ok: true, caps: { brain: { models: [] } }, client: { async *chat() { yield { t: 'token', text: 'H' }; yield { t: 'done' }; } } };
+  const hari = profile({ brain: { primary: 'home', fallback: 'claude-cli' } });
+  assert.equal(text(await collect(createRouter({ profile: hari, hub: fakeHubOpen(up), fallbacks: { 'claude-cli': claude } }).ask([{ role: 'user', content: 'x' }], { userInitiated: true }))), 'H');
+  assert.equal(calls.length, 0);
+});
+
+test('Claude fallback times out and stops the process', async () => {
+  let killed = false;
+  const slow = { async *chat({ signal }) { await new Promise((r) => signal.addEventListener('abort', r)); killed = true; } };
+  const f = claudeFallback(slow, { timeoutMs: 30 });
+  await assert.rejects((async () => { for await (const _ of f.stream({ messages: [] })) { /* none */ } })(), /claude_timeout/);
+  assert.ok(killed);
+});
+
 test('router is only for a connected profile', async () => {
   const r = createRouter({ profile: { role: 'hub' }, hub: fakeHubOpen({ ok: false, reason: 'hub_offline' }) });
   await assert.rejects(collect(r.ask([{ role: 'user', content: 'x' }], { userInitiated: true })), /not_connected/);

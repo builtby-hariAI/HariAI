@@ -17,11 +17,12 @@ Client a PC uses when its setup profile says `role: "connected"` (device-roles: 
 ## Rules kept
 - Loopback in tests only; no Ollama (mock models); no push; nothing starts by itself (no timers, no polling, `ask` throws unless `userInitiated === true`).
 - Hub first. Hub offline, busy, not serving or failing before the first word: the PC's own brain only if enabled and Game Mode allows it, else the "Mac is offline" card. A stream that breaks after words is not replayed anywhere (`interrupted` with the partial text).
-- Game Mode on this PC: hub requests still go through (they do not use this GPU); local AI is blocked unless `gameMode.behavior` is `ignore`. NOTE: the setup spec describes `pause` as pausing the assistant; here `pause` and `light` both only block local AI. Decide if `pause` should also hold hub chat.
+- Game Mode on this PC (decided by the lead): `pause` and `light` hold only the PC's LOCAL AI (and voice processing on the PC). Hub chat and Claude CLI (cloud) stay allowed, since they do not use this GPU. Local AI is blocked unless `gameMode.behavior` is `ignore`.
+- Fallback order comes from the profile's brain list: hub first, then `brain.primary`/`brain.fallback` (Hari's preset: home -> `claude-cli`), then `local` only if `localModelEnabled`. A brain the profile does not list is never used (tested). `claude-cli` reuses `electron/brains.js` ClaudeCliBrain (logged-in `claude -p`, `shell:false`, empty app-data cwd via `ensureEmptyCwd`, no API key); wrap it with `claudeFallback(brain, {timeoutMs})` from `claude-fallback.js` and pass it as `claudeBrain`. `own-key` is not offered by this router.
 - Discovery refuses a hub whose whois node id or login differs from the record made at pairing (`identity_mismatch`), and one it cannot verify.
 
 ## Findings for the other branches
 - The Node brain server (`services/brain`) has no `/api/caps`; the client falls back to `/api/status` (`caps.source === 'status'`). The Swift hub serves `/api/caps` (spec `caps-r` plus `control`). Add it to the Node server if the PC should also act as a hub with caps.
 - Node brain 421 `https_required` for tailnet sources unless LAN mode: set `scheme: 'https'` in the record (client then uses the `tailscale serve` DNS name). The Swift hub defaults to allowing plain HTTP on the tailnet.
 - Hub HTTP has no `use_persona`, no `system` and no model choice; those exist only on the sync-session transport (not implemented here).
-- Other brains in the fallback order (Claude CLI) are not handled by this router, only the local model.
+- `/api/caps` on the Node server is being added elsewhere; the `/api/status` fallback stays.

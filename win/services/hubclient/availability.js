@@ -9,7 +9,7 @@
 //   game_mode, pc_manager, local_tools   always owned by this PC; they never depend on the hub.
 // hub: {state:'online'|'offline'|'busy'|'not_serving'|'unpaired'|'no_tailscale'|'unverified', reason?}
 // cache: {memory:boolean, notes:boolean, lastSyncAt?:number}
-function featureAvailability({ profile = {}, hub = { state: 'offline' }, gameMode = false, cache = {}, pcManager = true, localBrain = false } = {}) {
+function featureAvailability({ profile = {}, hub = { state: 'offline' }, gameMode = false, cache = {}, pcManager = true, localBrain = false, claudeBrain = false } = {}) {
   const online = hub.state === 'online' || hub.state === 'busy' || hub.state === 'not_serving';
   const behavior = (profile.gameMode && profile.gameMode.behavior) || 'pause';
   const localEnabled = !!(localBrain && profile.brain && profile.brain.localModelEnabled);
@@ -21,8 +21,11 @@ function featureAvailability({ profile = {}, hub = { state: 'offline' }, gameMod
     if (cache[item]) return { available: true, source: 'cache', mode: 'read_only', lastSyncAt: cache.lastSyncAt || null };
     return { available: false, source: 'hub', reason: hub.state === 'unpaired' ? 'pair_needed' : 'hub_offline' };
   };
+  const b = profile.brain || {};
+  const claudeOk = !!claudeBrain && [b.primary, b.fallback].includes('claude-cli');
   let assistant;
   if (hub.state === 'online') assistant = { available: true, source: 'hub' };
+  else if (claudeOk) assistant = { available: true, source: 'claude', reason: hub.state };
   else if (localAllowed) assistant = { available: true, source: 'local', reason: hub.state };
   else if (localEnabled && gameMode) assistant = { available: false, source: 'local', reason: 'game_mode' };
   else assistant = { available: false, source: 'hub', reason: hub.state, message: 'Mac is offline' };
