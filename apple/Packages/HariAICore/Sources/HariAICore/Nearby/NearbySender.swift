@@ -38,6 +38,8 @@ public enum NearbyError: Error, Equatable, Sendable {
     case http(Int)
     case uploadFailed(Int)
     case cancelled
+    case listenFailed(String)   // the HTTPS listener did not reach ready (port in use, no address, timeout)
+    case badAddress(String)     // typed host[:port] did not parse
 
     static func fromPrepare(_ status: Int) -> NearbyError {
         switch status {

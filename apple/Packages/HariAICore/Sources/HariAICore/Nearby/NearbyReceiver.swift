@@ -126,6 +126,13 @@ public actor NearbyReceiver {
 
     public var sessionCount: Int { sessions.count }
 
+    /// Set by shutdown(): every request gets 503 and no session or prompt is created, until resume().
+    private var stopped = false
+    public var isStopped: Bool { stopped }
+    /// The service stopped: close every session and refuse everything (late connections must not create prompts).
+    public func shutdown() { stopped = true; closeAll() }
+    public func resume() { stopped = false }
+
     // MARK: session housekeeping
 
     private func drop(_ s: Session, _ reason: NearbyEvent? = nil) {
@@ -165,6 +172,7 @@ public actor NearbyReceiver {
     /// info, register, prepare-upload and cancel. `upload` goes through beginUpload / write / finishUpload.
     /// `onSession` is told the session id as soon as an offer is pending, so the transport can call abandonOffer if the connection drops.
     public func handle(_ r: NearbyRequest, onSession: (@Sendable (String) -> Void)? = nil) async -> NearbyResponse {
+        if stopped { return .msg(503, "Not receiving") }
         sweep()
         let base = NearbyProto.api
         if r.method == "GET" && r.path == "\(base)/info" {
@@ -233,6 +241,7 @@ public actor NearbyReceiver {
             verdict = await Self.race(timeout: config.promptTimeout, hook, offer)
         }
         s.pending = false
+        if stopped { drop(s); return .msg(503, "Not receiving") }
         if s.aborted || s.closed { return .msg(499, "Offer abandoned") }
         let accepted: [String]
         switch verdict {
@@ -269,6 +278,7 @@ public actor NearbyReceiver {
 
     /// Check the token and open the partial file. On failure the response to send is returned.
     public func beginUpload(query: [String: String], peerFingerprint: String?, ip: String) -> Result<NearbyUploadTicket, NearbyResponse> {
+        if stopped { return .failure(.msg(503, "Not receiving")) }
         sweep()
         guard let sid = query["sessionId"], let fid = query["fileId"], let token = query["token"] else { return .failure(.msg(400, "Missing parameters")) }
         let probe = NearbyRequest(method: "POST", path: "", peerFingerprint: peerFingerprint, ip: ip)

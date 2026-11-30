@@ -28,38 +28,86 @@ public final class NearbyServer: @unchecked Sendable {
         return NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
     }
 
-    /// Listen on every allowed address (see NearbyBind). Throws if none is allowed.
-    public func start(addresses: [String], port: UInt16 = UInt16(NearbyProto.defaultPort)) throws {
+    private let lock = NSLock()
+    private var stopped = true
+    private var conns: [UUID: NWConnection] = [:]
+    private var tasks: [UUID: Task<Void, Never>] = [:]
+
+    /// Listen on every allowed address (see NearbyBind) and wait until each listener is .ready (5 s).
+    /// Throws rejected if no address is allowed, listenFailed if a listener fails or times out (all are torn down first).
+    public func start(addresses: [String], port: UInt16 = UInt16(NearbyProto.defaultPort), readyTimeout: TimeInterval = 5) async throws {
         let bind = NearbyBind.chosen(from: addresses)
         if bind.isEmpty { throw NearbyError.rejected }
-        for a in bind {
-            let p = tlsParameters()
-            p.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(a), port: NWEndpoint.Port(rawValue: port)!)
-            p.allowLocalEndpointReuse = true
-            let l = try NWListener(using: p)
-            l.newConnectionHandler = { [weak self] c in self?.accept(c) }
-            l.start(queue: queue)
-            listeners.append(l)
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else { throw NearbyError.listenFailed("bad port") }
+        await receiver.resume()
+        lock.lock(); stopped = false; lock.unlock()
+        let waiter = NearbyReadyWaiter(count: bind.count)
+        do {
+            for a in bind {
+                let p = tlsParameters()
+                p.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(a), port: nwPort)
+                p.allowLocalEndpointReuse = true
+                let l = try NWListener(using: p)
+                l.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready: waiter.markReady()
+                    case .failed(let e): waiter.fail("\(a):\(port) \(e)")
+                    case .waiting(let e): waiter.note("\(a):\(port) \(e)")
+                    default: break
+                    }
+                }
+                l.newConnectionHandler = { [weak self] c in self?.accept(c) }
+                lock.lock(); listeners.append(l); lock.unlock()
+                l.start(queue: queue)
+            }
+        } catch {
+            await stopAndWait()
+            throw NearbyError.listenFailed("\(error)")
+        }
+        if let why = await waiter.wait(timeout: readyTimeout) {
+            await stopAndWait()
+            throw NearbyError.listenFailed(why)
         }
         self.port = port
     }
 
-    public func stop() {
-        for l in listeners { l.cancel() }
-        listeners.removeAll()
-        Task { await receiver.closeAll() }
+    /// Cancel listeners, every accepted connection and every serving task, then close the receiver (503 from now on).
+    public func stop() { Task { await stopAndWait() } }
+
+    private func stopAndWait() async {
+        lock.lock()
+        stopped = true
+        let ls = listeners, cs = Array(conns.values), ts = Array(tasks.values)
+        listeners.removeAll(); conns.removeAll(); tasks.removeAll()
+        lock.unlock()
+        for l in ls { l.cancel() }
+        for t in ts { t.cancel() }
+        for c in cs { c.cancel() }
+        await receiver.shutdown()
     }
+
+    private var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
 
     // MARK: connection
 
     private func accept(_ c: NWConnection) {
+        let id = UUID()
+        lock.lock()
+        if stopped { lock.unlock(); c.cancel(); return }
+        conns[id] = c
+        lock.unlock()
         c.start(queue: queue)
-        Task { [receiver] in
+        let t = Task { [receiver, queue, weak self] in
             let h = NearbyConnection(c, queue: queue)
-            await h.serve(receiver)
+            await h.serve(receiver, isStopped: { self?.isStopped ?? true })
             c.cancel()
+            self?.forget(id)
         }
+        lock.lock()
+        if stopped { lock.unlock(); t.cancel(); c.cancel() } else { tasks[id] = t; lock.unlock() }
     }
+
+    private func forget(_ id: UUID) { lock.lock(); conns[id] = nil; tasks[id] = nil; lock.unlock() }
 }
 
 final class NearbyConnection: @unchecked Sendable {
@@ -96,7 +144,8 @@ final class NearbyConnection: @unchecked Sendable {
         return ""
     }
 
-    func serve(_ receiver: NearbyReceiver) async {
+    func serve(_ receiver: NearbyReceiver, isStopped: @Sendable () -> Bool = { false }) async {
+        if isStopped() { await send(NearbyHTTPHead.response(.msg(503, "Not receiving"))); return }
         // read the head
         var headEnd: Int?
         while headEnd == nil {
@@ -137,7 +186,8 @@ final class NearbyConnection: @unchecked Sendable {
             guard let d = await recv() else { return }
             rest.append(d)
         }
-        let req = NearbyRequest(method: head.method, path: head.path, query: head.query, body: Data(rest.prefix(head.contentLength)), peerFingerprint: fp, ip: ip)
+        // contentLength is validated non-negative by NearbyHTTPHead.parse; max() is belt and braces against a trap
+        let req = NearbyRequest(method: head.method, path: head.path, query: head.query, body: Data(rest.prefix(max(0, head.contentLength))), peerFingerprint: fp, ip: ip)
         // The owner may hold the offer open for a while: if the sender hangs up meanwhile, drop the offer.
         let pendingId = PendingBox()
         let watcher = Task { [self] in

@@ -15,8 +15,10 @@ public final class NearbyService: @unchecked Sendable {
     private let transport: NearbyURLSessionTransport
     private var server: NearbyServer?
     private var multicast: NearbyMulticast?
-    private let lock = NSLock()
-    private var peerMap: [String: NearbyPeer] = [:]     // by fingerprint
+    private let book = NearbyPeerBook()                  // by fingerprint, dedupes repeat sightings
+    private let gate = NearbyRunGate()                   // prompts decline unless fully started
+    private final class Relay: @unchecked Sendable { var fire: (@Sendable () -> Void)? }
+    private let relay = Relay()
     public var onPeersChanged: (@Sendable ([NearbyPeer]) -> Void)?
 
     /// `onIncoming` is the accept prompt (decline on no answer). `pin: nil` generates a random 6-digit PIN; pass "" to turn the PIN off.
@@ -30,25 +32,30 @@ public final class NearbyService: @unchecked Sendable {
         let thePin = pin == nil ? NearbyPIN.generate() : (pin!.isEmpty ? nil : pin)
         self.pin = thePin
         let info = NearbyInfo(alias: alias, fingerprint: identity.fingerprint, port: NearbyProto.defaultPort, deviceModel: deviceModel, deviceType: deviceType)
-        var hooks = NearbyReceiverHooks(getInfo: { info }, onIncoming: onIncoming)
+        let gate = self.gate, book = self.book, relay = self.relay
+        var hooks = NearbyReceiverHooks(getInfo: { info }, onIncoming: { offer in await gate.ask(onIncoming, offer) })
         hooks.onReceived = onReceived; hooks.onProgress = onProgress; hooks.isTrusted = isTrusted
+        // peers that register over HTTPS (the preferred discovery reply) or send an offer show up in the list, once per change
+        hooks.onPeerSeen = { i, address in if book.note(i, address: address) { relay.fire?() } }
         receiver = NearbyReceiver(config: NearbyReceiverConfig(downloadsDir: downloadsDir, pin: thePin), hooks: hooks)
         transport = NearbyURLSessionTransport(identity: identity)
         self.myInfo = info
+        relay.fire = { [weak self] in guard let self else { return }; self.onPeersChanged?(self.peers) }
     }
     private let myInfo: NearbyInfo
     public var fingerprint: String { identity.fingerprint }
 
-    public var peers: [NearbyPeer] { lock.lock(); defer { lock.unlock() }; return Array(peerMap.values) }
+    public var peers: [NearbyPeer] { book.all }
     private func add(_ p: NearbyPeer) {
-        lock.lock(); peerMap[p.fingerprint] = p; lock.unlock()
-        onPeersChanged?(peers)
+        if book.note(p) { onPeersChanged?(peers) }
     }
 
-    public func start() throws {
+    /// Starts the HTTPS listener(s) and waits until they are ready. On any failure everything is stopped and the error thrown.
+    public func start() async throws {
+        stop()      // a clean slate: no leftover server or multicast from an earlier start
         let s = NearbyServer(identity: identity, receiver: receiver)
-        try s.start(addresses: nearbyLocalIPv4Addresses())
         server = s
+        do { try await s.start(addresses: nearbyLocalIPv4Addresses()) } catch { stop(); throw error }
         let m = NearbyMulticast(getInfo: { [myInfo] in myInfo }, onHeard: { [weak self] heard in
             guard let self else { return }
             self.add(heard.peer)
@@ -64,9 +71,11 @@ public final class NearbyService: @unchecked Sendable {
         try? m.start()     // no LAN multicast (or no entitlement): typed addresses still work
         m.announce(true)
         multicast = m
+        gate.set(true)      // only now may offers reach the owner
     }
 
     public func stop() {
+        gate.set(false)
         multicast?.stop(); multicast = nil
         server?.stop(); server = nil
     }
@@ -75,12 +84,11 @@ public final class NearbyService: @unchecked Sendable {
 
     /// Add a typed "host[:port]" by registering with it. The fingerprint is learnt from the answer.
     public func addPeer(address: String) async throws -> NearbyPeer? {
-        let parts = address.split(separator: ":", maxSplits: 1).map(String.init)
-        let port = parts.count > 1 ? Int(parts[1]) ?? NearbyProto.defaultPort : NearbyProto.defaultPort
-        let probe = NearbyPeer(info: NearbyInfo(alias: "?", fingerprint: "0", port: port), address: parts[0], port: port, verifyFingerprint: false)
+        guard let a = NearbyAddress.parse(address) else { throw NearbyError.badAddress(address) }
+        let probe = NearbyPeer(info: NearbyInfo(alias: "?", fingerprint: "0", port: a.port), address: a.host, port: a.port, verifyFingerprint: false)
         let r = try await transport.request(to: probe, method: "POST", pathAndQuery: "\(NearbyProto.api)/register", body: myInfo.json())
         guard r.status == 200, let info = NearbyInfo.parse(r.json) else { return nil }
-        let p = NearbyPeer(info: info, address: parts[0], port: port)
+        let p = NearbyPeer(info: info, address: a.host, port: a.port)
         add(p); return p
     }
 
