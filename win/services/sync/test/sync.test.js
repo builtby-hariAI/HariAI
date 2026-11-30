@@ -27,8 +27,8 @@ async function pair(A, B, { typed, typedBack } = {}) {
   await A.svc.start();
   let setCode; const codeP = new Promise((r) => (setCode = r));
   let setInit; const initP = new Promise((r) => (setInit = r));
-  A.svc.openPairing({ onCode: setCode, approve: async () => (typedBack !== undefined ? typedBack : await initP) });
-  const res = await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: async () => typed || (await codeP) });
+  A.svc.openPairing({ onCode: setCode, approve: async () => (typedBack !== undefined ? typedBack : await initP), peerRole: 'satellite' });
+  const res = await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: async () => typed || (await codeP), peerRole: 'hub' });
   return res;
 }
 const write = (d, rel, text, mtimeMs) => {
