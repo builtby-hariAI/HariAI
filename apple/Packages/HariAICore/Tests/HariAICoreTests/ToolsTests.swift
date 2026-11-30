@@ -18,7 +18,8 @@ final class ToolsTests: XCTestCase {
     }
 
     private func runner(dry: Bool = false, confirmer: ActionConfirmer = AlwaysYes(), shortcuts: [String] = []) -> ToolRunner {
-        let ctx = ToolContext(memory: memory, notes: notes, trasher: trasher, host: FakeHost(), allowedShortcuts: { shortcuts })
+        let ctx = ToolContext(memory: memory, notes: notes, trasher: trasher, host: FakeHost(), allowedShortcuts: { shortcuts },
+                              trashRoots: [root.path])
         return ToolRunner(tools: BuiltinTools.all(), context: ctx, log: log, confirmer: confirmer, dryRun: { dry })
     }
 
@@ -38,10 +39,11 @@ final class ToolsTests: XCTestCase {
         XCTAssertEqual(add.status, .ok)
         let again = await r.execute(name: "add_note", input: ["text": .string("eggs"), "title": .string("Shopping")], brain: .local)
         XCTAssertEqual(again.status, .ok)
-        let body = try XCTUnwrap(notes.read("Shopping.md"))
-        XCTAssertEqual(body, "buy milk\n\neggs\n")
+        // add_note never overwrites or appends: a second note with the same name becomes "Shopping (2).md" (spec).
+        XCTAssertEqual(notes.read("Shopping.md"), "buy milk\n")
+        XCTAssertEqual(notes.read("Shopping (2).md"), "eggs\n")
         let found = await r.execute(name: "read_notes", input: ["query": .string("EGGS")], brain: .local)
-        XCTAssertTrue(found.text.contains("Shopping.md"))
+        XCTAssertTrue(found.text.contains("Shopping (2).md"))
     }
 
     func testRememberWritesMemoryFormatAndRefusesSecrets() async {
@@ -69,9 +71,16 @@ final class ToolsTests: XCTestCase {
         XCTAssertEqual(rec.brain, "cloud")
         XCTAssertEqual(rec.result, "ok")
         XCTAssertFalse(rec.dryRun)
-        XCTAssertNotNil(rec.undoInfo)
+        let undoRef = try XCTUnwrap(rec.undo)
+        XCTAssertEqual(undoRef.kind, "restore_from_trash")
+        XCTAssertNotNil(undoRef.id.range(of: "^[0-9a-f]{8}$", options: .regularExpression))
+        XCTAssertNil(rec.undoInfo)
         let undo = r.undoLast()
         XCTAssertEqual(undo.status, .ok, undo.text)
+        let undoLine = try XCTUnwrap(log.records().last)
+        XCTAssertEqual(undoLine.action, "undo_action")
+        XCTAssertEqual(undoLine.target, undoRef.id)
+        XCTAssertNotNil(undoLine.undoInfo?.restoredTo)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         XCTAssertEqual(r.undoLast().status, .error, "nothing left to undo")
     }
@@ -102,7 +111,8 @@ final class ToolsTests: XCTestCase {
 
     func testProtectedPathsAreRefused() async {
         let r = runner()
-        for p in ["/", "/System/Library", NSHomeDirectory(), "relative/path.txt"] {
+        for p in ["/", "/System/Library", NSHomeDirectory(), NSHomeDirectory() + "/Library/Preferences", NSHomeDirectory() + "/Documents",
+                  "relative/path.txt"] {
             let res = await r.execute(name: "move_to_trash", input: ["path": .string(p)], brain: .cloud)
             XCTAssertTrue(res.status == .denied || res.status == .error, "\(p) should be refused")
         }

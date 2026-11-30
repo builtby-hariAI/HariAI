@@ -171,7 +171,16 @@ public struct MacHostActions: HostActions {
 }
 
 enum HostProcess {
-    static func run(_ path: String, _ args: [String]) async throws -> (Int32, Data) {
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var v = false
+        func set() { lock.lock(); v = true; lock.unlock() }
+        var isSet: Bool { lock.lock(); defer { lock.unlock() }; return v }
+    }
+
+    /// Runs a helper and returns its output. A helper that hangs (tailscaled down, a slow `mdfind`) is terminated after `timeout`
+    /// and the call fails with ToolError.failed instead of waiting forever.
+    static func run(_ path: String, _ args: [String], timeout: TimeInterval = 15) async throws -> (Int32, Data) {
         try await withCheckedThrowingContinuation { cont in
             DispatchQueue.global().async {
                 let p = Process()
@@ -180,9 +189,15 @@ enum HostProcess {
                 let out = Pipe()
                 p.standardOutput = out
                 p.standardError = FileHandle.nullDevice
+                p.standardInput = FileHandle.nullDevice
                 do { try p.run() } catch { cont.resume(throwing: error); return }
-                let data = out.fileHandleForReading.readDataToEndOfFile()
+                let timedOut = Flag()
+                let timer = DispatchWorkItem { if p.isRunning { timedOut.set(); p.terminate() } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
+                let data = out.fileHandleForReading.readDataToEndOfFile()   // returns at EOF, also after terminate()
                 p.waitUntilExit()
+                timer.cancel()
+                if timedOut.isSet { cont.resume(throwing: ToolError.failed("That took too long and was stopped.")); return }
                 cont.resume(returning: (p.terminationStatus, data))
             }
         }

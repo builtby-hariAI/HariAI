@@ -59,7 +59,11 @@ public enum NotesSync {
         let dot = ext.isEmpty ? "" : "." + ext
         let stem = ext.isEmpty ? rel : String(rel.dropLast(dot.count))
         let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
-        let safeDev = String(String(device.map { allowed.contains($0) ? $0 : "_" }).prefix(30))
+        // Same as Node: replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 30) works per UTF-16 code unit, so an emoji gives two underscores.
+        let safeDev = String(String(device.utf16.map { u -> Character in
+            if let sc = Unicode.Scalar(u), allowed.contains(Character(sc)) { return Character(sc) }
+            return "_"
+        }).prefix(30))
         return "\(stem) (conflict \(safeDev) \(TimeStamp.compactUTC(ms: ms)))\(dot)"
     }
 

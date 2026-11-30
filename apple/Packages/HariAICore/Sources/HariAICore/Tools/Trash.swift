@@ -33,23 +33,53 @@ public final class FileManagerTrasher: Trasher, @unchecked Sendable {
     }
 }
 
-/// Which paths the agent may move to the Trash. Refuses system folders, the home folder itself and anything shallow.
+/// Which paths the agent may move to the Trash. The same allowlist as the Windows side (win/ai/core/src/safepath.js):
+/// only INSIDE Documents, Downloads, Desktop and the media folders (Pictures, Music, Movies/Videos) of the home folder,
+/// never the folder itself, never ~/Library, other users' homes or system folders, never credential or app-data folders.
 public enum PathPolicy {
-    private static let deniedPrefixes = ["/System", "/Library", "/usr", "/bin", "/sbin", "/etc", "/var", "/private", "/Applications", "/Volumes"]
+    public static let defaultRootNames = ["Documents", "Downloads", "Desktop", "Pictures", "Music", "Movies", "Videos"]
+    /// A path part with one of these names is refused wherever it appears below a root.
+    static let sensitiveNames: Set<String> = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", "library", ".git",
+                                              "node_modules", ".trash", "appdata"]
 
-    public static func checkTrashable(_ path: String, home: String = NSHomeDirectory()) throws -> URL {
+    /// Pure helper (no file system): the parts of `path` below `root`, or nil when it is not strictly inside it.
+    static func partsBelow(root: [String], path: [String]) -> [String]? {
+        guard path.count > root.count, Array(path.prefix(root.count)) == root else { return nil }
+        return Array(path.dropFirst(root.count))
+    }
+
+    private static func parts(_ url: URL) -> [String] { url.standardizedFileURL.pathComponents.filter { $0 != "/" } }
+
+    public static func checkTrashable(_ path: String, home: String = NSHomeDirectory(), roots: [String]? = nil) throws -> URL {
         guard path.hasPrefix("/") else { throw ToolError.invalid("Give the full path, starting with /.") }
-        let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
-        let p = url.path
-        let homePath = URL(fileURLWithPath: home).standardizedFileURL.resolvingSymlinksInPath().path
-        if p == "/" || p == homePath { throw ToolError.denied("That folder is protected.") }
-        if url.pathComponents.count < 4 { throw ToolError.denied("That path is too close to the top of the disk.") }
-        let insideHome = p.hasPrefix(homePath + "/")
-        let inTempArea = p.hasPrefix("/private/var/folders/") || p.hasPrefix("/var/folders/")
-        if !insideHome && !inTempArea {
-            for d in deniedPrefixes where p == d || p.hasPrefix(d + "/") { throw ToolError.denied("System folders are protected.") }
+        guard path.count <= 400, !path.contains("\0"), !path.contains("\n"), !path.contains("\r") else { throw ToolError.invalid("That path is not valid.") }
+        let fm = FileManager.default
+        let wanted = URL(fileURLWithPath: path).standardizedFileURL          // collapses "." and ".." without touching links
+        let rootPaths = roots ?? defaultRootNames.map { (home as NSString).appendingPathComponent($0) }
+        // Which allowed folder is it in? Compare the real folder with the real parent of the item, so a symlinked
+        // folder cannot lead outside.
+        let wantedParts = parts(wanted)
+        for r in rootPaths {
+            let rootURL = URL(fileURLWithPath: r).standardizedFileURL
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: rootURL.path, isDirectory: &isDir), isDir.boolValue else { continue }
+            guard let below = partsBelow(root: parts(rootURL), path: wantedParts) else { continue }
+            if below.contains(where: { sensitiveNames.contains($0.lowercased()) }) {
+                throw ToolError.denied("That folder holds app or credential data and is protected.")
+            }
+            guard fm.fileExists(atPath: wanted.path) || (try? fm.destinationOfSymbolicLink(atPath: wanted.path)) != nil else {
+                throw ToolError.invalid("That file or folder does not exist.")
+            }
+            let isLink = (try? fm.attributesOfItem(atPath: wanted.path))?[.type] as? FileAttributeType == .typeSymbolicLink
+            // A symlink is trashed as the LINK (its own place), never as its target.
+            if isLink { return wanted }
+            let realRoot = rootURL.resolvingSymlinksInPath()
+            let realParent = wanted.deletingLastPathComponent().resolvingSymlinksInPath()
+            guard partsBelow(root: parts(realRoot), path: parts(realParent) + [wanted.lastPathComponent]) != nil else {
+                throw ToolError.denied("That path leads outside the allowed folders.")
+            }
+            return realParent.appendingPathComponent(wanted.lastPathComponent)
         }
-        guard FileManager.default.fileExists(atPath: p) else { throw ToolError.invalid("That file or folder does not exist.") }
-        return url
+        throw ToolError.denied("I can only move things out of Documents, Downloads, Desktop, Pictures, Music or Movies.")
     }
 }

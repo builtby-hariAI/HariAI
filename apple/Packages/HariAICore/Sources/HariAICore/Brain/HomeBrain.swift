@@ -3,7 +3,8 @@ import Foundation
 
 /// Asks a paired hub device to answer (its model, streamed back over the encrypted channel).
 public protocol HomeBrainClient: Sendable {
-    func ask(messages: [ChatMessage]) -> AsyncThrowingStream<String, Error>
+    /// `system` travels as its own field (spec: home-brain.md), never as a message. `messages` are user and assistant turns only.
+    func ask(system: String?, messages: [ChatMessage], maxTokens: Int) -> AsyncThrowingStream<String, Error>
     /// True when a paired hub can be reached right now.
     func isReachable() async -> Bool
 }
@@ -18,9 +19,11 @@ public struct HomeBrain: Brain {
     public init(client: HomeBrainClient) { self.client = client }
 
     public func stream(_ request: BrainRequest) -> AsyncThrowingStream<String, Error> {
-        var messages = request.messages
-        if let s = request.system, !s.isEmpty { messages.insert(.init(role: .system, content: s), at: 0) }
-        return client.ask(messages: messages)
+        // Any system-role message joins the system field; the wire carries only user and assistant turns.
+        var system = request.system ?? ""
+        for m in request.messages where m.role == .system { system += (system.isEmpty ? "" : "\n\n") + m.content }
+        let turns = request.messages.filter { $0.role != .system }
+        return client.ask(system: system.isEmpty ? nil : system, messages: turns, maxTokens: request.maxTokens)
     }
 
     public func probe() async -> Bool { await client.isReachable() }
