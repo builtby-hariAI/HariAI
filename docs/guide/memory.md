@@ -7,7 +7,7 @@ HariAI can remember facts about you. Example: "My dog is called Max."
 HariAI **asks before saving** each fact. You say yes or no.
 
 ## See and change memories
-1. Open **Memory**.
+1. Open **Memory** (check where it lives in the app).
 2. Read the list.
 3. Edit or delete any fact.
 
@@ -15,4 +15,4 @@ HariAI **asks before saving** each fact. You say yes or no.
 In a file on your own device. It is stored encrypted.
 
 ## Forget everything
-Open **Memory** and choose **Clear all**.
+Open **Memory** and choose **Clear all** (check).

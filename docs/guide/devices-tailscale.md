@@ -9,13 +9,13 @@ One device holds your private data. For most friends, that is **your PC**. The o
 ## Turn it on
 Devices is **off by default**.
 1. Install **Tailscale** (free) on each device. Sign in with the same account.
-2. In HariAI open **Settings > Devices**.
-3. Switch **Devices** on.
+2. In HariAI open **Settings > Privacy**.
+3. Switch **Device sync** on, then click **Pair a device**. A **Devices** page: (check).
 
 ## Pair
-1. HariAI shows a 6-digit code on both devices.
-2. Check the codes match.
-3. Confirm on both.
+1. HariAI shows a pairing code. Enter it on the other device within 5 minutes.
+2. The exact check on both devices: (check).
+3. Confirm on both (check).
 
 Being on Tailscale is not enough. Pairing is required.
 
@@ -26,7 +26,7 @@ Memory, notes, a few settings. A helper device can also use the hub's AI.
 Unpair from either device. The helper wipes what it saved.
 
 ## No Tailscale? Use LAN mode
-1. **Settings > Devices > LAN mode**.
+1. **Settings > Privacy > LAN mode** (check).
 2. Switch it on. It is off by default.
 3. It only works on your home network.
 4. Pair the same way.

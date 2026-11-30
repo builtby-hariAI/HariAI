@@ -4,7 +4,7 @@ If HariAI is broken, Claude Code can look into it for you.
 
 ## Before you start
 1. Install Claude Code and sign in.
-2. In HariAI click **Get help from Claude Code**. It copies the prompt below and makes a diagnostics file. It shows you where the file is.
+2. If setup fails, HariAI shows **Something went wrong**. Click **Get help from Claude Code** (other places it appears: check). It copies the prompt below and makes a diagnostics file. It shows you where the file is.
 3. Open Claude Code and paste the prompt.
 
 ## The prompt

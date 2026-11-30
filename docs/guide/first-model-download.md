@@ -7,7 +7,7 @@ The first time, HariAI downloads an AI model. This is the AI's brain. It is a bi
 1. Open HariAI.
 2. The setup wizard checks your graphics card and memory.
 3. It picks a model that fits your PC.
-4. Click **Download**.
+4. Click **Download and continue**.
 5. Wait. You can keep using your PC.
 6. The wizard tests the voice.
 
