@@ -9,8 +9,8 @@ A web page served by your own PC. It works like an app on your iPhone.
 - HariAI is open on your PC.
 
 ## Steps
-1. In HariAI open **Settings > Privacy** and switch on **Phone companion**. Where the QR code shows: (check).
-2. Scan the QR code with your iPhone camera. Or type the address in Safari.
+1. In HariAI open **Settings > Privacy** and switch on **Phone companion**. Then open **Settings > AI**, find **Devices**, and click **Pair a phone**. A pairing code shows there.
+2. On the iPhone, open the HariAI page in Safari and type the pairing code.
 3. In Safari tap the **Share** button.
 4. Tap **Add to Home Screen**.
 5. Tap **Add**.

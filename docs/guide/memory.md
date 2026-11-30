@@ -4,7 +4,7 @@
 HariAI can remember facts about you. Example: "My dog is called Max."
 
 ## It always asks first
-HariAI **asks before saving** each fact. You say yes or no.
+HariAI **asks before saving** each fact. You press **Save it** or **Do not save**.
 
 ## See and change memories
 1. Open **Memory** (check where it lives in the app).

@@ -14,7 +14,7 @@ An optional profile that helps HariAI sound like it knows you.
 - It is encrypted.
 
 ## Friendly light roast
-HariAI can tease you a little, like a friend. You can switch this off in **Settings > Personality** (check: no Personality tab found; tabs are AI, Appearance, Privacy, Updates, Advanced, About).
+HariAI can tease you a little, like a friend. There is no switch for it in the app yet (check).
 
 ## Delete it
-**Settings > Personality > Delete profile** (check).
+Open **Settings > AI**. In the **Personality** section, click **Delete profile**. The button shows when you have a saved profile.
