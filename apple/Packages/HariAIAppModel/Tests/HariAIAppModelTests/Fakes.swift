@@ -99,7 +99,7 @@ final class FakeNotes: NoteSink, @unchecked Sendable {
     var saved: [(String, String?)] = []
     var fail = false
     func save(text: String, title: String?) throws -> String {
-        if fail { throw NearbyError.unavailable }
+        if fail { throw SendError.unavailable }
         saved.append((text, title)); return "Quick note.md"
     }
 }
@@ -116,10 +116,10 @@ final class FakeReminders: ReminderScheduler, @unchecked Sendable {
 struct FakeNearby: NearbySending {
     var isAvailable = true
     var found: [NearbyPeerInfo] = [NearbyPeerInfo(id: "p1", name: "Mac mini", transport: .localSend)]
-    var script: [NearbyProgress] = [.waitingForAccept, .sending(fraction: 0.5), .done]
+    var script: [SendProgress] = [.waitingForAccept, .sending(fraction: 0.5), .done]
     var error: Error?
     func peers() async -> [NearbyPeerInfo] { found }
-    func send(_ files: [OutgoingFile], to peer: NearbyPeerInfo) -> AsyncThrowingStream<NearbyProgress, Error> {
+    func send(_ files: [OutgoingFile], to peer: NearbyPeerInfo) -> AsyncThrowingStream<SendProgress, Error> {
         AsyncThrowingStream { c in
             for p in script { c.yield(p) }
             if let error { c.finish(throwing: error) } else { c.finish() }

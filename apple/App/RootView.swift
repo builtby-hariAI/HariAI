@@ -58,7 +58,7 @@ struct RootView: View {
     }
 
     private var face: some View {
-        FaceView(state: model.faceState, glow: Signature.color(for: model.activeRoute))
+        FaceView(state: model.faceState, level: model.faceLevel, brain: FaceBrain(route: model.activeRoute), style: model.faceStyle)
     }
 
     private func compactLayout(height: CGFloat) -> some View {
@@ -97,6 +97,7 @@ struct RootView: View {
         case .listening: return "Listening"
         case .thinking: return "Thinking"
         case .speaking: return "Answering"
+        case .sleep: return "Asleep"
         }
     }
 }

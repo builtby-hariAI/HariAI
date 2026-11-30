@@ -29,7 +29,7 @@ public protocol ReminderScheduler: Sendable {
     func schedule(text: String, at date: Date) async throws
 }
 
-public enum ReminderError: Error, Equatable, Sendable { case denied, tooMany, past }
+public enum CaptureReminderError: Error, Equatable, Sendable { case denied, tooMany, past }
 
 /// Small natural-language due-time reader: "in 20 minutes", "in 2 hours", "tomorrow", "tomorrow at 9", "at 18:30", "at 6pm".
 /// Everything else returns no time, and the screen asks for one with a date picker.

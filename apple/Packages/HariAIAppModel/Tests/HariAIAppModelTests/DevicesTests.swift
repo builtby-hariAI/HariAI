@@ -97,10 +97,10 @@ final class DevicesViewModelTests: XCTestCase {
         let (vm, svc, ctl) = make()
         svc.list = [peer(id: "hub1", name: "PC", role: .hub)]
         await vm.load()
-        ctl.error = HubControlError.unreachable
+        ctl.error = HubControlFailure.unreachable
         await vm.refreshStats()
         XCTAssertEqual(vm.statsError, "I could not reach PC. Is it on, with HariAI open, and on Tailscale?")
-        ctl.error = HubControlError.unsupported
+        ctl.error = HubControlFailure.unsupported
         await vm.setGameMode(true)
         XCTAssertEqual(vm.statsError, "PC needs a newer HariAI to be controlled from the phone.")
     }

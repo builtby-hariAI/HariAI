@@ -19,6 +19,7 @@ public struct AppPaths: Sendable {
     public var notesDir: URL { root.appendingPathComponent("notes", isDirectory: true) }
     public var syncDir: URL { root.appendingPathComponent("sync", isDirectory: true) }
     public var settingsFile: URL { root.appendingPathComponent("settings.json") }
+    public var timersFile: URL { root.appendingPathComponent("timers.json") }
     public var historyFile: URL { root.appendingPathComponent("history.jsonl") }
 
     public func ensure() throws {

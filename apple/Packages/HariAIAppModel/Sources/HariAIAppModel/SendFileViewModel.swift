@@ -18,29 +18,29 @@ public struct NearbyPeerInfo: Equatable, Identifiable, Sendable {
     public init(id: String, name: String, transport: Transport) { self.id = id; self.name = name; self.transport = transport }
 }
 
-public enum NearbyProgress: Equatable, Sendable {
+public enum SendProgress: Equatable, Sendable {
     case waitingForAccept        // the receiver is asked each time
     case sending(fraction: Double)
     case done
     case declined
 }
 
-public enum NearbyError: Error, Equatable, Sendable { case unavailable, failed(String) }
+public enum SendError: Error, Equatable, Sendable { case unavailable, failed(String) }
 
 /// The Nearby / Taildrop interface (spec/nearby.md). The real implementation arrives with the Nearby module
 /// (LocalSend v2 over HTTPS, plus `tailscale file cp` style Taildrop). Until it lands, `StubNearbySender` keeps the screen honest.
 public protocol NearbySending: Sendable {
     var isAvailable: Bool { get }
     func peers() async -> [NearbyPeerInfo]
-    func send(_ files: [OutgoingFile], to peer: NearbyPeerInfo) -> AsyncThrowingStream<NearbyProgress, Error>
+    func send(_ files: [OutgoingFile], to peer: NearbyPeerInfo) -> AsyncThrowingStream<SendProgress, Error>
 }
 
 public struct StubNearbySender: NearbySending {
     public init() {}
     public var isAvailable: Bool { false }
     public func peers() async -> [NearbyPeerInfo] { [] }
-    public func send(_ files: [OutgoingFile], to peer: NearbyPeerInfo) -> AsyncThrowingStream<NearbyProgress, Error> {
-        AsyncThrowingStream { $0.finish(throwing: NearbyError.unavailable) }
+    public func send(_ files: [OutgoingFile], to peer: NearbyPeerInfo) -> AsyncThrowingStream<SendProgress, Error> {
+        AsyncThrowingStream { $0.finish(throwing: SendError.unavailable) }
     }
 }
 
@@ -54,7 +54,7 @@ public final class SendFileViewModel: ViewModel {
     public private(set) var files: [OutgoingFile] = [] { willSet { changed() } }
     public private(set) var peers: [NearbyPeerInfo] = [] { willSet { changed() } }
     public var selectedPeerID: String? { willSet { changed() } }
-    public private(set) var progress: NearbyProgress? { willSet { changed() } }
+    public private(set) var progress: SendProgress? { willSet { changed() } }
     public private(set) var message: String? { willSet { changed() } }
     public private(set) var isSending = false { willSet { changed() } }
 
@@ -117,7 +117,7 @@ public final class SendFileViewModel: ViewModel {
                     if p == .declined { self?.message = "\(peer.name) said no. Nothing was sent." }
                 }
             } catch {
-                self?.message = (error as? NearbyError) == .unavailable
+                self?.message = (error as? SendError) == .unavailable
                     ? "Sending to nearby devices is not set up in this build yet."
                     : "Could not send to \(peer.name). Is it on, awake and on Tailscale?"
                 self?.progress = nil

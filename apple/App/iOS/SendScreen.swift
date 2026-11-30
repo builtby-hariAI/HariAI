@@ -69,7 +69,7 @@ struct SendScreen: View {
         vm.add(files)
     }
 
-    private static func text(_ p: NearbyProgress) -> String {
+    private static func text(_ p: SendProgress) -> String {
         switch p {
         case .waitingForAccept: return "Waiting for the other device to accept..."
         case .sending(let f): return "Sending \(Int(f * 100))%"

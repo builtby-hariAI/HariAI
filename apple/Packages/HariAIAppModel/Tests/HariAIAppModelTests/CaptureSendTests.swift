@@ -171,7 +171,7 @@ final class SendFileViewModelTests: XCTestCase {
     }
 
     func testTransportFailureMessage() async {
-        var n = FakeNearby(); n.script = []; n.error = NearbyError.failed("x")
+        var n = FakeNearby(); n.script = []; n.error = SendError.failed("x")
         let vm = SendFileViewModel(sender: n)
         await vm.refreshPeers()
         vm.add([file("a.pdf", 10)])

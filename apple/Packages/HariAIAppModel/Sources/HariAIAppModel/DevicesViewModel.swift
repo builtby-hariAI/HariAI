@@ -31,7 +31,7 @@ public struct HubStats: Equatable, Sendable {
     }
 }
 
-public enum HubControlError: Error, Equatable, Sendable {
+public enum HubControlFailure: Error, Equatable, Sendable {
     case unreachable
     case notPaired
     case unsupported          // an older hub without the control endpoints
@@ -224,7 +224,7 @@ public final class DevicesViewModel: ViewModel {
 
     static func controlMessage(_ error: Error, peer: String?) -> String {
         let who = peer ?? "your computer"
-        switch error as? HubControlError {
+        switch error as? HubControlFailure {
         case .unreachable?: return "I could not reach \(who). Is it on, with HariAI open, and on Tailscale?"
         case .notPaired?: return "\(who) does not know this phone any more. Pair again."
         case .unsupported?: return "\(who) needs a newer HariAI to be controlled from the phone."

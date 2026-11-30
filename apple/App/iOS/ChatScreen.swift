@@ -7,6 +7,8 @@ import HariAIAppModel
 struct ChatScreen: View {
     @ObservedObject var vm: ChatViewModel
     @ObservedObject var nav: NavigationState
+    @ObservedObject var app: AppModel
+    @State private var held = false
     @FocusState private var focused: Bool
 
     private func face(_ a: FaceActivity) -> FaceState {
@@ -22,7 +24,8 @@ struct ChatScreen: View {
         ZStack {
             SoftGridBackground()
             VStack(spacing: 10) {
-                FaceView(state: face(vm.face), glow: Signature.color(for: vm.activeRoute))
+                FaceView(state: app.faceState != .idle ? app.faceState : face(vm.face), level: app.faceLevel,
+                         brain: FaceBrain(route: vm.activeRoute), style: app.faceStyle)
                     .frame(height: 130)
                 Text(vm.routeSummary).font(.system(size: 12)).foregroundColor(Signature.muted)
                 ScrollViewReader { proxy in
@@ -53,8 +56,8 @@ struct ChatScreen: View {
                 Button { vm.clear() } label: { Image(systemName: "trash") }.accessibilityLabel(Text("Clear chat"))
             }
         }
-        // Voice input arrives with the Voice module; for now the Action button / "talk" link just opens the keyboard.
-        .onAppear { if nav.startTalking { nav.startTalking = false; focused = true } }
+        // The Action button / hariai://talk link starts listening; tap the mic once more (or hold it) to finish.
+        .onAppear { if nav.startTalking { nav.startTalking = false; held = true; app.talkDown() } }
     }
 
     private var composer: some View {
@@ -67,6 +70,14 @@ struct ChatScreen: View {
                 .overlay(RoundedRectangle(cornerRadius: CGFloat(SignatureTokens.buttonRadius)).stroke(IOSPalette.strongBorder, lineWidth: 1))
                 .submitLabel(.send)
                 .onSubmit { vm.send() }
+            Image(systemName: "mic.fill")
+                .padding(10)
+                .foregroundColor(held ? Signature.accent : Signature.muted)
+                .overlay(Circle().stroke(Signature.border, lineWidth: 1))
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { _ in if !held { held = true; app.talkDown() } }
+                    .onEnded { _ in if held { held = false; app.talkUp() } })
+                .accessibilityLabel(Text("Hold to talk"))
             if vm.isSending {
                 Button("Stop") { vm.stop() }.buttonStyle(QuietButtonStyle())
             } else {

@@ -3,6 +3,7 @@ import SwiftUI
 import HariAICore
 
 struct ChatView: View {
+    @State private var held = false
     @EnvironmentObject var model: AppModel
     /// The dock screen uses bigger text (22 pt minimum on the 5-inch panel).
     var large = false
@@ -154,7 +155,7 @@ struct InputBar: View {
         }
     }
 
-    /// Placeholder for push-to-talk (voice arrives in a later package). It only drives the face animation for now.
+    /// Push-to-talk: hold to listen, release to send. The face follows the mic level through the voice layer.
     private var talkButton: some View {
         Image(systemName: "mic.fill")
             .font(.system(size: large ? 22 : 15))
@@ -162,8 +163,8 @@ struct InputBar: View {
             .padding(10)
             .overlay(Circle().stroke(Signature.border, lineWidth: 1))
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in if model.faceState == .idle { model.faceState = .listening } }
-                .onEnded { _ in if model.faceState == .listening { model.faceState = .idle } })
-            .accessibilityLabel(Text("Hold to talk (coming soon)"))
+                .onChanged { _ in if !held { held = true; model.talkDown() } }
+                .onEnded { _ in held = false; model.talkUp() })
+            .accessibilityLabel(Text("Hold to talk"))
     }
 }

@@ -1,6 +1,9 @@
 // Built by Hari - MIT License
 import SwiftUI
 import HariAICore
+#if canImport(UserNotifications)
+import UserNotifications
+#endif
 
 struct DisplayMessage: Identifiable, Equatable {
     let id = UUID()
@@ -31,6 +34,8 @@ final class AppModel: ObservableObject {
     @Published var messages: [DisplayMessage] = []
     @Published var draft = ""
     @Published var faceState: FaceState = .idle
+    /// Mic or speaker loudness 0...1 from the voice layer (Voice -> Face), via VoiceFaceLink.
+    @Published var faceLevel: Double = 0
     @Published var activeRoute: RouteTarget?
     @Published var availableBrains: [RouteTarget] = []
     @Published var notice: String?
@@ -56,6 +61,15 @@ final class AppModel: ObservableObject {
     private var approvalContinuation: CheckedContinuation<Bool, Never>?
     private(set) var sync: SyncService?
 
+    // Timers, reminders and voice (the Apple adapters only exist on macOS and iOS).
+    let timers: TimerScheduler
+    let reminders: ReminderStore
+    let voiceHub = VoiceEventHub()
+    private(set) var voice: VoiceSession?
+    private var faceLink: VoiceFaceLink?
+    private var voiceBusy = false
+    private var keepAlive: [AnyObject] = []
+
     static var isPhone: Bool {
         #if os(iOS)
         return true
@@ -74,7 +88,16 @@ final class AppModel: ObservableObject {
         actionLog = ActionLog(url: p.actionsLog)
         secrets = KeychainSecretStore()
         widgets.onChange = { [weak self] list in Task { @MainActor in self?.cards = list } }
+        #if os(macOS) || os(iOS)
+        timers = TimerScheduler(alarm: AppleTimerAlarm(), notifier: UNTimerNotifier(),
+                                persistence: FileTimerPersistence(url: p.timersFile))
+        reminders = EventKitReminderStore()
+        #else
+        timers = TimerScheduler(alarm: NoTimerAlarm(), notifier: NoTimerNotifier(), persistence: FileTimerPersistence(url: p.timersFile))
+        reminders = InMemoryReminderStore()
+        #endif
         rebuild()
+        startTimersAndVoice()
         Task { await self.configureSync() }
     }
 
@@ -115,7 +138,7 @@ final class AppModel: ObservableObject {
         let ctx = ToolContext(memory: memory, notes: notes, trasher: FileManagerTrasher(), host: Self.makeHost(), widgets: widgets,
                               allowedShortcuts: { [settings] in settings.values.allowedShortcuts })
         let confirmer = ModelConfirmer { [weak self] message in await self?.requestConfirmation(message) ?? false }
-        toolRunner = ToolRunner(tools: BuiltinTools.all(), context: ctx, log: actionLog, confirmer: confirmer,
+        toolRunner = ToolRunner(tools: BuiltinTools.all(timers: timers, reminders: reminders), context: ctx, log: actionLog, confirmer: confirmer,
                                 dryRun: { [settings] in settings.values.dryRun })
     }
 
@@ -128,6 +151,57 @@ final class AppModel: ObservableObject {
     }
 
     func settingsChanged() { rebuild() }
+
+    // MARK: timers and voice
+
+    private func startTimersAndVoice() {
+        let timers = self.timers
+        Task { await timers.restore() }
+        #if os(macOS) || os(iOS)
+        keepAlive.append(TimerWakeObserver(scheduler: timers))
+        let presenter = HariNotificationPresenter()
+        UNUserNotificationCenter.current().delegate = presenter
+        keepAlive.append(presenter)
+        let voiceSettings: @Sendable () -> VoiceSettings = { VoiceSettings() }
+        let session = VoiceSession(transcriber: AppleSpeechTranscriber(), speaker: AppleSpeechSynthesizer(settings: voiceSettings),
+                                   cues: AppleCuePlayer(settings: voiceSettings), events: voiceHub) { [weak self] text in
+            try await self?.askByVoice(text) ?? ""
+        }
+        voice = session
+        #endif
+        // Voice -> Face: mic level while listening, speaker level while speaking.
+        faceLink = VoiceFaceLink(hub: voiceHub) { [weak self] out in
+            Task { @MainActor in
+                guard let self else { return }
+                self.voiceBusy = out.state != .idle
+                self.faceLevel = out.level
+                if self.voiceBusy || self.sendTask == nil { self.faceState = out.state }
+            }
+        }
+    }
+
+    /// One spoken question: same brains and tools as the chat, answer returned as text for the speaker.
+    private func askByVoice(_ text: String) async throws -> String {
+        let system = PromptBuilder.system(settings: settings.values, memory: memory.promptSection())
+            + "
+
+This answer will be read aloud: keep it to one or two short sentences."
+        let agent = AgentLoop(router: router, tools: toolRunner)
+        var answer = ""
+        for try await event in agent.run(system: system, history: [ChatMessage(role: .user, content: text)], tier: TierClassifier.tier(for: text)) {
+            if case .finished(let t) = event { answer = t }
+        }
+        return answer
+    }
+
+    func talkDown() { Task { await voice?.pressDown() } }
+    func talkUp() { Task { await voice?.pressUp() } }
+    func talkCancel() { Task { await voice?.cancel() } }
+
+    /// Face style from the synced `faceStyle` setting.
+    var faceStyle: FaceStyle {
+        FaceStyle.parse(settings.values.synced["faceStyle"]?.value.string) ?? .minimal
+    }
 
     func saveAPIKey(_ key: String) {
         let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -200,7 +274,7 @@ final class AppModel: ObservableObject {
     private func finishSend() {
         sendTask = nil
         toolChip = nil
-        faceState = .idle
+        if !voiceBusy { faceState = .idle }
     }
 
     static func friendly(_ error: Error) -> String {

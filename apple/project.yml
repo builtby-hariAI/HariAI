@@ -35,6 +35,8 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSMicrophoneUsageDescription: HariAI listens only while you hold the talk button.
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: HariAI turns your speech into text on this device.
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: HariAI adds and ticks off reminders in your Reminders app when you ask.
+        INFOPLIST_KEY_NSRemindersUsageDescription: HariAI adds and ticks off reminders in your Reminders app when you ask.
         INFOPLIST_KEY_NSFaceIDUsageDescription: HariAI uses Face ID or your passcode to keep your notes and chats private.
         "INFOPLIST_FILE[sdk=iphone*]": App/iOS/Info-iOS.plist
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: HariAI talks to your own devices that you paired.

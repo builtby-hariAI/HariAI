@@ -45,7 +45,7 @@ struct SectionView: View {
     let section: AppSection
     var body: some View {
         switch section {
-        case .chat: ChatScreen(vm: services.chat, nav: services.nav)
+        case .chat: ChatScreen(vm: services.chat, nav: services.nav, app: services.app)
         case .devices: DevicesScreen(vm: services.devices)
         case .capture: CaptureScreen(vm: services.capture, nav: services.nav)
         case .send: SendScreen(vm: services.send, nav: services.nav)

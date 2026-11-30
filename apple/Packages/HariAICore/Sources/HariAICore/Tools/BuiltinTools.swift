@@ -4,7 +4,16 @@ import Foundation
 /// The tools every Built by Hari assistant shares (names from CONVENTIONS.md).
 /// `game_mode` is PC Manager's, so it does not exist here. There is no shell tool and no permanent delete.
 public enum BuiltinTools {
-    public static func all() -> [HariTool] {
+    /// Timers and reminders are added when the app supplies them (set_timer, cancel_timer, list_timers,
+    /// add_reminder, list_reminders, complete_reminder). `set_timer` and `add_reminder` are the spec names.
+    public static func all(timers: TimerScheduler? = nil, reminders: ReminderStore? = nil) -> [HariTool] {
+        var tools = core()
+        if let timers { tools += TimerTools.all(scheduler: timers) }
+        if let reminders { tools += ReminderTools.all(store: reminders) }
+        return tools
+    }
+
+    static func core() -> [HariTool] {
         [SystemStatsTool(), AddNoteTool(), ReadNotesTool(), RememberTool(), OpenAppTool(), OpenFileTool(),
          FindFilesTool(), MoveToTrashTool(), FrontmostAppTool(), RunShortcutTool(),
          ShowWidgetTool(), UpdateWidgetTool(), RemoveWidgetTool(), ListWidgetsTool()]

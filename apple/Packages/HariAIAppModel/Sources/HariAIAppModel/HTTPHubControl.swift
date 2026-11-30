@@ -17,14 +17,20 @@ public protocol HubCredentials: Sendable {
 }
 
 /// Hub control over HTTP, the same bearer-token scheme as the home-brain HTTP transport (spec/home-brain.md).
+/// Wire = the hub's real API (Swift HomeHub HubCore and Node win/services/brain/control agree):
 ///
-///   GET  /api/control/stats      -> {"cpuTempC":61,"gpuTempC":70,"cpuLoad":12,"ramUsed":40,"gameMode":false,"apps":["Steam"]}
-///   POST /api/control/game-mode  {"on":true}      -> {"gameMode":true}
-///   POST /api/control/open-app   {"name":"Steam"} -> {"ok":true}
+///   GET  /api/control/targets               -> {"targets":[{"id":"hub","name":..,"kind":"hub","online":true,"apps":["Steam"]}]}
+///   GET  /api/control/stats?target=hub      -> {"target":"hub","stats":{"schema":1,"cpu":{"load":12.5,"temp_c":61},"gpu":{"temp_c":70},"ram":{"used_gb":9.1,"total_gb":32}}}
+///   GET  /api/control/game_mode?target=hub  -> {"target":"hub","active":false,"since":"..."}
+///   POST /api/control/game_mode {"target":"hub","active":true} -> {"ok":true,"target":"hub","active":true}
+///   POST /api/control/open_app  {"target":"hub","app":"Steam"} -> {"ok":true,"target":"hub","app":"Steam"}
 ///
-/// SPEC ADDITION: these three endpoints are not in the spec yet. A hub that lacks them answers 404, which maps to
-/// `HubControlError.unsupported`, so the screen says "needs a newer HariAI" instead of failing.
+/// The paired hub is always target "hub". Errors: 401 not_paired, 403 app_not_allowed or refused, 404 unknown_target or
+/// not_found (an older hub without control maps to `HubControlFailure.unsupported`), 429 rate_limited, 501 unsupported,
+/// 502 target_unreachable, 503 app_closed. `stats(peerID:)` makes three calls (stats, targets for the app list,
+/// game_mode) so the card is complete.
 public struct HTTPHubControl: HubControl {
+    static let target = "hub"
     private let transport: HTTPTransport
     private let credentials: HubCredentials
 
@@ -33,25 +39,38 @@ public struct HTTPHubControl: HubControl {
     }
 
     public func stats(peerID: String) async throws -> HubStats {
-        let json = try await call(peerID, "GET", "stats", body: nil)
-        func num(_ k: String) -> Double? { if case .number(let n)? = json[k] { return n } else { return nil } }
+        let st = try await call(peerID, "GET", "stats?target=\(Self.target)", body: nil)
+        let targets = try await call(peerID, "GET", "targets", body: nil)
+        let gm = try await call(peerID, "GET", "game_mode?target=\(Self.target)", body: nil)
+        let raw: [String: JSONValue]
+        if case .object(let o)? = st["stats"] { raw = o } else { raw = [:] }
+        func num(_ v: JSONValue?) -> Double? { if case .number(let n)? = v { return n } else { return nil } }
+        func obj(_ k: String) -> [String: JSONValue] { if case .object(let o)? = raw[k] { return o } else { return [:] } }
+        let cpu = obj("cpu"), gpu = obj("gpu"), ram = obj("ram")
+        var ramPercent = num(ram["used_percent"])
+        if ramPercent == nil, let used = num(ram["used_gb"]), let total = num(ram["total_gb"]), total > 0 { ramPercent = used / total * 100 }
         var apps: [String] = []
-        if case .array(let a)? = json["apps"] { apps = a.compactMap { $0.string }.filter { Self.validAppName($0) } }
-        var gm = false
-        if case .bool(let b)? = json["gameMode"] { gm = b }
-        return HubStats(cpuTempC: num("cpuTempC"), gpuTempC: num("gpuTempC"), cpuLoadPercent: num("cpuLoad"),
-                        ramUsedPercent: num("ramUsed"), gameMode: gm, openableApps: apps)
+        if case .array(let list)? = targets["targets"] {
+            for t in list {
+                guard case .object(let o) = t, o["id"]?.string == Self.target, case .array(let a)? = o["apps"] else { continue }
+                apps = a.compactMap { $0.string }.filter { Self.validAppName($0) }
+            }
+        }
+        var active = false
+        if case .bool(let b)? = gm["active"] { active = b }
+        return HubStats(cpuTempC: num(cpu["temp_c"]), gpuTempC: num(gpu["temp_c"]), cpuLoadPercent: num(cpu["load"]),
+                        ramUsedPercent: ramPercent, gameMode: active, openableApps: apps)
     }
 
     public func setGameMode(peerID: String, on: Bool) async throws -> Bool {
-        let json = try await call(peerID, "POST", "game-mode", body: .object(["on": .bool(on)]))
-        if case .bool(let b)? = json["gameMode"] { return b }
-        throw HubControlError.refused("bad_response")
+        let json = try await call(peerID, "POST", "game_mode", body: .object(["target": .string(Self.target), "active": .bool(on)]))
+        if case .bool(let b)? = json["active"] { return b }
+        throw HubControlFailure.refused("bad_response")
     }
 
     public func openApp(peerID: String, name: String) async throws {
-        guard Self.validAppName(name) else { throw HubControlError.refused("bad_name") }
-        _ = try await call(peerID, "POST", "open-app", body: .object(["name": .string(name)]))
+        guard Self.validAppName(name) else { throw HubControlFailure.refused("bad_name") }
+        _ = try await call(peerID, "POST", "open_app", body: .object(["target": .string(Self.target), "app": .string(name)]))
     }
 
     /// App names are short display names, never paths or commands.
@@ -60,8 +79,9 @@ public struct HTTPHubControl: HubControl {
     }
 
     private func call(_ peerID: String, _ method: String, _ path: String, body: JSONValue?) async throws -> [String: JSONValue] {
-        guard let ep = credentials.endpoint(peerID: peerID) else { throw HubControlError.notPaired }
-        var req = URLRequest(url: ep.base.appendingPathComponent("api/control/\(path)"))
+        guard let ep = credentials.endpoint(peerID: peerID) else { throw HubControlFailure.notPaired }
+        guard let url = URL(string: "api/control/\(path)", relativeTo: ep.base)?.absoluteURL else { throw HubControlFailure.unreachable }
+        var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = 8
         req.setValue("Bearer \(ep.token)", forHTTPHeaderField: "Authorization")
@@ -70,14 +90,15 @@ public struct HTTPHubControl: HubControl {
             req.httpBody = try body.serialized()
         }
         let result: (status: Int, body: Data)
-        do { result = try await transport.data(req) } catch { throw HubControlError.unreachable }
+        do { result = try await transport.data(req) } catch { throw HubControlFailure.unreachable }
         let parsed = (try? JSONValue.parse(result.body)).flatMap { v -> [String: JSONValue]? in if case .object(let o) = v { return o } else { return nil } } ?? [:]
         switch result.status {
         case 200..<300: return parsed
-        case 401: throw HubControlError.notPaired
-        case 404, 405: throw HubControlError.unsupported
-        case 503: throw HubControlError.refused(parsed["error"]?.string ?? "unavailable")
-        default: throw HubControlError.refused(parsed["error"]?.string ?? "http_\(result.status)")
+        case 401: throw HubControlFailure.notPaired
+        case 404, 405: throw HubControlFailure.unsupported
+        case 501: throw HubControlFailure.unsupported
+        case 503: throw HubControlFailure.refused(parsed["error"]?.string ?? "unavailable")
+        default: throw HubControlFailure.refused(parsed["error"]?.string ?? "http_\(result.status)")
         }
     }
 }

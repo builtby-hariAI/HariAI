@@ -25,7 +25,7 @@ struct SetTimerTool: HariTool {
         do {
             let t = try await scheduler.start(seconds: Int(n), label: label)
             let name = t.label == "Timer" ? "" : " for \(t.label)"
-            return ToolOutput(text: "Timer set\(name): \(DurationText.spoken(t.seconds)).", target: t.label, undoInfo: nil)
+            return ToolOutput(text: "Timer set\(name): \(DurationText.spoken(t.seconds)).", target: t.label)
         } catch let e as TimerError { throw ToolError.failed(e.message) }
     }
 }
