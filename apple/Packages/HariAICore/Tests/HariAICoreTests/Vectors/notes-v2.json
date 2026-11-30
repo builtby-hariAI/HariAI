@@ -1,0 +1,167 @@
+{
+  "spec": 2,
+  "selfId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "peerId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "current": [
+    {
+      "rel": "a.md",
+      "h": "h1",
+      "baseHash": null,
+      "vv": {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+      }
+    },
+    {
+      "rel": "a.md",
+      "h": "h1",
+      "baseHash": null,
+      "vv": {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+      }
+    },
+    {
+      "rel": "a.md",
+      "h": "h2",
+      "baseHash": null,
+      "vv": {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 2
+      }
+    },
+    {
+      "rel": "b.md",
+      "h": "h9",
+      "baseHash": "h9",
+      "vv": {}
+    },
+    {
+      "rel": "c.md",
+      "h": "h3",
+      "baseHash": "other",
+      "vv": {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+      }
+    }
+  ],
+  "plan": [
+    {
+      "name": "peer has a new file",
+      "local": {},
+      "remote": {
+        "a.md": {
+          "h": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "m": 1,
+          "s": 1,
+          "vv": {
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 1
+          }
+        }
+      },
+      "want": [
+        "a.md"
+      ]
+    },
+    {
+      "name": "same content: nothing to fetch",
+      "local": {
+        "a.md": {
+          "h": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "m": 1,
+          "s": 1,
+          "vv": {
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+          }
+        }
+      },
+      "remote": {
+        "a.md": {
+          "h": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "m": 1,
+          "s": 1,
+          "vv": {
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 1
+          }
+        }
+      },
+      "want": []
+    },
+    {
+      "name": "peer newer: fetch",
+      "local": {
+        "a.md": {
+          "h": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "m": 1,
+          "s": 1,
+          "vv": {
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+          }
+        }
+      },
+      "remote": {
+        "a.md": {
+          "h": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "m": 2,
+          "s": 1,
+          "vv": {
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1,
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 1
+          }
+        }
+      },
+      "want": [
+        "a.md"
+      ]
+    },
+    {
+      "name": "we are newer: the peer fetches",
+      "local": {
+        "a.md": {
+          "h": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "m": 1,
+          "s": 1,
+          "vv": {
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 2
+          }
+        }
+      },
+      "remote": {
+        "a.md": {
+          "h": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "m": 2,
+          "s": 1,
+          "vv": {
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+          }
+        }
+      },
+      "want": []
+    },
+    {
+      "name": "concurrent: fetch, then a conflict copy",
+      "local": {
+        "a.md": {
+          "h": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "m": 1,
+          "s": 1,
+          "vv": {
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+          }
+        }
+      },
+      "remote": {
+        "a.md": {
+          "h": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "m": 2,
+          "s": 1,
+          "vv": {
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 1
+          }
+        }
+      },
+      "want": [
+        "a.md"
+      ]
+    }
+  ],
+  "conflictName": "dir/a (conflict My_Phone_ 20261130-123456).md",
+  "conflictRule": "name (conflict <device name, [^A-Za-z0-9_-] -> _, max 30> <UTC YYYYMMDD-HHMMSS of the losing version's mtime>).<ext>; the loser by mtime (then larger hash) is the one renamed; the winner keeps the path with the merged vector; the copy takes the loser's vector."
+}

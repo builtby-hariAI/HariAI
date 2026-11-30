@@ -1,0 +1,118 @@
+{
+  "spec": 1,
+  "note": "Hybrid logical clock and version vectors. spec 1 is last-writer-wins and does not use them; protocol v2 puts stamps on memory facts and vectors on note manifests (see memory-v2.json, notes-v2.json).",
+  "hlc": {
+    "rows": [
+      {
+        "op": "tick",
+        "now": 1000,
+        "node": "ab",
+        "stamp": "000000000001000-0000-ab"
+      },
+      {
+        "op": "tick",
+        "now": 1000,
+        "node": "ab",
+        "stamp": "000000000001000-0001-ab"
+      },
+      {
+        "op": "tick",
+        "now": 900,
+        "node": "ab",
+        "stamp": "000000000001000-0002-ab"
+      },
+      {
+        "op": "receive",
+        "remote": "000000000001500-0007-cd",
+        "now": 1000,
+        "node": "ab",
+        "stamp": "000000000001500-0008-ab"
+      },
+      {
+        "op": "receive",
+        "remote": "000000000001500-0009-cd",
+        "now": 1200,
+        "node": "ab",
+        "stamp": "000000000001500-000a-ab"
+      },
+      {
+        "op": "tick",
+        "now": 3000,
+        "node": "ab",
+        "stamp": "000000000003000-0000-ab"
+      },
+      {
+        "op": "receive-too-far-ahead",
+        "remote": "000000086403001-0000-cd",
+        "now": 3000,
+        "node": "ab",
+        "stamp": null
+      }
+    ],
+    "order": [
+      "000000000000005-0000-aa",
+      "000000000000005-0001-aa",
+      "000000000000005-0001-ab",
+      "000000000000006-0000-aa"
+    ]
+  },
+  "versionVectors": [
+    {
+      "a": {},
+      "b": {},
+      "compare": "equal",
+      "merge": {}
+    },
+    {
+      "a": {
+        "a": 1
+      },
+      "b": {},
+      "compare": "after",
+      "merge": {
+        "a": 1
+      }
+    },
+    {
+      "a": {
+        "a": 1
+      },
+      "b": {
+        "a": 2
+      },
+      "compare": "before",
+      "merge": {
+        "a": 2
+      }
+    },
+    {
+      "a": {
+        "a": 2,
+        "b": 1
+      },
+      "b": {
+        "a": 1,
+        "b": 2
+      },
+      "compare": "concurrent",
+      "merge": {
+        "a": 2,
+        "b": 2
+      }
+    },
+    {
+      "a": {
+        "a": 1
+      },
+      "b": {
+        "a": 1,
+        "b": 0
+      },
+      "compare": "equal",
+      "merge": {
+        "a": 1,
+        "b": 0
+      }
+    }
+  ]
+}

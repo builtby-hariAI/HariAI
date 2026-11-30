@@ -72,8 +72,8 @@ public enum SyncCrypto {
     }
 
     /// 6-digit short authentication string over the whole handshake transcript.
-    public static func sas(transcript: Data) -> String {
-        let h = sha256(Data("hariai-sas".utf8), transcript)
+    public static func sas(transcript: Data, version: Int = 1) -> String {
+        let h = sha256(Data((version >= 2 ? "hariai-sas/2" : "hariai-sas").utf8), transcript)
         let n = (UInt32(h[0]) << 24 | UInt32(h[1]) << 16 | UInt32(h[2]) << 8 | UInt32(h[3])) % 1_000_000
         return String(format: "%06d", n)
     }
@@ -115,10 +115,30 @@ public protocol FramedConnection: AnyObject, Sendable {
     func send(_ frame: Data) async throws
     func recv(timeout: TimeInterval) async throws -> Data
     func close()
+    /// True when a whole frame has already arrived and is waiting to be read. Pairing v2 uses it to refuse a reveal that was sent
+    /// before the receiver sent its own commitment (or reveal). A transport that cannot tell answers false.
+    var hasPendingFrames: Bool { get }
 }
 
 extension FramedConnection {
-    public func sendJSON(_ v: JSONValue) async throws { try await send(try v.serialized()) }
+    public var hasPendingFrames: Bool { false }
+}
+
+/// Test hook: sees every JSON message a device sends (plain pairing messages and encrypted-channel messages, before encryption).
+/// Off unless a test sets `observer`.
+public final class WireTap: @unchecked Sendable {
+    public static let shared = WireTap()
+    private let lock = NSLock()
+    private var _observer: (@Sendable (JSONValue) -> Void)?
+    public var observer: (@Sendable (JSONValue) -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return _observer }
+        set { lock.lock(); _observer = newValue; lock.unlock() }
+    }
+    func saw(_ v: JSONValue) { observer?(v) }
+}
+
+extension FramedConnection {
+    public func sendJSON(_ v: JSONValue) async throws { WireTap.shared.saw(v); try await send(try v.serialized()) }
     public func recvJSON(timeout: TimeInterval) async throws -> JSONValue { try JSONValue.parse(try await recv(timeout: timeout)) }
 }
 
@@ -161,7 +181,7 @@ public final class SecureChannel: @unchecked Sendable {
         return pt
     }
 
-    public func send(_ v: JSONValue) async throws { try await conn.send(try seal(data: try v.serialized())) }
+    public func send(_ v: JSONValue) async throws { WireTap.shared.saw(v); try await conn.send(try seal(data: try v.serialized())) }
 
     public func recv(timeout: TimeInterval = 30) async throws -> JSONValue {
         do { return try JSONValue.parse(try open(frame: try await conn.recv(timeout: timeout))) }

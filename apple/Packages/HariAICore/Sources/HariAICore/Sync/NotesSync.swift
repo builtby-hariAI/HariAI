@@ -10,6 +10,10 @@ public struct ManifestEntry: Codable, Equatable, Sendable {
     public var h: String   // sha256 hex
     public var m: Double   // mtime ms
     public var s: Int      // size
+    /// Protocol v2 only: the per-note version vector `{deviceId: counter}`. Absent in v1 messages.
+    public var vv: [String: Int]? = nil
+
+    public init(h: String, m: Double, s: Int, vv: [String: Int]? = nil) { self.h = h; self.m = m; self.s = s; self.vv = vv }
 }
 
 /// Notes folder sync: last writer wins per file; the loser is kept as a conflict copy on both devices.
@@ -76,7 +80,8 @@ public enum NotesSync {
         }
     }
 
-    public enum Applied: Equatable { case updated, conflict, rejected }
+    /// `kept` is protocol v2 only: our version is newer than the one received and stays.
+    public enum Applied: Equatable { case updated, conflict, rejected, kept }
 
     /// Apply one received file.
     public static func applyFile(store: NotesStore, rel: String, content: Data, remote: ManifestEntry,

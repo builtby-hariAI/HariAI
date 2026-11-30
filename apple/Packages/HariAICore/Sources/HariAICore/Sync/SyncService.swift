@@ -34,6 +34,8 @@ public struct DeviceCaps: Equatable, Sendable {
     public var brainBusy: Bool
     public var gameMode: Bool
     public var features: [String]
+    /// The peer's protocol version (1 when its `caps-r` carries none).
+    public var protocolVersion: Int = 1
 }
 
 /// What the listener is doing, for the "Devices" status line.
@@ -92,17 +94,27 @@ public actor SyncService {
         public var confirmWipe: @Sendable () async -> Bool
         public var appVersion: String
         public var onListener: @Sendable (ListenerState) -> Void
+        /// The highest protocol version this device speaks. v2 (docs/proposals/sync-protocol-v2.md) is used with a peer only when
+        /// both sides say 2; otherwise v1 runs unchanged. Tombstones, wipe, unpair and the ok/refused answers are always on in a v2 session.
+        public var protocolVersion = SyncService.protocolVersion
+        /// Refuse the v1 pairing fallback when this device starts a pairing.
+        public var requireV2Pairing = false
+        /// How long the hub waits for the answer to a `wipe` while the person confirms on the satellite. The person gets 10 s less.
+        public var wipeAckSeconds: TimeInterval = SyncService.wipeAckSeconds
 
         public init(memory: MemoryStore, notes: NotesStore, settings: SyncSettingsAdapter, hubNames: [String] = [],
                     provider: Brain? = nil, gameMode: @escaping @Sendable () -> Bool = { false },
                     advertisedCaps: @escaping @Sendable () -> [String] = { [] }, onWipe: @escaping @Sendable () -> Void = {},
                     extensions: Bool = false, trasher: Trasher = FileManagerTrasher(),
                     confirmWipe: @escaping @Sendable () async -> Bool = { false }, appVersion: String = "0.1.0",
-                    onListener: @escaping @Sendable (ListenerState) -> Void = { _ in }) {
+                    onListener: @escaping @Sendable (ListenerState) -> Void = { _ in },
+                    protocolVersion: Int = SyncService.protocolVersion, requireV2Pairing: Bool = false,
+                    wipeAckSeconds: TimeInterval = SyncService.wipeAckSeconds) {
             self.memory = memory; self.notes = notes; self.settings = settings; self.hubNames = hubNames
             self.provider = provider; self.gameMode = gameMode; self.advertisedCaps = advertisedCaps; self.onWipe = onWipe
             self.extensions = extensions; self.trasher = trasher; self.confirmWipe = confirmWipe; self.appVersion = appVersion
             self.onListener = onListener
+            self.protocolVersion = protocolVersion; self.requireV2Pairing = requireV2Pairing; self.wipeAckSeconds = wipeAckSeconds
         }
     }
 
@@ -116,6 +128,12 @@ public actor SyncService {
     static let maxBrainMessages = 200
     static let maxBrainTokens = 32768
     static let maxHeldDeletes = 50
+    /// Highest protocol version this code speaks.
+    public static let protocolVersion = 2
+    /// The hub waits this long for `ok`/`refused` after a `wipe` (both when it dials and when the satellite dials it). The person has
+    /// 10 s less to answer on the satellite, so a refusal always reaches the hub inside its wait. Other acks wait 5 s.
+    public static let wipeAckSeconds: TimeInterval = 120
+    public static let confirmSeconds: TimeInterval = 110
 
     public let store: SyncStore
     private let config: Config
@@ -124,6 +142,10 @@ public actor SyncService {
     private var pairing: PairingWindow?
     private var brainPeers = Set<String>()     // one request at a time per peer
     private var active = 0
+    private var flushing = false
+    /// Protocol v2 sidecars: stable-id memory facts (facts.json) and per-note version vectors (notes-vv.json).
+    let facts: FactStore
+    let versions: NoteVersions
     #if canImport(Network)
     private var listener: NWListener?
     private var lastListen: (mode: TransportMode, port: UInt16)?
@@ -144,7 +166,21 @@ public actor SyncService {
     public init(store: SyncStore, config: Config, enabled: Bool = false,
                 connector: @escaping Connector = SyncService.defaultConnector) {
         self.store = store; self.config = config; self.enabled = enabled; self.connect = connector
+        let clock = store.nowMs
+        facts = FactStore(dir: store.directory, node: String(store.selfID.prefix(8)), now: { clock() })
+        versions = NoteVersions(file: store.directory.appendingPathComponent("notes-vv.json"))
     }
+
+    // MARK: version negotiation
+
+    /// Negotiated version = min(ours, the peer's, 2). v2 runs only when it is 2; otherwise v1 behaviour, unchanged.
+    func negotiated(_ peer: PeerRecord?) -> Int { min(config.protocolVersion, peer?.proto ?? 1, Self.protocolVersion) }
+    private func peerV2(_ peer: PeerRecord?) -> Bool { negotiated(peer) >= 2 }
+    /// Tombstones, wipe, unpair and ok/refused are spec additions in v1 (Config.extensions) and always on in a v2 session.
+    private func extFor(_ peer: PeerRecord?) -> Bool { config.extensions || peerV2(peer) }
+
+    /// What the peer's version is as we know it right now (1 when unknown).
+    public func peerProtocol(_ id: String) -> Int? { store.peer(id).map { negotiated($0) } }
 
     #if canImport(Network)
     public static let defaultConnector: Connector = { host, port in try await NWFramedConnection.connect(host: host, port: port) }
@@ -209,7 +245,7 @@ public actor SyncService {
 
     /// Returns how many deletes were held back instead of announced.
     @discardableResult
-    private func detectLocalDeletes() -> Int {
+    private func detectLocalNoteDeletes() -> Int {
         var held = 0
         var isDir: ObjCBool = false
         // A missing or unreadable notes folder never produces tombstones.
@@ -220,6 +256,21 @@ public actor SyncService {
             if Self.looksLikeMassDelete(gone: gone.count, of: seen.count, nothingLeft: cur.isEmpty) { held += gone.count }
             else { for (p, h) in gone { store.markNoteDeleted(p, hash: h) } }
         }
+        return held
+    }
+
+    /// v2: notes deletes become tombstones as in v1; memory deletes are found by diffing memory.md against the id sidecar.
+    /// `useMem` false skips the facts (a satellite that does not cache memory). Returns how many deletes were held back.
+    private func detectLocalDeletesV2(useMem: Bool) -> Int {
+        var held = detectLocalNoteDeletes()
+        if useMem { held += facts.reconcile(config.memory.read(), mass: { Self.looksLikeMassDelete(gone: $0, of: $1, nothingLeft: $2) }) }
+        store.save()
+        return held
+    }
+
+    @discardableResult
+    private func detectLocalDeletes() -> Int {
+        var held = detectLocalNoteDeletes()
         let keys = Set(factKeys(config.memory.read()))
         let seenFacts = store.state.seenFacts
         let goneFacts = seenFacts.filter { !keys.contains($0) && store.activeFactTomb($0) == nil }
@@ -251,8 +302,8 @@ public actor SyncService {
     }
 
     /// Drop manifest entries the peer still has but we know were deleted; a newer remote edit revokes the delete.
-    private func reconcileRemote(_ remote: [String: ManifestEntry]) -> [String: ManifestEntry] {
-        guard config.extensions else { return remote }
+    private func reconcileRemote(_ remote: [String: ManifestEntry], peer: PeerRecord) -> [String: ManifestEntry] {
+        guard extFor(peer) else { return remote }
         var out = remote
         for (p, r) in remote {
             guard let t = store.activeNoteTomb(p) else { continue }
@@ -304,17 +355,21 @@ public actor SyncService {
     }
 
     private func receiveFiles(_ ch: SecureChannel, remote: [String: ManifestEntry], local: [String: ManifestEntry],
-                              base: [String: String], peerName: String, summary: inout Summary) async throws {
+                              base: [String: String], peerName: String, summary: inout Summary, v2: Bool = false) async throws {
         while true {
             let m = try await ch.recv(timeout: 30)
             if m["t"]?.string == "end" { return }
             guard m["t"]?.string == "file", let path = m["path"]?.string, let meta = remote[path] else { throw SyncError.badMessage("unexpected message") }
             let content = try unb64(m["data"])
-            switch NotesSync.applyFile(store: config.notes, rel: path, content: content, remote: meta, local: local, base: base,
-                                       localName: store.selfName, remoteName: peerName) {
+            let applied = v2
+                ? NotesSync.applyFileV2(store: config.notes, rel: path, content: content, remote: meta, local: local,
+                                        localName: store.selfName, remoteName: peerName, versions: versions)
+                : NotesSync.applyFile(store: config.notes, rel: path, content: content, remote: meta, local: local, base: base,
+                                      localName: store.selfName, remoteName: peerName)
+            switch applied {
             case .updated: summary.notesUpdated += 1
             case .conflict: summary.conflicts += 1
-            case .rejected: break
+            case .rejected, .kept: break
             }
         }
     }
@@ -327,7 +382,7 @@ public actor SyncService {
             store.mutateState { $0.seenNotes = base }
         }
         if p.useMem { let keys = factKeys(config.memory.read()); store.mutateState { $0.seenFacts = keys } }
-        store.save()
+        store.save(); versions.save()
         store.updatePeer(peerID) { $0.lastSync = TimeStamp.now() }
     }
 
@@ -361,7 +416,7 @@ public actor SyncService {
         // Re-read, merge and write in one step: a fact the `remember` tool added while we waited for the peer is merged, not lost.
         if p.useMem { summary.memoryChanged = (try? config.memory.update { mergeMem($0, remoteMem) }) ?? false }
         let localNow = p.useNotes ? NotesSync.buildManifest(config.notes) : [:]
-        let remote = p.useNotes ? reconcileRemote(NotesSync.cleanManifest(r["manifest"])) : [:]
+        let remote = p.useNotes ? reconcileRemote(NotesSync.cleanManifest(r["manifest"]), peer: peer) : [:]
         let base = store.base(peer.id)
         let wants = p.useNotes ? NotesSync.planWants(local: localNow, remote: remote, base: base) : []
         try await ch.send(.object(["t": .string("want"), "paths": stringsJSON(wants)]))
@@ -383,7 +438,7 @@ public actor SyncService {
         if p.useNotes && config.extensions { held += applyNoteTombs() }
         var merged = ""
         if p.useMem { _ = try? config.memory.update { cur in merged = mergeMem(cur, offMem); return merged } }
-        let remote = p.useNotes ? reconcileRemote(NotesSync.cleanManifest(o["manifest"])) : [:]
+        let remote = p.useNotes ? reconcileRemote(NotesSync.cleanManifest(o["manifest"]), peer: peer) : [:]
         let local = p.useNotes ? NotesSync.buildManifest(config.notes) : [:]
         let base = store.base(peer.id)
         let wants = p.useNotes ? NotesSync.planWants(local: local, remote: remote, base: base) : []
@@ -403,15 +458,171 @@ public actor SyncService {
         finishBase(peer.id, p)
     }
 
-    // MARK: unpair and remote wipe (spec additions: Config.extensions only)
+    // MARK: protocol v2 session (both sides said protocolVersion 2)
+    //
+    // offer {v:2, facts, other, manifest(+vv), settings, tombs, tombs_next} / reply {v:2, ..., want}. Tombstones come in pages of 500
+    // (items {k:"n",p,d,r,h} / {k:"m",id,hlc}); a page with tombs_next is continued by tombs-req {cursor} -> tombs {tombs, next}.
+
+    private func tombSnapshot() -> [JSONValue] { TombPaging.items(notes: store.noteTombstones(), memory: facts.exportTombs()) }
+
+    private func nextJSON(_ s: String?) -> JSONValue { s.map { .string($0) } ?? .null }
+
+    private func validPage(_ m: JSONValue) -> Bool {
+        guard let a = m["tombs"]?.array, a.count <= TombPaging.pageSize else { return false }
+        switch m["next"] { case nil, .some(.null), .some(.string): return true; default: return false }
+    }
+
+    /// Answer the peer's tombs-req from our snapshot; the count stops a peer that never stops asking.
+    private func serveTombPage(_ ch: SecureChannel, _ m: JSONValue, _ snap: [JSONValue], served: inout Int) async throws {
+        served += 1
+        guard served <= TombPaging.maxPages, TombPaging.cursorOK(m["cursor"]) else { throw SyncError.badMessage("bad tombs-req") }
+        let pg = TombPaging.page(snap, cursor: m["cursor"])
+        try await ch.send(.object(["t": .string("tombs"), "tombs": .array(pg.tombs), "next": nextJSON(pg.next)]))
+    }
+
+    /// Fetch the rest of the peer's tombstones after its first page. All pages are collected before any is applied.
+    private func pullTombs(_ ch: SecureChannel, first: JSONValue?, next: JSONValue?) async throws -> [JSONValue] {
+        var items = Array((first?.array ?? []).prefix(TombPaging.pageSize))
+        var pages = 1
+        var cursor = next?.string.flatMap { $0.isEmpty ? nil : $0 }
+        while let c = cursor {
+            pages += 1
+            guard TombPaging.cursorOK(.string(c)), pages <= TombPaging.maxPages else { throw SyncError.badMessage("bad tombstone paging") }
+            try await ch.send(.object(["t": .string("tombs-req"), "cursor": .string(c)]))
+            let m = try await ch.recv(timeout: 30)
+            guard m["t"]?.string == "tombs", validPage(m), let page = m["tombs"]?.array else { throw SyncError.badMessage("bad tombs") }
+            items += page
+            cursor = m["next"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        return items
+    }
+
+    /// Note tombstones go to the store; the memory ones are returned for the fact merge.
+    private func applyTombItems(_ items: [JSONValue]) -> [JSONValue] {
+        let s = TombPaging.split(items)
+        store.mergeNoteTombChunks(s.notes)
+        return s.memory
+    }
+
+    /// Merge the peer's facts into memory.md in one step (re-reading the file, so a fact the `remember` tool added meanwhile is
+    /// reconciled and kept). Returns true when the file changed.
+    private func mergeFactsV2(_ body: JSONValue, tombs memTombs: [JSONValue]) -> Bool {
+        (try? config.memory.update { cur in
+            facts.reconcile(cur, mass: { Self.looksLikeMassDelete(gone: $0, of: $1, nothingLeft: $2) })
+            let r = facts.merge(localText: cur, remoteFacts: body["facts"], remoteOther: body["other"], remoteTombs: memTombs)
+            for f in r.removed {
+                if let src = MemorySource(rawValue: f.source) { store.trashFact(MemoryEntry(fact: f.fact, source: src, date: f.date)) }
+            }
+            return r.text
+        }) ?? false
+    }
+
+    private func v2Body(_ p: Plan, snap: [JSONValue], settings: JSONValue) -> [String: JSONValue] {
+        let pg: (tombs: [JSONValue], next: String?) = p.sens ? TombPaging.page(snap, cursor: nil) : ([], nil)
+        return ["v": .number(2),
+                "facts": .array(p.sens ? facts.exportFacts().map { $0.json } : []),
+                "other": .array(p.sens ? facts.otherLines(config.memory.read()).map { .string($0) } : []),
+                "settings": settings, "tombs": .array(pg.tombs), "tombs_next": nextJSON(pg.next)]
+    }
+
+    private func goodV2Body(_ o: JSONValue) -> Bool {
+        guard let f = o["facts"]?.array, f.count <= FactStore.maxFacts, o["other"]?.array != nil,
+              let t = o["tombs"]?.array, t.count <= TombPaging.pageSize else { return false }
+        switch o["tombs_next"] { case nil, .some(.null), .some(.string): return true; default: return false }
+    }
+
+    private func runInitiatorV2(_ ch: SecureChannel, peer: PeerRecord) async throws -> Summary {
+        var summary = Summary()
+        let p = plan(peer: peer)
+        if p.sens { summary.deletesHeld += detectLocalDeletesV2(useMem: p.useMem) }
+        let snap = p.sens ? tombSnapshot() : []
+        let local = p.sens && p.useNotes ? NotesSync.buildManifestV2(config.notes, versions: versions, selfID: store.selfID, base: store.base(peer.id)) : [:]
+        var offer = v2Body(p, snap: snap, settings: await localSettingsJSON())
+        offer["t"] = .string("offer")
+        offer["manifest"] = manifestJSON(local)
+        try await ch.send(.object(offer))
+        var served = 0
+        var r: JSONValue
+        while true {
+            r = try await ch.recv(timeout: 30)
+            if r["t"]?.string == "tombs-req" { try await serveTombPage(ch, r, snap, served: &served); continue }
+            break
+        }
+        let rt = r["t"]?.string
+        if rt == "wipe" || rt == "unpair" {
+            _ = try await applyControl(ch, peer: peer, kind: rt ?? "")
+            summary.ended = rt
+            return summary
+        }
+        guard rt == "reply", r["v"]?.number == 2, goodV2Body(r) else { throw SyncError.badMessage("bad reply") }
+        summary.settingsApplied = await applySettings(from: r["settings"])
+        var memTombs: [JSONValue] = []
+        if p.sens { memTombs = applyTombItems(try await pullTombs(ch, first: r["tombs"], next: r["tombs_next"])) }
+        if p.useNotes { summary.deletesHeld += applyNoteTombs() }
+        if p.useMem { summary.memoryChanged = mergeFactsV2(r, tombs: memTombs) }
+        let base = store.base(peer.id)
+        let remote = p.useNotes ? reconcileRemote(NotesSync.cleanManifestV2(r["manifest"]), peer: peer) : [:]
+        var localNow = p.useNotes ? NotesSync.buildManifestV2(config.notes, versions: versions, selfID: store.selfID, base: base) : [:]
+        if p.useNotes { NotesSync.mergeEqualVV(local: &localNow, remote: remote, versions: versions) }
+        let wants = p.useNotes ? NotesSync.planWantsV2(local: localNow, remote: remote) : []
+        try await ch.send(.object(["t": .string("want"), "paths": stringsJSON(wants)]))
+        try await sendSnapshot(ch, snapshotFiles(r["want"]))
+        try await receiveFiles(ch, remote: remote, local: localNow, base: base, peerName: peer.name, summary: &summary, v2: true)
+        finishBase(peer.id, p)
+        return summary
+    }
+
+    private func runResponderV2(_ ch: SecureChannel, peer: PeerRecord, offer o: JSONValue) async throws {
+        guard goodV2Body(o), o["settings"]?.object != nil else { throw SyncError.badMessage("bad offer") }
+        var summary = Summary()
+        let p = plan(peer: peer)
+        if p.sens { summary.deletesHeld += detectLocalDeletesV2(useMem: p.useMem) }
+        let snap = p.sens ? tombSnapshot() : []
+        let mySettings = await localSettingsJSON()
+        summary.settingsApplied = await applySettings(from: o["settings"])
+        var memTombs: [JSONValue] = []
+        if p.sens { memTombs = applyTombItems(try await pullTombs(ch, first: o["tombs"], next: o["tombs_next"])) }
+        if p.useNotes { summary.deletesHeld += applyNoteTombs() }
+        if p.useMem { summary.memoryChanged = mergeFactsV2(o, tombs: memTombs) }
+        let base = store.base(peer.id)
+        let remote = p.useNotes ? reconcileRemote(NotesSync.cleanManifestV2(o["manifest"]), peer: peer) : [:]
+        var local = p.useNotes ? NotesSync.buildManifestV2(config.notes, versions: versions, selfID: store.selfID, base: base) : [:]
+        if p.useNotes { NotesSync.mergeEqualVV(local: &local, remote: remote, versions: versions) }
+        var reply = v2Body(p, snap: snap, settings: mySettings)
+        reply["t"] = .string("reply")
+        reply["manifest"] = manifestJSON(local)
+        reply["want"] = stringsJSON(p.useNotes ? NotesSync.planWantsV2(local: local, remote: remote) : [])
+        try await ch.send(.object(reply))
+        var served = 0
+        var w: JSONValue
+        while true {
+            w = try await ch.recv(timeout: 30)
+            if w["t"]?.string == "tombs-req" { try await serveTombPage(ch, w, snap, served: &served); continue }
+            break
+        }
+        guard w["t"]?.string == "want", w["paths"]?.array != nil else { throw SyncError.badMessage("bad want") }
+        let outgoing = snapshotFiles(w["paths"])
+        try await receiveFiles(ch, remote: remote, local: local, base: base, peerName: peer.name, summary: &summary, v2: true)
+        try await sendSnapshot(ch, outgoing)
+        finishBase(peer.id, p)
+    }
+
+    // MARK: unpair and remote wipe (spec additions: Config.extensions, always on in a v2 session)
+
+    /// The person's answer to a wipe, or "no" when they have not answered by the time the hub stops waiting (10 s before it does).
+    private func askPerson() async -> Bool {
+        let confirm = config.confirmWipe
+        let limit = max(0.05, config.wipeAckSeconds - 10)
+        return (try? await raceTimeout(limit) { await confirm() }) ?? false
+    }
 
     /// 'wipe' is obeyed only by a satellite, only from the peer WE recorded as hub (never a role the peer claims), and only after
     /// the person says yes on this device. 'unpair' just drops the pairing. Anything else is refused.
     private func applyControl(_ ch: SecureChannel, peer: PeerRecord, kind: String) async throws -> Bool {
-        guard config.extensions else { throw SyncError.badMessage("unexpected message") }
+        guard extFor(peer) else { throw SyncError.badMessage("unexpected message") }
         let recordedHub = store.peer(peer.id)?.role == .hub
         if kind == "wipe" {
-            guard role == .satellite, recordedHub, await config.confirmWipe() else {
+            guard role == .satellite, recordedHub, await askPerson() else {
                 try await ch.send(.object(["t": .string("refused")]))
                 return false
             }
@@ -436,22 +647,32 @@ public actor SyncService {
         away(config.memory.url.appendingPathExtension("bak"))
         for n in config.notes.list() { if let u = config.notes.url(for: n.path) { away(u) } }
         store.resetStateKeepingTrash()
+        facts.clear(); versions.clear()   // v2 sidecars: the files are in the Trash, the ids and vectors go with them
         config.onWipe()
+    }
+
+    /// Forget every pairing and all sync bookkeeping (the v2 sidecars too). Trash copies stay.
+    public func forgetAll() {
+        pairing = nil
+        facts.clear(); versions.clear()
+        store.forgetAll()
     }
 
     public struct UnpairResult: Sendable { public var removed: Bool; public var wipe: String? }
 
-    /// Unpairing a satellite from its hub moves the satellite's cache to the Trash. With extensions, unpairing a satellite from the hub
-    /// also queues a wipe notice, delivered now if the satellite is reachable, otherwise on its next contact. Without extensions
-    /// (spec 1) unpairing only deletes this device's pair key: the other side fails to authenticate and shows "unpaired".
+    /// Unpairing a satellite from its hub moves the satellite's cache to the Trash. With extensions (or protocol v2), unpairing a
+    /// satellite from the hub also queues a wipe notice, delivered now if the satellite is reachable, otherwise on its next contact.
+    /// A queued wipe stays pending until it is delivered or the person cancels it (`pendingNotices`, `cancelPending`); nothing expires
+    /// it, and it needs no known address. An `unpair` notice with no address is dropped. Without extensions and v2 (spec 1) unpairing
+    /// only deletes this device's pair key: the other side fails to authenticate and shows "unpaired".
     public func unpair(_ id: String) async -> UnpairResult {
         guard let peer = store.peer(id) else { return UnpairResult(removed: false, wipe: nil) }
         let me = role
         var localWipe = false
         if me == .satellite && peer.role == .hub { wipeLocal(); localWipe = true }
         var notice: String?
-        if config.extensions { notice = (me == .hub && peer.role == .satellite) ? "wipe" : "unpair" }
-        if let kind = notice, peer.host != nil, peer.port != nil {
+        if extFor(peer) { notice = (me == .hub && peer.role == .satellite) ? "wipe" : "unpair" }
+        if let kind = notice, kind == "wipe" || (peer.host != nil && peer.port != nil) {
             store.setPending(id, kind)
             if enabled { await flushPendingWipes() }
         } else {
@@ -460,16 +681,30 @@ public actor SyncService {
         return UnpairResult(removed: true, wipe: notice == "wipe" ? "queued" : (localWipe ? "local" : nil))
     }
 
+    /// Queued wipe/unpair notices, for the Settings list ("waiting to be wiped"). The person can cancel each one.
+    public func pendingNotices() -> [PendingNotice] { store.pendingList() }
+
+    /// The person cancels a queued notice in Settings. Returns false when there is none for that device.
+    @discardableResult
+    public func cancelPending(_ id: String) -> Bool {
+        guard let p = store.peer(id), p.pending != nil else { return false }
+        store.removePeer(id)
+        return true
+    }
+
+    /// Try to deliver queued notices (it also happens whenever that device next connects). One run at a time.
     public func flushPendingWipes() async {
-        guard config.extensions else { return }
+        guard config.extensions || config.protocolVersion >= 2, !flushing else { return }
+        flushing = true
+        defer { flushing = false }
         for peer in store.pendingPeers() {
             guard enabled, let host = peer.host, let port = peer.port, let kind = peer.pending else { continue }
             guard let pn = port16(port), let session = try? await openSession(peer, host: host, port: pn) else { continue }
             defer { session.conn.close() }
             do {
                 try await session.ch.send(.object(["t": .string(kind)]))
-                let ack = try await session.ch.recv(timeout: 5)
-                if ack["t"]?.string == "ok" || ack["t"]?.string == "refused" { store.removePeer(peer.id) }
+                let ack = try await session.ch.recv(timeout: kind == "wipe" ? config.wipeAckSeconds : 5)
+                if ack["t"]?.string == "ok" || ack["t"]?.string == "refused" { store.removePeer(peer.id) }   // a refusal counts as delivered
             } catch { /* offline: stays queued */ }
         }
     }
@@ -505,36 +740,57 @@ public actor SyncService {
         try requireEnabled()
         guard let peer = store.peer(peerID), peer.pending == nil else { throw SyncError.unknownPeer }
         guard let h = host ?? peer.host, let p = port ?? port16(peer.port) else { throw SyncError.noAddress }
-        let session = try await openSession(peer, host: h, port: p)
+        // Unknown peer version: ask once (caps). A peer that cannot answer is treated as v1.
+        if config.protocolVersion >= 2 && peer.proto == nil { _ = try? await queryCapsAt(peer, host: h, port: p) }
+        let cur = store.peer(peerID) ?? peer
+        let session = try await openSession(cur, host: h, port: p)
         defer { session.conn.close() }
-        let summary = try await runInitiator(session.ch, peer: peer)
+        let summary: Summary
+        if peerV2(cur) {
+            do { summary = try await runInitiatorV2(session.ch, peer: cur) }
+            catch { store.updatePeer(peerID) { $0.proto = nil }; throw error }   // stale: forget it and ask again next time
+        } else {
+            summary = try await runInitiator(session.ch, peer: cur)
+        }
         if store.peer(peerID) != nil { store.updatePeer(peerID) { $0.host = h; $0.port = Int(p) } }
         return summary
     }
 
     // MARK: capabilities (spec: device-roles.md)
 
-    private func capsReply() -> JSONValue {
+    /// `withVersion` is true only when the request announced a protocolVersion itself, so a v1 device sees exactly the v1 message.
+    private func capsReply(withVersion: Bool) -> JSONValue {
         let game = config.gameMode()
         let serving = config.provider != nil && !game
         var features = ["memory", "notes", "settings"]
         if config.provider != nil { features.append("brain") }
         for f in config.advertisedCaps() where ["voice", "pc_manager"].contains(f) && !features.contains(f) { features.append(f) }
-        return .object(["t": .string("caps-r"), "spec": .number(1), "role": .string(role.rawValue),
-                        "app_version": .string(String(config.appVersion.prefix(40))),
-                        "brain": .object(["serving": .bool(serving), "models": .array([]), "busy": .bool(!brainPeers.isEmpty)]),
-                        "game_mode": .bool(game), "features": stringsJSON(features)])
+        var o: [String: JSONValue] = ["t": .string("caps-r"), "spec": .number(1), "role": .string(role.rawValue),
+                                      "app_version": .string(String(config.appVersion.prefix(40))),
+                                      "brain": .object(["serving": .bool(serving), "models": .array([]), "busy": .bool(!brainPeers.isEmpty)]),
+                                      "game_mode": .bool(game), "features": stringsJSON(features)]
+        if withVersion { o["protocolVersion"] = .number(Double(config.protocolVersion)) }
+        return .object(o)
     }
 
-    /// Ask a paired device what it can do. A satellite uses this before it relies on the hub's model.
+    /// Ask a paired device what it can do. A satellite uses this before it relies on the hub's model. The answer also tells us the
+    /// peer's protocol version.
     public func queryCaps(peerID: String) async throws -> DeviceCaps {
         try requireEnabled()
         guard let peer = store.peer(peerID), peer.pending == nil else { throw SyncError.unknownPeer }
         guard let host = peer.host, let port = port16(peer.port) else { throw SyncError.noAddress }
+        return try await queryCapsAt(peer, host: host, port: port)
+    }
+
+    private func queryCapsAt(_ peer: PeerRecord, host: String, port: UInt16) async throws -> DeviceCaps {
         let session = try await openSession(peer, host: host, port: port)
         defer { session.conn.close() }
-        try await session.ch.send(.object(["t": .string("caps")]))
-        return try Self.parseCaps(try await session.ch.recv(timeout: 10))
+        var req: [String: JSONValue] = ["t": .string("caps")]
+        if config.protocolVersion >= 2 { req["protocolVersion"] = .number(Double(config.protocolVersion)) }
+        try await session.ch.send(.object(req))
+        let caps = try Self.parseCaps(try await session.ch.recv(timeout: 10))
+        store.updatePeer(peer.id) { $0.proto = caps.protocolVersion; $0.caps = caps.features }
+        return caps
     }
 
     /// Validate a peer's `caps-r`. Every number in it is untrusted.
@@ -545,9 +801,12 @@ public actor SyncService {
         // A peer-supplied number: never trap on NaN, infinity or a huge value.
         guard let spec = Int(exactly: specNum), (0...1_000_000).contains(spec) else { throw SyncError.badMessage("bad caps-r spec") }
         let strings: (JSONValue?) -> [String] = { ($0?.array ?? []).compactMap { $0.string } }
+        // The peer's version: an integer 1...9, else 1 (a v1 device sends none).
+        var version = 1
+        if let pv = r["protocolVersion"]?.number, pv == pv.rounded(), (1...9).contains(pv) { version = Int(pv) }
         return DeviceCaps(spec: spec, role: r["role"]?.string ?? "", appVersion: String((r["app_version"]?.string ?? "").prefix(40)),
                           brainServing: serving, models: Array(strings(brain["models"]).prefix(50)), brainBusy: brain["busy"]?.bool ?? false,
-                          gameMode: r["game_mode"]?.bool ?? false, features: Array(strings(r["features"]).prefix(20)))
+                          gameMode: r["game_mode"]?.bool ?? false, features: Array(strings(r["features"]).prefix(20)), protocolVersion: version)
     }
 
     // MARK: home brain (spec: home-brain.md, sync-session transport)
@@ -587,27 +846,46 @@ public actor SyncService {
         try await session.ch.send(.object(req))
         let ch = session.ch
         try await withTaskCancellationHandler {
-            while true {
-                let m = try await ch.recv(timeout: 60)
-                guard m["t"]?.string == "brain-evt", m["id"]?.string == reqID else { throw SyncError.badMessage("unexpected message") }
-                switch m["ev"]?.string ?? "" {
-                case "start": continue
-                case "delta": if let t = m["text"]?.string { out.yield(t) }
-                case "stop": return
-                case "error": throw BrainError.refused(m["code"]?.string ?? "internal")
-                default: throw SyncError.badMessage("unexpected event")
-                }
-            }
+            try await Self.pumpBrainEvents(ch, reqID: reqID, out: out)
         } onCancel: {
             Task { try? await ch.send(.object(["t": .string("brain-cancel"), "id": .string(reqID)])) }
         }
     }
 
-    private struct BrainCode: Error { let code: String; init(_ c: String) { code = c } }
-    private struct BrainReq { var system: String?; var messages: [ChatMessage]; var maxTokens: Int; var stream: Bool }
+    /// Read `brain-evt` messages for one request until its stop or error.
+    static func pumpBrainEvents(_ ch: SecureChannel, reqID: String, out: AsyncThrowingStream<String, Error>.Continuation) async throws {
+        while true {
+            let m = try await ch.recv(timeout: 60)
+            // Protocol v2: an error with a null id (the hub could not read our id) fails the oldest request still pending.
+            // This session has one request, so it is this one. It is never "unexpected message".
+            if m["t"]?.string == "brain-evt", case .some(.null) = m["id"], m["ev"]?.string == "error" {
+                throw BrainError.refused(m["code"]?.string ?? "bad_request")
+            }
+            guard m["t"]?.string == "brain-evt", m["id"]?.string == reqID else { throw SyncError.badMessage("unexpected message") }
+            switch m["ev"]?.string ?? "" {
+            case "start": continue
+            case "delta": if let t = m["text"]?.string { out.yield(t) }
+            case "stop": return
+            case "error": throw BrainError.refused(m["code"]?.string ?? "internal")
+            default: throw SyncError.badMessage("unexpected event")
+            }
+        }
+    }
+
+    // Test hooks for the protocol v2 sidecars.
+    func factIDs() -> [String] { facts.facts.keys.sorted() }
+    func factTombCount() -> Int { facts.tombs.count }
+    func seedFactTombs(_ n: Int) {
+        let stamp = HLC.format(l: Int64(store.nowMs()), c: 0, node: "aaaaaaaa")
+        for _ in 0..<n { facts.tombs[FactStore.newID()] = stamp }
+        facts.save()
+    }
+
+    struct BrainCode: Error { let code: String; init(_ c: String) { code = c } }
+    struct BrainReq { var system: String?; var messages: [ChatMessage]; var maxTokens: Int; var stream: Bool }
 
     /// Validate a `brain-req` against the schema and the limits. Returns an error code from home-brain.md on failure.
-    private func parseBrainReq(_ msg: JSONValue) -> Result<BrainReq, BrainCode> {
+    func parseBrainReq(_ msg: JSONValue) -> Result<BrainReq, BrainCode> {
         guard let arr = msg["messages"]?.array, !arr.isEmpty else { return .failure(BrainCode("bad_request")) }
         if arr.count > Self.maxBrainMessages { return .failure(BrainCode("too_large")) }
         var turns: [ChatMessage] = []
@@ -624,7 +902,7 @@ public actor SyncService {
         }
         var system: String?
         if let s = msg["system"] {
-            guard let str = s.string, str.count <= 100_000 else { return .failure(BrainCode("bad_request")) }
+            guard let str = s.string, str.utf16.count <= 100_000 else { return .failure(BrainCode("bad_request")) }
             system = str; bytes += str.utf8.count
         }
         if bytes > Self.maxBrainBytes { return .failure(BrainCode("too_large")) }
@@ -634,12 +912,14 @@ public actor SyncService {
 
     /// Serve the home brain to a paired device: an error event while busy, in Game Mode or without a model. Text only: the hub never
     /// runs a tool for a satellite, and `use_persona` is ignored (this hub keeps no persona profile).
-    private func serveBrain(_ ch: SecureChannel, peerID: String, _ msg: JSONValue) async throws {
+    func serveBrain(_ ch: SecureChannel, peerID: String, _ msg: JSONValue, v2: Bool = false) async throws {
         let rawID = msg["id"]?.string ?? ""
-        let validID = !rawID.isEmpty && rawID.count <= 40 && rawID.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
-        let id = validID ? rawID : "invalid"
+        let validID = !rawID.isEmpty && rawID.utf8.count <= 40 && rawID.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
+        // Protocol v2: a request with a bad or missing id is answered with an error whose id is null (there is no id to echo).
+        // Protocol v1 echoes the placeholder id "invalid".
+        let id: JSONValue = validID ? .string(rawID) : (v2 ? .null : .string("invalid"))
         func evt(_ ev: String, _ extra: [String: JSONValue] = [:]) -> JSONValue {
-            var o: [String: JSONValue] = ["t": .string("brain-evt"), "id": .string(id), "ev": .string(ev)]
+            var o: [String: JSONValue] = ["t": .string("brain-evt"), "id": id, "ev": .string(ev)]
             for (k, v) in extra { o[k] = v }
             return .object(o)
         }
@@ -666,16 +946,19 @@ public actor SyncService {
         let streaming = req.stream
         let work = Task { () -> JSONValue in
             var whole = ""
+            var out = 0
             let cancelEvent = evt("stop", ["stop_reason": .string("cancelled")])
             do {
                 for try await text in provider.stream(BrainRequest(system: req.system, messages: req.messages, maxTokens: req.maxTokens)) {
                     if cancelled.isSet || Task.isCancelled { return cancelEvent }
                     if config.gameMode() { return evt("error", ["code": .string("game_mode"), "message": .string("The computer went into Game Mode.")]) }
+                    out += 1
                     if streaming { try await ch.send(evt("delta", ["text": .string(text)])) } else { whole += text }
                 }
                 if cancelled.isSet || Task.isCancelled { return cancelEvent }
                 if !streaming && !whole.isEmpty { try await ch.send(evt("delta", ["text": .string(whole)])) }
-                return evt("stop", ["stop_reason": .string("end_turn")])
+                return evt("stop", ["stop_reason": .string("end_turn"),
+                                    "usage": .object(["input_tokens": .number(0), "output_tokens": .number(Double(out))])])
             } catch {
                 return evt("error", ["code": .string("internal"), "message": .string("The model could not answer.")])
             }
@@ -686,7 +969,7 @@ public actor SyncService {
             Task {
                 while !Task.isCancelled {
                     guard let m = try? await ch.recv(timeout: 3600) else { break }
-                    if m["t"]?.string == "brain-cancel", m["id"]?.string == id { break }
+                    if m["t"]?.string == "brain-cancel", validID, m["id"]?.string == rawID { break }
                 }
                 cancelled.set(); work.cancel()
                 once.run { cont.resume(returning: nil) }
@@ -714,18 +997,31 @@ public actor SyncService {
         let keys = SyncCrypto.sessionKeys(secret: try SyncCrypto.dh(eph.privateKey, ephI), salt: pairKey, info: Data("sync".utf8) + t)
         let ch = SecureChannel(conn: conn, sendKey: keys.r2i, recvKey: keys.i2r)
         let first = try await ch.recv(timeout: 30)
-        if config.extensions, let kind = peer.pending { // we unpaired this device: deliver the queued notice instead of syncing
+        if let kind = peer.pending { // we unpaired this device: deliver the queued notice instead of syncing
+            guard extFor(peer) else { return }
             try await ch.send(.object(["t": .string(kind)]))
-            let ack = try await ch.recv(timeout: 5)
+            let ack = try await ch.recv(timeout: kind == "wipe" ? config.wipeAckSeconds : 5)
             if ack["t"]?.string == "ok" || ack["t"]?.string == "refused" { store.removePeer(peerID) }
             return
         }
         // The first encrypted message picks the conversation (sync-protocol.md section 6). Anything else: close.
         switch first["t"]?.string ?? "" {
-        case "offer": try await runResponder(ch, peer: peer, offer: first)
-        case "caps": try await ch.send(capsReply())
-        case "brain-req": try await serveBrain(ch, peerID: peerID, first)
-        case "wipe", "unpair": _ = try await applyControl(ch, peer: peer, kind: first["t"]?.string ?? "")
+        case "offer":
+            // A v2 offer carries v:2. A responder that does not speak v2 refuses it (the v1 path closes on it).
+            if first["v"]?.number == 2 && config.protocolVersion >= 2 {
+                store.updatePeer(peerID) { $0.proto = 2 }
+                try await runResponderV2(ch, peer: store.peer(peerID) ?? peer, offer: first)
+            } else {
+                try await runResponder(ch, peer: peer, offer: first)
+            }
+        case "caps":
+            // Only a peer that announced a version gets one back, so a v1 device sees the exact v1 message.
+            var announced = 0
+            if let pv = first["protocolVersion"]?.number, pv == pv.rounded(), (1...9).contains(pv) { announced = Int(pv) }
+            if announced > 0 { store.updatePeer(peerID) { $0.proto = announced } }
+            try await ch.send(capsReply(withVersion: announced > 0))
+        case "brain-req": try await serveBrain(ch, peerID: peerID, first, v2: peerV2(store.peer(peerID)))
+        case "wipe", "unpair": _ = try await applyControl(ch, peer: store.peer(peerID) ?? peer, kind: first["t"]?.string ?? "")
         default: break
         }
     }
@@ -770,13 +1066,20 @@ public actor SyncService {
     private func expirePairing(_ id: UUID) { if pairing?.id == id { pairing = nil } }
     public func closePairing() { pairing = nil }
 
+    /// v2 commitment: sha256(label || eph || n). Neither side reveals its share before it holds the other's commitment.
+    private func pairCommit(_ label: String, _ eph: Data, _ n: Data) -> Data { SyncCrypto.sha256(Data(label.utf8), eph, n) }
+
     private func handlePair(_ conn: FramedConnection, first: JSONValue) async throws {
         guard let pw = pairing else { throw SyncError.pairingNotOpen }
         pairing = nil // one attempt per window
+        if first["v"]?.number == 2 && config.protocolVersion >= 2 { try await handlePairV2(conn, first: first, pw: pw); return }
         let commit = try unb64(first["c"], len: 32)
         let eph = SyncCrypto.Ephemeral()
         let nR = SyncCrypto.randomBytes(16)
-        try await conn.sendJSON(.object(["t": .string("pair-r"), "eph": b64(eph.pub), "n": b64(nR)]))
+        // `max: 2` tells a v2 initiator that this responder speaks v2 (it was not told the initiator does): the initiator refuses the downgrade.
+        var reveal: [String: JSONValue] = ["t": .string("pair-r"), "eph": b64(eph.pub), "n": b64(nR)]
+        if config.protocolVersion >= 2 { reveal["max"] = .number(2) }
+        try await conn.sendJSON(.object(reveal))
         let m = try await conn.recvJSON(timeout: 10)
         let ephI = try unb64(m["eph"], len: 32), nI = try unb64(m["n"], len: 16)
         guard m["t"]?.string == "pair-i", SyncCrypto.safeEqual(SyncCrypto.sha256(ephI, nI), commit) else { throw SyncError.badMessage("commitment mismatch") }
@@ -784,7 +1087,38 @@ public actor SyncService {
         let secret = try SyncCrypto.dh(eph.privateKey, ephI)
         let keys = SyncCrypto.sessionKeys(secret: secret, salt: Data(), info: Data("pair".utf8) + t)
         let ch = SecureChannel(conn: conn, sendKey: keys.r2i, recvKey: keys.i2r)
-        let sas = SyncCrypto.sas(transcript: t)
+        try await finishPairResponder(ch, pw: pw, sas: SyncCrypto.sas(transcript: t),
+                                      pairKey: SyncCrypto.hkdf(secret, salt: t, info: Data("hariai-pairkey".utf8)), proto: nil)
+    }
+
+    /// Pairing negotiation: the version is announced in the first frame (`v: 2`) and the initiator's commitment is the v1 hash
+    /// sha256(eph || n), so a v1 responder verifies it and no restart is needed. A v2 responder that was not told `v: 2` answers
+    /// v1-style but marks its reveal `max: 2`; a v2 initiator refuses that reply (downgrade refused).
+    /// Pairing v2, responder side: I -> R pair-commit; R -> I pair-commit-r; I -> R pair-i (reveal); R verifies it against the
+    /// commitment, then R -> I pair-r (reveal). A reveal that does not match its commitment, or that is already waiting before we
+    /// sent our own commitment, aborts the pairing.
+    private func handlePairV2(_ conn: FramedConnection, first: JSONValue, pw: PairingWindow) async throws {
+        let cI = try unb64(first["c"], len: 32)
+        if conn.hasPendingFrames { throw SyncError.badMessage("reveal arrived before the commitment") }
+        let eph = SyncCrypto.Ephemeral()
+        let nR = SyncCrypto.randomBytes(16)
+        try await conn.sendJSON(.object(["t": .string("pair-commit-r"), "v": .number(2), "c": b64(pairCommit("hariai-pair2-R", eph.pub, nR))]))
+        let m = try await conn.recvJSON(timeout: 10)
+        guard m["t"]?.string == "pair-i" else { throw SyncError.badMessage("bad pair message") }
+        let ephI = try unb64(m["eph"], len: 32), nI = try unb64(m["n"], len: 16)
+        guard SyncCrypto.safeEqual(SyncCrypto.sha256(ephI, nI), cI) else { throw SyncError.badMessage("commitment mismatch") }
+        try await conn.sendJSON(.object(["t": .string("pair-r"), "eph": b64(eph.pub), "n": b64(nR)]))
+        let t = ephI + nI + eph.pub + nR
+        let secret = try SyncCrypto.dh(eph.privateKey, ephI)
+        let keys = SyncCrypto.sessionKeys(secret: secret, salt: Data(), info: Data("pair2".utf8) + t)
+        let ch = SecureChannel(conn: conn, sendKey: keys.r2i, recvKey: keys.i2r)
+        try await finishPairResponder(ch, pw: pw, sas: SyncCrypto.sas(transcript: t, version: 2),
+                                      pairKey: SyncCrypto.hkdf(secret, salt: t, info: Data("hariai-pairkey/2".utf8)), proto: 2)
+    }
+
+    /// The part both versions share: show the digits, wait for the joining device's `pair-ok`, make the person type the digits shown
+    /// on the other device, record the peer and answer.
+    private func finishPairResponder(_ ch: SecureChannel, pw: PairingWindow, sas: String, pairKey: Data, proto: Int?) async throws {
         pw.onCode(sas)
         let msg = try await ch.recv(timeout: pw.timeout)
         guard msg["t"]?.string == "pair-ok", isID(msg["id"]?.string), let pid = msg["id"]?.string, pid != store.selfID else { throw SyncError.badMessage("bad pair-ok") }
@@ -803,33 +1137,53 @@ public actor SyncService {
             if SyncCrypto.safeEqual(Data(typed.trimmingCharacters(in: .whitespaces).utf8), Data(sas.utf8)) { approved = true; break }
         }
         guard approved else { throw SyncError.codeMismatch }
-        let pairKey = SyncCrypto.hkdf(secret, salt: t, info: Data("hariai-pairkey".utf8))
         // The joining device's role is OUR record, set by the person here. The peer's message carries no role.
         let peerRole = Self.recordedPeerRole(me: role, chosen: pw.peerRole)
         try store.addPeer(PeerRecord(id: pid, name: name, host: nil, port: nil, pairedAt: TimeStamp.now(), lastSync: nil,
-                                     role: peerRole, caps: [], pending: nil), pairKey: pairKey)
+                                     role: peerRole, caps: [], pending: nil, proto: proto), pairKey: pairKey)
         try await ch.send(.object(["t": .string("pair-ok"), "id": .string(store.selfID), "name": .string(store.selfName)]))
     }
 
     /// Join a device that is showing a code. `promptCode` asks the person for the 6 digits. `peerRole` is what the person says
-    /// the device being joined is (default: satellite; the UI makes the person choose).
+    /// the device being joined is (default: satellite; the UI makes the person choose). With protocol v2 both sides commit before either
+    /// reveals; `onCode` (optional) shows this device's digits too, so the other person can type them.
     public func pair(host: String, port: UInt16 = SyncService.defaultPort, timeout: TimeInterval = 120, peerRole: DeviceRole? = nil,
-                     promptCode: @Sendable () async -> String) async throws -> PeerRecord {
+                     onCode: (@Sendable (String) -> Void)? = nil, promptCode: @Sendable () async -> String) async throws -> PeerRecord {
         try requireEnabled()
         let conn = try await connect(host, port)
         defer { conn.close() }
         let eph = SyncCrypto.Ephemeral()
         let nI = SyncCrypto.randomBytes(16)
-        try await conn.sendJSON(.object(["t": .string("pair-commit"), "c": b64(SyncCrypto.sha256(eph.pub, nI))]))
+        let v2 = config.protocolVersion >= 2
+        try await conn.sendJSON(v2
+            ? .object(["t": .string("pair-commit"), "v": .number(2), "c": b64(SyncCrypto.sha256(eph.pub, nI))])
+            : .object(["t": .string("pair-commit"), "c": b64(SyncCrypto.sha256(eph.pub, nI))]))
         let r = try await conn.recvJSON(timeout: 10)
-        guard r["t"]?.string == "pair-r" else { throw SyncError.badMessage("bad pair reply") }
-        let ephR = try unb64(r["eph"], len: 32), nR = try unb64(r["n"], len: 16)
-        try await conn.sendJSON(.object(["t": .string("pair-i"), "eph": b64(eph.pub), "n": b64(nI)]))
+        let ephR: Data, nR: Data
+        var proto = 1
+        if v2, r["t"]?.string == "pair-commit-r", r["v"]?.number == 2 {
+            // v2: the peer committed too. Nothing may be waiting before we reveal.
+            let cR = try unb64(r["c"], len: 32)
+            if conn.hasPendingFrames { throw SyncError.badMessage("reveal arrived before ours") }
+            try await conn.sendJSON(.object(["t": .string("pair-i"), "eph": b64(eph.pub), "n": b64(nI)]))
+            let rv = try await conn.recvJSON(timeout: 10)
+            guard rv["t"]?.string == "pair-r" else { throw SyncError.badMessage("bad pair message") }
+            ephR = try unb64(rv["eph"], len: 32); nR = try unb64(rv["n"], len: 16)
+            guard SyncCrypto.safeEqual(pairCommit("hariai-pair2-R", ephR, nR), cR) else { throw SyncError.badMessage("commitment mismatch") }
+            proto = 2
+        } else {
+            // A v1 peer answers with its reveal at once (it does not commit). Allowed unless this device requires v2.
+            guard r["t"]?.string == "pair-r", !config.requireV2Pairing else { throw SyncError.badMessage("bad pair reply") }
+            if v2, r["max"]?.number == 2 { throw SyncError.badMessage("downgrade refused: both devices speak v2") }
+            ephR = try unb64(r["eph"], len: 32); nR = try unb64(r["n"], len: 16)
+            try await conn.sendJSON(.object(["t": .string("pair-i"), "eph": b64(eph.pub), "n": b64(nI)]))
+        }
         let t = eph.pub + nI + ephR + nR
         let secret = try SyncCrypto.dh(eph.privateKey, ephR)
-        let keys = SyncCrypto.sessionKeys(secret: secret, salt: Data(), info: Data("pair".utf8) + t)
+        let keys = SyncCrypto.sessionKeys(secret: secret, salt: Data(), info: Data((proto == 2 ? "pair2" : "pair").utf8) + t)
         let ch = SecureChannel(conn: conn, sendKey: keys.i2r, recvKey: keys.r2i)
-        let sas = SyncCrypto.sas(transcript: t)
+        let sas = SyncCrypto.sas(transcript: t, version: proto)
+        onCode?(sas)
         let typed = await promptCode()
         guard SyncCrypto.safeEqual(Data(typed.utf8), Data(sas.utf8)) else { throw SyncError.codeMismatch }
         // Joining a device that was already set up: with the role on auto, this one becomes a satellite.
@@ -838,10 +1192,10 @@ public actor SyncService {
         try await ch.send(.object(["t": .string("pair-ok"), "id": .string(store.selfID), "name": .string(store.selfName)]))
         let done = try await ch.recv(timeout: timeout)
         guard done["t"]?.string == "pair-ok", isID(done["id"]?.string), let did = done["id"]?.string else { throw SyncError.badMessage("bad pair-ok") }
-        let pairKey = SyncCrypto.hkdf(secret, salt: t, info: Data("hariai-pairkey".utf8))
+        let pairKey = SyncCrypto.hkdf(secret, salt: t, info: Data((proto == 2 ? "hariai-pairkey/2" : "hariai-pairkey").utf8))
         let recorded = Self.recordedPeerRole(me: role, chosen: peerRole)   // our record, not the peer's claim
         let rec = PeerRecord(id: did, name: cleanName(done["name"]?.string), host: host, port: Int(port), pairedAt: TimeStamp.now(),
-                             lastSync: nil, role: recorded, caps: [], pending: nil)
+                             lastSync: nil, role: recorded, caps: [], pending: nil, proto: proto == 2 ? 2 : nil)
         try store.addPeer(rec, pairKey: pairKey)
         return rec
     }

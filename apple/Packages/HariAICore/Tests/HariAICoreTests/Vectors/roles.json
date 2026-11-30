@@ -1,0 +1,226 @@
+{
+  "spec": 1,
+  "note": "A role comes only from local records. Nothing in any message carries or changes a role.",
+  "effective": [
+    {
+      "setting": "auto",
+      "auto": "hub",
+      "deviceName": "Hari-MacBook",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "hub"
+    },
+    {
+      "setting": "auto",
+      "auto": "hub",
+      "deviceName": "pixel-phone",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "hub"
+    },
+    {
+      "setting": "auto",
+      "auto": "satellite",
+      "deviceName": "Hari-MacBook",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "hub"
+    },
+    {
+      "setting": "auto",
+      "auto": "satellite",
+      "deviceName": "pixel-phone",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "satellite"
+    },
+    {
+      "setting": "hub",
+      "auto": "hub",
+      "deviceName": "Hari-MacBook",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "hub"
+    },
+    {
+      "setting": "hub",
+      "auto": "hub",
+      "deviceName": "pixel-phone",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "hub"
+    },
+    {
+      "setting": "hub",
+      "auto": "satellite",
+      "deviceName": "Hari-MacBook",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "hub"
+    },
+    {
+      "setting": "hub",
+      "auto": "satellite",
+      "deviceName": "pixel-phone",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "hub"
+    },
+    {
+      "setting": "satellite",
+      "auto": "hub",
+      "deviceName": "Hari-MacBook",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "satellite"
+    },
+    {
+      "setting": "satellite",
+      "auto": "hub",
+      "deviceName": "pixel-phone",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "satellite"
+    },
+    {
+      "setting": "satellite",
+      "auto": "satellite",
+      "deviceName": "Hari-MacBook",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "satellite"
+    },
+    {
+      "setting": "satellite",
+      "auto": "satellite",
+      "deviceName": "pixel-phone",
+      "hubNames": [
+        "macbook",
+        "mac"
+      ],
+      "role": "satellite"
+    }
+  ],
+  "sensitiveAllowed": [
+    {
+      "me": "hub",
+      "peer": "hub",
+      "allowed": true
+    },
+    {
+      "me": "hub",
+      "peer": "satellite",
+      "allowed": true
+    },
+    {
+      "me": "hub",
+      "peer": null,
+      "allowed": true
+    },
+    {
+      "me": "satellite",
+      "peer": "hub",
+      "allowed": true
+    },
+    {
+      "me": "satellite",
+      "peer": "satellite",
+      "allowed": false
+    },
+    {
+      "me": "satellite",
+      "peer": null,
+      "allowed": true
+    }
+  ],
+  "massDelete": [
+    {
+      "gone": 0,
+      "total": 10,
+      "nothingLeft": false,
+      "held": false
+    },
+    {
+      "gone": 1,
+      "total": 1,
+      "nothingLeft": false,
+      "held": false
+    },
+    {
+      "gone": 1,
+      "total": 2,
+      "nothingLeft": false,
+      "held": false
+    },
+    {
+      "gone": 2,
+      "total": 2,
+      "nothingLeft": true,
+      "held": true
+    },
+    {
+      "gone": 1,
+      "total": 4,
+      "nothingLeft": false,
+      "held": false
+    },
+    {
+      "gone": 3,
+      "total": 4,
+      "nothingLeft": true,
+      "held": true
+    },
+    {
+      "gone": 2,
+      "total": 4,
+      "nothingLeft": false,
+      "held": false
+    },
+    {
+      "gone": 51,
+      "total": 200,
+      "nothingLeft": true,
+      "held": true
+    },
+    {
+      "gone": 50,
+      "total": 200,
+      "nothingLeft": false,
+      "held": false
+    },
+    {
+      "gone": 3,
+      "total": 3,
+      "nothingLeft": true,
+      "held": true
+    },
+    {
+      "gone": 1,
+      "total": 1,
+      "nothingLeft": true,
+      "held": false
+    }
+  ]
+}
