@@ -20,6 +20,7 @@ const { DeviceStore } = require('./devices');
 const { createLimiter } = require('./ratelimit');
 const { createCliWhois } = require('./whois');
 const sc = require('../sync/crypto');
+const hello = require('./hello');
 
 const DEFAULT_PORT = 47822;
 const MAX_BODY = 64 * 1024;
@@ -56,9 +57,9 @@ function classifySource(addr, { bound = [], lanMode = false } = {}) {
 
 function createBrainServer(opts) {
   const { dataDir, model, gameMode = () => false, appOpen = () => true, lanMode = false, host: explicitHost, port = DEFAULT_PORT,
-    tailscale = {}, lanIps = privateLanIps, now = Date.now, phoneDir = PHONE_DIR, allowedHosts = [],
+    tailscale = {}, log = () => {}, lanIps = privateLanIps, now = Date.now, phoneDir = PHONE_DIR, allowedHosts = [],
     control = null, devices: injectedDevices = null, legacyCodePairing = false, requirePeerIdentity = true, whois: whoisFn, remoteAddress = (socket) => socket.remoteAddress /* tests only */,
-    chatLimit = { max: 20, windowMs: 60000 }, pairLimit = { max: 10, windowMs: 60000 }, maxStreams = 2, idleTimeoutMs = 120000 } = opts;
+    hello: helloInfo = () => ({ role: 'standalone', name: '', pairing: false }), helloLimit = hello.HELLO_LIMIT, chatLimit = { max: 20, windowMs: 60000 }, pairLimit = { max: 10, windowMs: 60000 }, maxStreams = 2, idleTimeoutMs = 120000 } = opts;
   if (!model || typeof model.stream !== 'function') throw new Error('model.stream required');
   if (explicitHost && isWildcard(explicitHost)) throw new Error('refusing to bind a wildcard address');
 
@@ -66,6 +67,7 @@ function createBrainServer(opts) {
   const devices = injectedDevices || (control && control.devices) || new DeviceStore(dataDir);
   const chatLimiter = createLimiter({ ...chatLimit, now });
   const pairLimiter = createLimiter({ ...pairLimit, now });
+  const helloLimiter = createLimiter({ ...helloLimit, now });
   const servers = [];
   const hosts = new Set(allowedHosts.map((h) => h.toLowerCase()));
   const peerOf = (req) => remoteAddress(req.socket);
@@ -279,10 +281,23 @@ function createBrainServer(opts) {
     res.end(req.method === 'HEAD' ? undefined : data);
   }
 
+  async function serveHello(req, res, src) {
+    if (req.method !== 'GET') return json(res, 405, { error: 'method' });
+    const a = stripV6(peerOf(req));
+    const tailnet = ts.isTailscaleIp(a) || /^fd7a:115c:a1e0:/i.test(a);
+    if (!tailnet && !(lanMode && src === 'lan')) { req.socket.destroy(); return; } // never LAN unless LAN mode is on; loopback is the PC itself
+    if (!helloLimiter.take(a).ok) return json(res, 429, { error: 'rate_limited' });
+    if (tailnet) { whois(a).then((w) => { if (w) log(`hello from ${w.name}`); }).catch(() => {}); } // log the caller; never required
+    let info; try { info = helloInfo() || {}; } catch { info = {}; }
+    return json(res, 200, hello.buildHello(info));
+  }
+
   async function handler(req, res) {
     try {
       const src = sourceClass(peerOf(req));
       if (src === 'refuse') { req.socket.destroy(); return; }
+      // The discovery hint: unauthenticated, tailnet only (LAN only with LAN mode), one tiny fixed reply, rate limited per peer.
+      if ((req.url || '').split('?')[0] === '/api/hello') return await serveHello(req, res, src);
       if (src === 'https_required') return json(res, 421, { error: 'https_required' });
       if (hosts.size && !hostAllowed(req.headers.host)) return json(res, 421, { error: 'bad_host' });
       const url = new URL(req.url, 'http://x');

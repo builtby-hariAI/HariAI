@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('hari', {
     setPrivacy: call('setup:setPrivacy'),
     setUpdates: call('setup:setUpdates'),
     selectHub: call('setup:selectHub'),
+    addHubAddress: call('setup:addHubAddress'),
     startPairing: call('setup:startPairing'),
     submitCode: call('setup:submitCode'),
     cancelPairing: call('setup:cancelPairing'),

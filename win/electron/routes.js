@@ -50,6 +50,7 @@ function buildRoutes(s) {
     'setup:setPrivacy': (...a) => s.setup.call('setPrivacy', a),
     'setup:setUpdates': (...a) => s.setup.call('setUpdates', a),
     'setup:selectHub': (...a) => s.setup.call('selectHub', a),
+    'setup:addHubAddress': (...a) => s.setup.call('addHubAddress', a),
     'setup:startPairing': (...a) => s.setup.call('startPairing', a),
     'setup:submitCode': (...a) => s.setup.call('submitCode', a),
     'setup:cancelPairing': (...a) => s.setup.call('cancelPairing', a),

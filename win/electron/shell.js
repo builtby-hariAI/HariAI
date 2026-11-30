@@ -202,7 +202,10 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       // only by commit-then-reveal (6 digits on both screens, as the iOS app does it); the plain-code /api/pair is off and is not offered.
       hubControl = createHubControl({ dataDir, appOpen: () => !closing, gameMode: () => link.isOn(), bound: () => (brainServer ? brainServer.hosts : []),
         actionsLog: path.join(dataDir, 'actions.log'), appVersion, modelName: () => settings.get().aiModelId || null });
-      brainServer = createBrain({ dataDir, model: brainModel(), gameMode: () => link.isOn(), appOpen: () => !closing, lanMode: s.lanMode, control: hubControl });
+      brainServer = createBrain({ dataDir, model: brainModel(), gameMode: () => link.isOn(), appOpen: () => !closing, lanMode: s.lanMode, control: hubControl, log,
+        hello: () => ({ role: profile().role === 'hub' ? 'hub' : (profile().role === 'connected' ? 'satellite' : 'standalone'),
+          name: (profile().device && profile().device.name) || '', fallbackName: os.hostname() || 'This PC',
+          pairing: !!(hubControl && hubControl.pairing.isOpen) || ['waiting', 'show', 'confirm', 'checking'].includes(pairing.state().stage) }) });
     }
     try { await brainServer.start(); brainErr = ''; } catch (e) { brainErr = String(e.message || e); log('home brain: ' + brainErr); }
   }
@@ -219,7 +222,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     devices: buildDeviceList({ peers: syncPeers(), controlDevices: controlDevices(), statsEnabled: policyFromProfile(profile()).enabled }) });
   // ---- setup wizard host: built on first use, after a snapshot of the model list (the manager answers asynchronously, the host reads it directly)
   const SETUP_METHODS = ['view', 'next', 'back', 'scan', 'reset', 'chooseRole', 'chooseSimple', 'chooseHari', 'setTransports', 'setSync', 'setPersonality', 'setBrain', 'setKey',
-    'setPrivacy', 'setUpdates', 'selectHub', 'startPairing', 'submitCode', 'cancelPairing', 'pairLater', 'applyFix', 'exportBundle', 'importBundle'];
+    'setPrivacy', 'setUpdates', 'selectHub', 'addHubAddress', 'startPairing', 'submitCode', 'cancelPairing', 'pairLater', 'applyFix', 'exportBundle', 'importBundle'];
   let setupHost = null;
   async function getSetupHost() {
     if (setupHost) return setupHost;
@@ -227,7 +230,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     try { rows = await modelMgr.catalog(); for (const f of ['standard', 'uncensored']) rec[f] = await modelMgr.recommend(f, 'fast'); } catch (e) { log('setup: models: ' + e.message); }
     const { createSetupHost } = require('../services/setup-host/host');
     setupHost = createSetupHost({
-      hubClient: createSetupHub({ getSync }),
+      hubClient: createSetupHub({ getSync, lanFallback: () => !!settings.get().lanMode }),
       models: { catalog: () => rows, recommend: (f) => rec[f] || rec.standard || { modelId: null, reason: '' } },
       credentials: { async set(ref, secret) { if (!vault.set(secret)) throw new Error('This PC has no secure place to keep the key.'); engine = null; } },
       async detect() {

@@ -1,0 +1,31 @@
+{
+  "note": "GET /api/hello reply, shared by win/services/brain/hello.js and HariAICore HubHello. Names are ASCII so character counting agrees.",
+  "fallbackName": "HOST-PC",
+  "replies": [
+    { "name": "hub open", "input": { "role": "hub", "name": "Hari's Mac mini", "pairing": true },
+      "reply": { "app": "HariAI", "role": "hub", "name": "Hari's Mac mini", "protocol": [1, 2], "pairing": "open" } },
+    { "name": "satellite closed", "input": { "role": "satellite", "name": "Gaming PC", "pairing": false },
+      "reply": { "app": "HariAI", "role": "satellite", "name": "Gaming PC", "protocol": [1, 2], "pairing": "closed" } },
+    { "name": "empty name uses hostname", "input": { "role": "standalone", "name": "   ", "pairing": false },
+      "reply": { "app": "HariAI", "role": "standalone", "name": "HOST-PC", "protocol": [1, 2], "pairing": "closed" } },
+    { "name": "name capped at 40", "input": { "role": "hub", "name": "0123456789012345678901234567890123456789ABCDEF", "pairing": false },
+      "reply": { "app": "HariAI", "role": "hub", "name": "0123456789012345678901234567890123456789", "protocol": [1, 2], "pairing": "closed" } },
+    { "name": "unknown role becomes standalone", "input": { "role": "boss", "name": "X", "pairing": false },
+      "reply": { "app": "HariAI", "role": "standalone", "name": "X", "protocol": [1, 2], "pairing": "closed" } }
+  ],
+  "addresses": [
+    { "addr": "100.64.0.1", "lanFallback": false, "ok": true },
+    { "addr": "100.127.255.254", "lanFallback": false, "ok": true },
+    { "addr": "100.63.255.255", "lanFallback": false, "ok": false },
+    { "addr": "100.128.0.1", "lanFallback": false, "ok": false },
+    { "addr": "fd7a:115c:a1e0::1", "lanFallback": false, "ok": true },
+    { "addr": "fd7a:115c:a1e1::1", "lanFallback": false, "ok": false },
+    { "addr": "mac-mini.tail1234.ts.net", "lanFallback": false, "ok": true },
+    { "addr": "evil.example.com", "lanFallback": false, "ok": false },
+    { "addr": "ts.net", "lanFallback": false, "ok": false },
+    { "addr": "192.168.1.20", "lanFallback": false, "ok": false },
+    { "addr": "192.168.1.20", "lanFallback": true, "ok": true },
+    { "addr": "8.8.8.8", "lanFallback": true, "ok": false }
+  ],
+  "rateLimit": { "max": 10, "windowSeconds": 60 }
+}
