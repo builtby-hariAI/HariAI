@@ -1,7 +1,8 @@
+# Built by Hari - MIT License
 """HariAI voice service ("Jarvis orb") - local speech-to-text and text-to-speech.
 
 Listens on http://127.0.0.1:48779 only. Started hidden (pythonw.exe) on demand by the PC Manager helper
-(add-on voice-server-snippet.ps1); exits by itself after 15 minutes without real use
+(add-on voice-server-snippet.ps1); exits by itself after 30 minutes without real use (--idle, default 1800 s)
 (/health polling does not count, so a page polling status never keeps it alive).
 Reuses the Voice Studio venv and models (nothing is downloaded, nothing leaves 127.0.0.1):
   speech-to-text : faster-whisper large-v3-turbo  (AI\\Voice\\Whisper)  CUDA int8_float16, CPU int8 fallback

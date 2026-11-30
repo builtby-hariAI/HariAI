@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # PC Manager add-on (HariAI life tracking): life tracking backend (PowerShell 5.1). Contract: life-os-spec.md (PC Manager docs)
 # Source of truth is the HariAI notes vault (Developer\{{AI_NAME}}). Nothing leaves 127.0.0.1.
 #

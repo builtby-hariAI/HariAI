@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 """Generic bank / credit card CSV importer.
 
 Finds the date, amount (or debit/credit) and description columns by header name, falling back to the column
@@ -190,7 +191,7 @@ def parse(path: Path) -> tuple[list[dict], dict]:
 
 
 def _key(row: dict) -> tuple:
-    return (row["date"], f"{float(row['amount']):.2f}", row["merchant"].lower(), row["account"].lower())
+    return (row.get("date") or "", f"{float(row.get('amount') or 0):.2f}", (row.get("merchant") or "").lower(), (row.get("account") or "").lower())
 
 
 def import_file(path: Path, vault: Path, dry_run: bool = False) -> dict:

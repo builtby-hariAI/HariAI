@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Built by Hari - MIT License -->
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
@@ -131,7 +132,7 @@ nav button.on{color:var(--acc)}
   </div>
 
   <div class="card" id="bqCard" hidden>
-    <h3>Brain Questions <span class="mute" id="learned"></span></h3>
+    <h3>Brain Questions <span class="mute" id="bqLearned"></span></h3>
     <div id="bqList"></div>
   </div>
 
@@ -397,7 +398,7 @@ nav button.on{color:var(--acc)}
   // ---------------- Brain Questions (only when the memory add-on is on)
   function memory(){api('/api/ai/memory/today').then(function(m){ls('mem',m);drawMem(m)}).catch(function(e){if(e.notReady||e.aiOff){$('bqCard').hidden=true;ls('mem',null)}})}
   function drawMem(m){if(!m||!m.ok){$('bqCard').hidden=true;return}
-    var qs=m.questions||[];$('learned').textContent=m.enabled&&m.count?'learned '+m.count+' today':'';
+    var qs=m.questions||[];$('bqLearned').textContent=m.enabled&&m.count?'learned '+m.count+' today':'';
     var L=$('bqList');if(document.activeElement&&L.contains(document.activeElement))return;  // never redraw under their thumb
     L.innerHTML='';
     if(!qs.length){$('bqCard').hidden=!m.count;L.appendChild(el('div','mute',m.count?'{{AI_NAME}} learned '+m.count+' things about you today. Review them in PC Manager.':'No open questions right now.'));return}

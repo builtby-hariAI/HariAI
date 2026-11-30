@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 """AI Voice Studio - local text-to-speech, voice cloning and speech-to-text.
 
 Runs entirely on this PC at http://127.0.0.1:7861 (no sign-in, nothing uploaded).

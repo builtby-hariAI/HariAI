@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # Registers the user task HariAI-Weekly (no admin): runs Run-Weekly.vbs hidden on the configured day/time
 # (settings ui "ai.weekly.time", default "Sun 19:00"), then every hour until the end of the next day,
 # with StartWhenAvailable (a PC that was off or asleep catches up). No logon trigger: nothing runs at sign-in.

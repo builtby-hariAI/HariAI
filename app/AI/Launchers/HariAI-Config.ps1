@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # HariAI-Config.ps1 - shared by the launchers (dot-source it). Reads the resolved settings that Install-AISuite.ps1
 # writes next to the launchers (hariai-config.json). Every value falls back to the default layout:
 #   AI root = the parent of this Launchers folder, Ollama = http://127.0.0.1:11434, ComfyUI = <AI root>\ComfyUI on :8188.

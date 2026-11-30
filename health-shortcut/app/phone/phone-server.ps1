@@ -1,4 +1,5 @@
-﻿# phone-server.ps1 - HariAI / PC Manager phone companion (Windows PowerShell 5.1, HttpListener).
+﻿# Built by Hari - MIT License
+# phone-server.ps1 - HariAI / PC Manager phone companion (Windows PowerShell 5.1, HttpListener).
 # Home Wi-Fi only: answers only while every connected network profile is Private (checked every 60 s).
 # Pairing: Pair-Phone.ps1 adds a one-time pairing code (hash + 10 min expiry) to keys.json and shows a QR.
 #   The phone opens /?p=<code>, the page swaps the code for a long random key (POST /api/pair) and keeps
@@ -124,15 +125,15 @@ function Test-HealthKey([string]$k) {
     $i = Read-HealthKeyInfo; return ($null -ne $i -and (Get-Sha256Hex $k) -eq "$($i.hash)")
 }
 # Shortcuts may send numbers as text ("8,421", "7.4 hr", "180 lb"): take the first number, invariant culture
-function ConvertTo-HealthNum($v) {
+function ConvertTo-HealthNum($v, [string]$k = '') {
     if ($null -eq $v) { return $null }
     if (Test-Num $v) { return [double]$v }
     if ($v -isnot [string] -or $v.Length -gt 40) { return 'bad' }
-    $hm = [regex]::Match($v, '(?i)^\s*(\d+(?:\.\d+)?)\s*h[a-z]*\s*,?\s*(\d+(?:\.\d+)?)\s*m')   # "7 h 30 min", "7hr 30m"
-    if ($hm.Success) { return [double]::Parse($hm.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) + [double]::Parse($hm.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture) / 60 }
-    $mo = [regex]::Match($v, '(?i)^\s*(\d+(?:\.\d+)?)\s*min')   # "450 min" -> hours (only sleep is ever sent in minutes)
-    if ($mo.Success) { return [double]::Parse($mo.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) / 60 }
-    $m = [regex]::Match(($v -replace '(?<=\d),(?=\d{3}\b)', ''), '-?\d+(\.\d+)?')
+    $hm = [regex]::Match($v, '(?i)^\s*([0-9]+(?:\.[0-9]+)?)\s*h[a-z]*\s*,?\s*([0-9]+(?:\.[0-9]+)?)\s*m')   # "7 h 30 min", "7hr 30m" (sleep only)
+    if ($k -eq 'sleep_hours' -and $hm.Success) { return [double]::Parse($hm.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) + [double]::Parse($hm.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture) / 60 }
+    $mo = [regex]::Match($v, '(?i)^\s*([0-9]+(?:\.[0-9]+)?)\s*min')   # "450 min" -> hours (only sleep is ever sent in minutes)
+    if ($k -eq 'sleep_hours' -and $mo.Success) { return [double]::Parse($mo.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) / 60 }
+    $m = [regex]::Match(($v -replace '(?<=[0-9]),(?=[0-9]{3}\b)', ''), '-?[0-9]+(\.[0-9]+)?')
     if (-not $m.Success) { if ($v.Trim() -eq '') { return $null }; return 'bad' }
     return [double]::Parse($m.Value, [Globalization.CultureInfo]::InvariantCulture)
 }
@@ -152,7 +153,7 @@ function ConvertTo-HealthPush($b) {
     $lim = @{ steps = @(0, 200000); sleep_hours = @(0, 24); weight_lb = @(50, 700); weight_kg = @(23, 317) }
     $vals = @{}
     foreach ($k in 'steps', 'sleep_hours', 'weight_lb', 'weight_kg') {
-        $n = ConvertTo-HealthNum $b.$k
+        $n = ConvertTo-HealthNum $b.$k $k
         if ($n -eq 'bad') { return @{ ok = $false; error = "$k must be a number" } }
         if ($null -eq $n) { continue }
         if ($n -lt $lim[$k][0] -or $n -gt $lim[$k][1]) { return @{ ok = $false; error = "$k is out of range" } }
@@ -316,7 +317,7 @@ function ConvertTo-LifeLog($b) {
     if ($b -isnot [Management.Automation.PSCustomObject]) { return @{ ok = $false; error = 'Nothing to log.' } }
     $o = [ordered]@{}
     foreach ($p in $b.PSObject.Properties) { if ($p.Name -notin 'date', 'set', 'habitsDone', 'append', 'ifVersion') { return @{ ok = $false; error = "Unknown field: $($p.Name)" } } }
-    if ($null -ne $b.date) { if ($b.date -isnot [string] -or $b.date -notmatch '^\d{4}-\d\d-\d\d$') { return @{ ok = $false; error = 'date must be YYYY-MM-DD' } }; $o.date = $b.date }
+    if ($null -ne $b.date) { if ($b.date -isnot [string] -or $b.date -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') { return @{ ok = $false; error = 'date must be YYYY-MM-DD' } }; $o.date = $b.date }
     if ($null -ne $b.set) {
         if ($b.set -isnot [Management.Automation.PSCustomObject]) { return @{ ok = $false; error = 'set must be an object' } }
         $s = [ordered]@{}
@@ -468,7 +469,6 @@ try { $tm = $listener.TimeoutManager; $tm.EntityBody = [TimeSpan]::FromSeconds(8
 try { $listener.Start() } catch { Write-Log "listener start failed (URL ACL missing? run Setup-PhoneAccess.ps1): $($_.Exception.Message)"; exit 3 }
 Write-Log "listening on port $Port (pid $PID)"
 try { $tm = $listener.TimeoutManager; $tm.EntityBody = [TimeSpan]::FromSeconds(8); $tm.HeaderWait = [TimeSpan]::FromSeconds(8); $tm.IdleConnection = [TimeSpan]::FromSeconds(10) } catch { Write-Log "timeouts after start: $($_.Exception.Message)" }
-# slow or half-sent requests cannot hold the single request loop for long
 
 Update-Profile; $lastCheck = Now
 Write-Log "network private=$($script:privateOk)"
@@ -557,14 +557,14 @@ try {
                     '/api/summary' { SendJson $c 200 (Get-Summary) }
                     '/api/life/today' {
                         $d = "$($q['date'])"
-                        if ($d -and $d -notmatch '^\d{4}-\d\d-\d\d$') { SendJson $c 400 @{ error = 'date must be YYYY-MM-DD' } }
+                        if ($d -and $d -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') { SendJson $c 400 @{ error = 'date must be YYYY-MM-DD' } }
                         elseif ($d) { Send-Proxied $c (Invoke-Helper 'GET' "life/today?date=$d") } else { Send-Proxied $c (Invoke-Helper 'GET' 'life/today') }
                     }
                     '/api/life/version' { Send-Proxied $c (Invoke-Helper 'GET' 'life/version' $null 3000) }
                     '/api/ai/status'    { Send-Proxied $c (Invoke-Helper 'GET' 'ai/status' $null 4000) }
                     '/api/ai/chat/poll' {
                         $pid2 = "$($q['id'])"; $from = "$($q['from'])"; if (-not $from) { $from = '0' }
-                        if ($pid2 -notmatch '^[0-9a-f]{16}$' -or $from -notmatch '^\d{1,7}$') { SendJson $c 400 @{ error = 'bad poll' } }
+                        if ($pid2 -notmatch '^[0-9a-f]{16}$' -or $from -notmatch '^[0-9]{1,7}$') { SendJson $c 400 @{ error = 'bad poll' } }
                         else { Send-Proxied $c (Invoke-Helper 'GET' "ai/chat/poll?id=$pid2&from=$from" $null 4000) }
                     }
                     '/api/ai/memory/today' { Send-Proxied $c (Invoke-Helper 'GET' 'ai/memory/today' $null 4000) }

@@ -1,3 +1,4 @@
+' Built by Hari - MIT License
 ' Starts the HariAI voice service hidden (no console window). Double-click safe: no-op if it already runs.
 Dim fso, sh, dir
 Set fso = CreateObject("Scripting.FileSystemObject")

@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 """Apple Health export (iPhone: Health > profile picture > Export All Health Data -> export.zip).
 
 Stream-parses export.xml with iterparse (exports can be several GB) and returns per-day values:

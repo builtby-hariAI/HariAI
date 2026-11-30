@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 """Spotify streaming history -> minutes of music per day.
 
 Reads the Extended streaming history (Streaming_History_Audio_*.json, fields ts + ms_played) and the older account

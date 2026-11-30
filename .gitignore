@@ -69,3 +69,6 @@ Thumbs.db
 desktop.ini
 .DS_Store
 .vscode/
+
+# local name list for tests\Scan-Secrets.ps1 (personal names to keep out of the repo)
+tests/name-list.txt

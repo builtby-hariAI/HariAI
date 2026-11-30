@@ -1,3 +1,5 @@
+# Built by Hari - MIT License
+
 <#
 .SYNOPSIS
     Removes what HariAI registered on this PC: its scheduled tasks and its desktop shortcuts. Your notes (the vault),

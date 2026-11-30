@@ -1,3 +1,4 @@
+// Built by Hari - MIT License
 /* HariAI: Life section for PC Manager (Today, Habits, Health, Money, Car, Career, Imports, Weekly).
    Talks only to the local helper (/api/life/*, contract in PC-Maintenance/life-os-spec.md). Fully offline.
    Snappy + live: every tab paints instantly from the last cached answer, then refreshes; while a Life view

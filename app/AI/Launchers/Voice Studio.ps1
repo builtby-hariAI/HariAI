@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # AI Voice Studio - one-click start. Opens http://127.0.0.1:7861, starting the app hidden if needed.
 # Paths come from hariai-config.json (see HariAI-Config.ps1); default: <AI root>\Voice.
 $ErrorActionPreference = 'SilentlyContinue'

@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # {{AI_NAME}}: one click into everything (runs hidden through "Start AI.vbs").
 #  1. Starts the local Ollama server hidden if it is not answering (127.0.0.1:11434), waits up to 20 s.
 #  2. Opens Obsidian on the {{AI_NAME}} vault (chat panel: Smart Second Brain). Falls back to VS Code if Obsidian is missing.

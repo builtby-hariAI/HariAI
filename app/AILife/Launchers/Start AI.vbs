@@ -1,3 +1,4 @@
+' Built by Hari - MIT License
 ' {{AI_NAME}}: one click, fully hidden. Starts local Ollama, opens Obsidian + VS Code on the vault, warms the model.
 ' Optional switches are passed through to the script: /nocode  /ollamaonly  /nowarm
 Dim sh, a, extra, i

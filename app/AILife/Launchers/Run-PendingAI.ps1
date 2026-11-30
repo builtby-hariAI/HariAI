@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # {{AI_NAME}}: runs the AI jobs that were postponed because the AI was off (weekly note, memory step).
 # HARD RULE (Hari): this script NEVER starts Ollama and NEVER loads a model. It is called only AFTER {{OWNER_PLAIN}} woke the AI
 # themselves (orb, Wake button, a chat message, the "{{AI_NAME}}" launcher, or opening Ollama). It does nothing unless a
@@ -5,17 +6,20 @@
 #
 # Markers (left by the two scheduled jobs when the AI was off):
 #   Developer - Hari\Tools\gift-modules\state\pending-memory.json   -> aichat-memory.ps1 -Mode Nightly
-#   AI\Life-Importers\weekly\state\pending-weekly.json              -> Write-WeeklyNote.ps1 -Week <marker week>
+#   <AI root>\Life-Importers\weekly\state\pending-weekly.json       -> Write-WeeklyNote.ps1 -Week <marker week>
 # Test switches: env HG_AI_ASSUME_UNLOADED=1 pretends nothing is loaded; -DryRun lists what it would run and runs nothing.
 param([switch]$DryRun, [int]$WaitSec = 180)
 $ErrorActionPreference = 'SilentlyContinue'
-$Dev = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # AI\Launchers -> AI -> Developer (second drive)
+$AIRoot = Split-Path -Parent $PSScriptRoot                     # <AI root>\Launchers -> <AI root> (honours a custom aiRoot)
+$Dev = Split-Path -Parent $AIRoot                              # <AI root> -> Developer (second drive)
 $MemMarker = Join-Path $Dev 'Developer - Hari\Tools\gift-modules\state\pending-memory.json'
-$WkMarker = Join-Path $Dev 'AI\Life-Importers\weekly\state\pending-weekly.json'
+$WkMarker = Join-Path $AIRoot 'Life-Importers\weekly\state\pending-weekly.json'
 $MemPs1 = Join-Path $Dev 'Developer - Hari\Tools\gift-modules\aichat-memory.ps1'
-$WkPs1 = Join-Path $Dev 'AI\Life-Importers\weekly\Write-WeeklyNote.ps1'
+$WkPs1 = Join-Path $AIRoot 'Life-Importers\weekly\Write-WeeklyNote.ps1'
 $Log = Join-Path $PSScriptRoot 'Run-PendingAI.log'
 $PsExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$OllamaPort = 11434   # from hariai-config.json when it is there (HariAI-Config.ps1 sits in the same folder)
+try { . (Join-Path $PSScriptRoot 'HariAI-Config.ps1'); if ((Get-HariAIConfig).OllamaUrl -match ':(\d+)$') { $OllamaPort = [int]$Matches[1] } } catch { }
 
 function Write-PLog([string]$m) {
     try {
@@ -47,9 +51,9 @@ function Test-ModelLoaded([string]$model) {
     if ($env:HG_AI_ASSUME_UNLOADED -eq '1') { return $false }
     try {
         $tc = New-Object System.Net.Sockets.TcpClient
-        $ok = $tc.BeginConnect('127.0.0.1', 11434, $null, $null).AsyncWaitHandle.WaitOne(300) -and $tc.Connected; $tc.Close()
+        $ok = $tc.BeginConnect('127.0.0.1', $OllamaPort, $null, $null).AsyncWaitHandle.WaitOne(300) -and $tc.Connected; $tc.Close()
         if (-not $ok) { return $false }
-        $r = Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/ps' -TimeoutSec 2 -UseBasicParsing
+        $r = Invoke-RestMethod -Uri "http://127.0.0.1:$OllamaPort/api/ps" -TimeoutSec 2 -UseBasicParsing
         return (@($r.models | Where-Object { $_.name -eq $model -or $_.model -eq $model }).Count -gt 0)
     } catch { return $false }
 }

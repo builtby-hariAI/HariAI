@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Cleanup pass (`docs/CLEANUP-NOTES.md`): fixes in the phone page, weekly note, pending-AI runner, importers and phone server.
+- `Built by Hari - MIT License` header in every source file.
+- Local tests: `tests\Run-Tests.ps1` (Python unittest, PowerShell parse, PSScriptAnalyzer, phone-server functions, secrets scan).
+- `docs/LEGACY-NAMES.md`: the old `HarisGift-*` names that stay, and the `HariAI-Memory` task note for the PC Manager port.
+
 ## 0.1.0 - 2026-11-30
 
 First public layout of HariAI (split out of a private, personalised build).

@@ -104,6 +104,15 @@ Everything stays on the PC. Your notes, imports, logs, tokens, phone keys and mo
 (see `.gitignore`). The Smart Second Brain Obsidian plugin is a third-party plugin and is not bundled; `00 Start Here`
 in the vault explains how to add it and point it at your local Ollama.
 
+## Tests
+
+```
+powershell -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
+```
+
+Runs everything locally: Python unit tests (made-up data only), PowerShell parse check, PSScriptAnalyzer, phone-server
+function tests and a secrets scan (uses gitleaks only if it is already installed). Nothing runs on GitHub.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). Downloaded components keep their own licenses: see [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).

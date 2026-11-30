@@ -1,4 +1,5 @@
-﻿# {{AI_NAME}} - Sunday "your week" note (Windows PowerShell 5.1, runs hidden from the HariAI-Weekly task).
+﻿# Built by Hari - MIT License
+# {{AI_NAME}} - Sunday "your week" note (Windows PowerShell 5.1, runs hidden from the HariAI-Weekly task).
 # Gathers the week's life properties (daily notes), PC Manager's PC data (gaming session totals, temps, crashes; no
 # game titles), money and car entries, asks the local model (Ollama on 127.0.0.1 only) for a short chill-friend
 # recap, and writes <vault>\05 Daily\Weekly\YYYY-Www.md. Nothing leaves this PC.
@@ -7,7 +8,7 @@
 # "Sun 19:00") until the end of the next day; exits quietly if the note already exists, if "ai.weekly.enabled" is
 # false, or (with "ai.weekly.skipWhenGaming", default true) while a game/fullscreen app or Game Mode is active (Game Mode
 # stays on until {{OWNER_PLAIN}} presses Restore, no time window; a gaming skip leaves a pending marker). The task repeats hourly in that window
-# and also runs at logon, so a skipped or missed run is retried.
+# (StartWhenAvailable catches up a missed run; there is no logon trigger), so a skipped or missed run is retried.
 # Ollama: NEVER started or loaded by this script (hard rule). Not on -> pending marker + quiet exit; Run-PendingAI.ps1 retries when {{OWNER_PLAIN}} wakes the AI.
 #
 #   -DryRun   print the prompt, call no model, write nothing
@@ -122,7 +123,7 @@ public static class HGWeeklyFg {
     } catch { }
     $why
 }
-if (-not $Force -and -not $DryRun) {
+if (-not $Force -and -not $DryRun -and -not ($skipGaming -is [bool] -and -not $skipGaming)) {
     $g = @(Test-WGaming)
     if ($g.Count) {
         try {
@@ -140,7 +141,6 @@ function Get-WApi([string]$path) {
     if (-not $tok) { return $null }
     try { Invoke-RestMethod -Uri "http://127.0.0.1:48777/api/$path" -Headers @{ 'X-HG-Token' = $tok } -TimeoutSec 20 } catch { $null }
 }
-$dayNames = New-Object System.Collections.ArrayList
 $rows = New-Object System.Collections.ArrayList
 $habits = @(Get-HGLifeHabits)
 for ($d = $monday; $d -le $end; $d = $d.AddDays(1)) {
@@ -154,7 +154,6 @@ $inWeek = @($sess | Where-Object { $_ -and $_.start } | Where-Object { $t = [Dat
 $gMin = [Math]::Round(($inWeek | Measure-Object -Property durationMin -Sum).Sum)
 $gLong = [Math]::Round(($inWeek | Measure-Object -Property durationMin -Maximum).Maximum)
 $cpuMax = ($inWeek | Measure-Object -Property cpuTempMax -Maximum).Maximum; $gpuMax = ($inWeek | Measure-Object -Property gpuTempMax -Maximum).Maximum
-$cpuAvg = ($inWeek | Measure-Object -Property cpuTempAvg -Average).Average; $gpuAvg = ($inWeek | Measure-Object -Property gpuTempAvg -Average).Average
 $crashes = @(); $cr = Get-WApi 'crashes'
 $clist = if ($cr -and $cr.crashes) { @($cr.crashes) } else { $ix = Read-HGJsonFile (Join-Path (Get-HGTelePath 'crashes') 'index.json'); if ($ix -and $ix.crashes) { @($ix.crashes) } elseif ($ix) { @($ix) } else { @() } }
 foreach ($c in $clist) { $t = [DateTimeOffset]::MinValue; if ($c.time -and [DateTimeOffset]::TryParse("$($c.time)", $Inv, [Globalization.DateTimeStyles]::None, [ref]$t) -and $t.LocalDateTime -ge $from -and $t.LocalDateTime -lt $to) { $crashes += $(if ($c.likelyCause) { "$($c.likelyCause)" } elseif ($c.type) { "$($c.type)" } else { 'crash' }) } }

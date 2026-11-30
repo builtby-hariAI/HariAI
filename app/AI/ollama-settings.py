@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 """Set the Ollama desktop app's own settings (Ollama must be stopped): models folder, this PC only, cloud and web search off.
 Backs up db.sqlite first. Usage: python -I ollama-settings.py <models_dir> <backup_dir>"""
 import datetime
@@ -7,7 +8,7 @@ import sqlite3
 import sys
 
 models, bdir = sys.argv[1], sys.argv[2]
-db = os.path.join(os.environ["LOCALAPPDATA"], "Ollama", "db.sqlite")
+db = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Ollama", "db.sqlite")
 if not os.path.exists(db):
     print("Ollama settings db not found yet (open the Ollama app once, then run the installer again).")
     sys.exit(0)

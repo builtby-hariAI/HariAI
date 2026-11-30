@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # Starts the HariAI voice service (voice_service.py) hidden: venv pythonw.exe, no window.
 # No-op if it already listens on 127.0.0.1:48779 (the service itself is single-instance too).
 # Usually the PC Manager helper starts it (POST /api/voice/start); this is for manual use / start-voice-service.vbs.

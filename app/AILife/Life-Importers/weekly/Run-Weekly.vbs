@@ -1,3 +1,4 @@
+' Built by Hari - MIT License
 ' Starts Write-WeeklyNote.ps1 with no window (used by the HariAI-Weekly scheduled task).
 Dim sh, fso, ps1
 Set sh = CreateObject("WScript.Shell")

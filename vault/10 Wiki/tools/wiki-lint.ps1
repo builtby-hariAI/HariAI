@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # wiki-lint.ps1: offline health check for the AI wiki (Karpathy "lint" pass).
 # Lists broken [[links]], orphan wiki pages and pages missing from index.md,
 # then writes "10 Wiki\lint-report.md" for you and your local AI to read.

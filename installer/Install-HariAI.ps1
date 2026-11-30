@@ -1,3 +1,5 @@
+# Built by Hari - MIT License
+
 <#
 .SYNOPSIS
     Installs the HariAI "life" part on its own (no PC Manager needed): the Obsidian vault (second brain), the

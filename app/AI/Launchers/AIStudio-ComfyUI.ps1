@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # AI Studio (ComfyUI) one-click launcher.
 # If ComfyUI already answers on 127.0.0.1 -> just open the browser.
 # Otherwise start it hidden (log: <ComfyUI>\comfyui.log), wait for the port, then open the browser.

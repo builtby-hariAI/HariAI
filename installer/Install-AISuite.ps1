@@ -1,3 +1,5 @@
+# Built by Hari - MIT License
+
 <#
 .SYNOPSIS
     Installs the local AI suite: Ollama (AI Chat), ComfyUI (AI Studio: pictures, video, songs) and Voice Studio
@@ -75,7 +77,6 @@ if (-not (Test-LocalUrl $ComfyUrl)) { throw "config comfyui.url must be http://1
 if (-not $UseExisting -and "$(Get-CfgValue 'useExisting' $false)" -match '^(?i:true|1|yes)$') { $UseExisting = [switch]$true }
 
 $AI   = "$(Get-CfgValue 'aiRoot' (Join-Path $UserHome 'Developer\AI'))".TrimEnd('\')
-$DL   = Join-Path $AI 'Cache\downloads'
 $Bak  = Join-Path $AI ("Backups\install-" + (Get-Date -Format 'yyyyMMdd_HHmmss'))
 $Log  = Join-Path $AI ("install-ai-" + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.log')
 $GB   = 1GB

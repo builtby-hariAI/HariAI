@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 """Daily notes: YAML front matter read/merge that keeps every untouched line and the note body byte-identical.
 
 Same rules as the PC Manager helper (life-server-snippet.ps1): simple values only (numbers, text, true/false, short lists),
@@ -53,6 +54,8 @@ BACKUP_KEEP = 40
 
 def _recycle(p: Path) -> None:
     """Send a file to the Recycle Bin (SHFileOperation), never a permanent delete."""
+    if os.name != "nt":
+        raise OSError("the Recycle Bin is Windows only; old backups are kept")
     from ctypes import wintypes
 
     class _FileOp(ctypes.Structure):

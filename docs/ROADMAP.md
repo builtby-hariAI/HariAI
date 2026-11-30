@@ -8,9 +8,9 @@ Rough order, not promises. The house rules (AI never turns on by itself, nothing
 - **Hook up to existing Ollama / ComfyUI**: `-UseExisting` and `config.json` landed in 0.1.0. Next: read the model
   list from the running Ollama (`/api/tags`) and offer to map slots to models already there; detect ComfyUI custom
   model folders from its `extra_model_paths.yaml`.
-- **Tests**: Pester tests for the installers (`-WhatIf` plans, config parsing, `-UseExisting` detection), pytest for
-  the life importers (bank CSV detection, Apple Health, Spotify, health push, note writer), a phone-server function
-  test from `health-shortcut\qa`. Run them in CI on a Windows runner.
+- **Tests**: Python unit tests, PowerShell parse + PSScriptAnalyzer, phone-server function tests and a local
+  secrets scan landed (`tests\Run-Tests.ps1`, nothing runs on GitHub). Next: Pester tests for the installers (`-WhatIf`
+  plans, config parsing, `-UseExisting` detection).
 - **Auto-update from GitHub Releases**: check the latest release only when the user asks (no background polling),
   show the changelog, verify the release hash, keep a backup and a one-click rollback.
 - **Faster page loading**: cache the vault index, lazy-load the Life cards, prebuild the chat page.

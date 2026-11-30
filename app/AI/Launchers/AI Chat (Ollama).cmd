@@ -1,4 +1,5 @@
 @echo off
+rem Built by Hari - MIT License
 rem One-click: starts the Ollama server (127.0.0.1:11434) and opens the Ollama chat window.
 rem Models: <AI root>\Ollama\Models (the folder above this Launchers folder), unless OLLAMA_MODELS is already set.
 rem Ollama: a portable copy in <AI root>\Ollama\Program wins, else the normal per-user install.

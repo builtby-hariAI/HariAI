@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 """Phone health pushes (offline, standard library only).
 
 The iPhone Shortcut posts daily numbers to the phone server, which writes one small file per push:

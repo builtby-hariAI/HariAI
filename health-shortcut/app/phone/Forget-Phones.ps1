@@ -1,3 +1,4 @@
+# Built by Hari - MIT License
 # Forget-Phones.ps1 - unpairs every phone: clears keys.json, stops and disables the HariAI-Phone task
 # (and the legacy HarisGift-Phone task from older installs).
 $ErrorActionPreference = 'Continue'
@@ -12,6 +13,6 @@ foreach ($tn in @('HariAI-Phone', 'HarisGift-Phone')) {   # current name, then t
     if ($t) { Stop-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue; Disable-ScheduledTask -TaskName $tn | Out-Null }
 }
 # stop a server that was started another way
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*phone-server*.ps1*' } |
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" | Where-Object { $_.CommandLine -like '*phone-server*.ps1*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 [ordered]@{ ok = $true; message = 'All phones forgotten. Phone access is off until you pair again.' } | ConvertTo-Json -Compress
