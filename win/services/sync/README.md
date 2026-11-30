@@ -20,3 +20,13 @@ A tailnet can hold other people's devices, so WireGuard is not the trust boundar
 - Settings: per-key last-writer-wins, only allowlisted keys, and names matching token/secret/key/log/model/path are refused regardless.
 
 Tests: `node --test services/sync/test/sync.test.js services/sync/test/tailscale.test.js`
+
+## Roles, deletes, home brain (feat/win-sync-roles)
+
+- Roles (`roles.js`): hub or satellite, from LOCAL records only (this device's setting, the role the person recorded for each peer when pairing: `peerRole` on `openPairing`/`pairWith`). No message carries a role.
+- Wire format is spec 1, as the Swift side speaks it: `offer`/`reply`/`want`/`file`/`end`, `caps`/`caps-r`, `brain-req`/`brain-evt`/`brain-cancel`. `extensions: true` (Swift `Config.extensions`) adds tombstones (`tombs`, 90 days, Trash, 500 per message), `wipe`, `unpair`, `ok`, `refused`.
+- Wipe: obeyed only by a satellite, only from the peer recorded as hub, only after `confirmWipe()` says yes; files go to the system Trash (`trasher`) or `<sync>/trash/wipe/<ms>/`.
+- A missing notes folder never creates tombstones; mass deletes are held back. LAN mode binds the private address only and drops other sources.
+- `keychain.js`: DPAPI on Windows (or Electron safeStorage), macOS Keychain, else owner-only file.
+- `hlc.js`: hybrid logical clock and version vectors, vectors only (not on the wire yet).
+- Vectors for Swift: `node services/sync/tools/gen-vectors.js` writes `apple/Packages/HariAICore/Tests/HariAICoreTests/Vectors/*.json`; `test/cross-language.test.js` fails when they drift.

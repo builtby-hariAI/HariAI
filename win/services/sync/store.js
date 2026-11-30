@@ -1,7 +1,8 @@
 // Built by Hari - MIT License
 'use strict';
 // Device identity, paired peers and per-peer sync base state, kept in <dataDir>/sync/.
-// peers.json holds pair keys: it is written with owner-only permissions and never synced.
+// Pair keys live in the OS keychain adapter when one works (see keychain.js); otherwise peers.json
+// holds them, written with owner-only permissions. peers.json is never synced.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -14,8 +15,11 @@ function restrict(file) {
   } catch { /* best effort */ }
 }
 
+const ACCOUNT = (id) => `pair:${id}`;
+
 class Store {
-  constructor(dataDir, deviceName) {
+  constructor(dataDir, deviceName, { keychain = null } = {}) {
+    this.keychain = keychain;
     this.dir = path.join(dataDir, 'sync');
     fs.mkdirSync(this.dir, { recursive: true });
     this.file = path.join(this.dir, 'peers.json');
@@ -25,19 +29,58 @@ class Store {
       this.data.self = { id, name: deviceName || `HariAI-${id.slice(0, 4)}` };
       this._save();
     } else if (deviceName && deviceName !== this.data.self.name) { this.data.self.name = deviceName; this._save(); }
+    if (!this.data.role) { this.data.role = { setting: 'auto', auto: 'hub' }; this._save(); }
+    this._migrateKeys();
   }
+  // Move any plain-file pair keys into the keychain once one is available.
+  _migrateKeys() {
+    if (!this.keychain) return;
+    let changed = false;
+    for (const p of Object.values(this.data.peers)) {
+      if (p.pairKey && this._toKeychain(p.id, p.pairKey)) { delete p.pairKey; changed = true; }
+    }
+    if (changed) this._save();
+  }
+  _toKeychain(id, key) {
+    try { this.keychain.set(ACCOUNT(id), key); return this.keychain.get(ACCOUNT(id)) === key; } catch { return false; }
+  }
+  _pairKey(p) {
+    if (p.pairKey) return p.pairKey;
+    if (!this.keychain) return null;
+    try { return this.keychain.get(ACCOUNT(p.id)); } catch { return null; }
+  }
+  get keyStorage() { return this.keychain ? this.keychain.name : 'file'; }
   _load() { try { return JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { return { self: null, peers: {} }; } }
   _save() {
     fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
     restrict(this.file);
   }
   get self() { return this.data.self; }
-  listPeers() { return Object.values(this.data.peers).map((p) => ({ id: p.id, name: p.name, host: p.host || null, port: p.port || null, pairedAt: p.pairedAt, lastSync: p.lastSync || null })); }
-  getPeer(id) { return this.data.peers[id] || null; }
-  addPeer(p) { this.data.peers[p.id] = { ...this.data.peers[p.id], ...p }; this._save(); }
+  // Peers with a queued wipe/unpair notice are hidden: they are no longer paired, we only keep the key to deliver it.
+  listPeers() {
+    return Object.values(this.data.peers).filter((p) => !p.pending).map((p) => ({ id: p.id, name: p.name, host: p.host || null, port: p.port || null,
+      pairedAt: p.pairedAt, lastSync: p.lastSync || null, role: p.role || null, capabilities: p.caps || [] }));
+  }
+  // Returns the peer record with its pair key resolved (from the keychain or the file).
+  getPeer(id) {
+    const p = this.data.peers[id];
+    return p ? { ...p, pairKey: this._pairKey(p) } : null;
+  }
+  addPeer(p) {
+    const { pairKey, ...rest } = p;
+    const cur = { ...this.data.peers[p.id], ...rest };
+    if (pairKey) { if (this.keychain && this._toKeychain(p.id, pairKey)) delete cur.pairKey; else cur.pairKey = pairKey; }
+    this.data.peers[p.id] = cur; this._save();
+  }
+  setPending(id, kind) { if (this.data.peers[id]) { this.data.peers[id].pending = kind; this._save(); } }
+  pending() { return Object.keys(this.data.peers).filter((id) => this.data.peers[id].pending).map((id) => this.getPeer(id)); }
   touchPeer(id, patch) { if (this.data.peers[id]) { Object.assign(this.data.peers[id], patch); this._save(); } }
   // Unpair + forget: removes the key and the sync base state for that peer.
-  removePeer(id) { delete this.data.peers[id]; this._save(); try { fs.unlinkSync(this._baseFile(id)); } catch { /* none */ } }
+  removePeer(id) {
+    delete this.data.peers[id]; this._save();
+    if (this.keychain) { try { this.keychain.delete(ACCOUNT(id)); } catch { /* best effort */ } }
+    try { fs.unlinkSync(this._baseFile(id)); } catch { /* none */ }
+  }
   forgetAll() {
     for (const id of Object.keys(this.data.peers)) this.removePeer(id);
     this.data = { self: null, peers: {} };

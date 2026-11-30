@@ -1,0 +1,353 @@
+{
+  "spec": 1,
+  "note": "Messages recorded from real Node sessions, in send order, before encryption. extensions=false is exactly spec 1.",
+  "forbiddenKeys": {
+    "offer": [
+      "role",
+      "caps",
+      "sens"
+    ],
+    "reply": [
+      "role",
+      "caps",
+      "sens"
+    ],
+    "pair-ok": [
+      "role"
+    ]
+  },
+  "scenarios": {
+    "sync_spec1": [
+      {
+        "t": "offer",
+        "memory": "",
+        "manifest": {},
+        "settings": {
+          "theme": {
+            "value": "dark",
+            "updatedAt": 1700000000000
+          }
+        }
+      },
+      {
+        "t": "reply",
+        "memory": "- likes tea (source: owner, date: 2026-11-01)\n",
+        "manifest": {
+          "a.md": {
+            "h": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            "m": 1800000000000,
+            "s": 5
+          }
+        },
+        "settings": {
+          "theme": {
+            "value": "dark",
+            "updatedAt": 1700000000000
+          }
+        },
+        "want": []
+      },
+      {
+        "t": "want",
+        "paths": [
+          "a.md"
+        ]
+      },
+      {
+        "t": "end"
+      },
+      {
+        "t": "file",
+        "path": "a.md",
+        "m": 1800000000000,
+        "data": "aGVsbG8="
+      },
+      {
+        "t": "end"
+      }
+    ],
+    "sync_extensions": [
+      {
+        "t": "offer",
+        "memory": "",
+        "manifest": {},
+        "settings": {
+          "theme": {
+            "value": "dark",
+            "updatedAt": 1700000000000
+          }
+        },
+        "tombs": {
+          "notes": {},
+          "memory": {}
+        }
+      },
+      {
+        "t": "reply",
+        "memory": "- likes tea (source: owner, date: 2026-11-01)\n",
+        "manifest": {
+          "a.md": {
+            "h": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            "m": 1800000000000,
+            "s": 5
+          }
+        },
+        "settings": {
+          "theme": {
+            "value": "dark",
+            "updatedAt": 1700000000000
+          }
+        },
+        "want": [],
+        "tombs": {
+          "notes": {},
+          "memory": {}
+        }
+      },
+      {
+        "t": "want",
+        "paths": [
+          "a.md"
+        ]
+      },
+      {
+        "t": "end"
+      },
+      {
+        "t": "file",
+        "path": "a.md",
+        "m": 1800000000000,
+        "data": "aGVsbG8="
+      },
+      {
+        "t": "end"
+      }
+    ],
+    "sync_extensions_tombstone": [
+      {
+        "t": "offer",
+        "memory": "- likes tea (source: owner, date: 2026-11-01)\n",
+        "manifest": {
+          "a.md": {
+            "h": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            "m": 1800000000000,
+            "s": 5
+          }
+        },
+        "settings": {
+          "theme": {
+            "value": "dark",
+            "updatedAt": 1700000000000
+          }
+        },
+        "tombs": {
+          "notes": {},
+          "memory": {}
+        }
+      },
+      {
+        "t": "reply",
+        "memory": "- likes tea (source: owner, date: 2026-11-01)\n",
+        "manifest": {},
+        "settings": {
+          "theme": {
+            "value": "dark",
+            "updatedAt": 1700000000000
+          }
+        },
+        "want": [],
+        "tombs": {
+          "notes": {
+            "a.md": {
+              "d": 1800000005000,
+              "r": 0,
+              "h": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+            }
+          },
+          "memory": {}
+        }
+      },
+      {
+        "t": "want",
+        "paths": []
+      },
+      {
+        "t": "end"
+      },
+      {
+        "t": "end"
+      },
+      {
+        "t": "offer",
+        "memory": "- likes tea (source: owner, date: 2026-11-01)\n",
+        "manifest": {},
+        "settings": {
+          "theme": {
+            "value": "dark",
+            "updatedAt": 1700000000000
+          }
+        },
+        "tombs": {
+          "notes": {
+            "a.md": {
+              "d": 1800000005000,
+              "r": 0,
+              "h": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+            }
+          },
+          "memory": {}
+        }
+      },
+      {
+        "t": "reply",
+        "memory": "- likes tea (source: owner, date: 2026-11-01)\n",
+        "manifest": {},
+        "settings": {
+          "theme": {
+            "value": "dark",
+            "updatedAt": 1700000000000
+          }
+        },
+        "want": [],
+        "tombs": {
+          "notes": {
+            "a.md": {
+              "d": 1800000005000,
+              "r": 0,
+              "h": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+            }
+          },
+          "memory": {}
+        }
+      },
+      {
+        "t": "want",
+        "paths": []
+      },
+      {
+        "t": "end"
+      },
+      {
+        "t": "end"
+      }
+    ],
+    "caps": [
+      {
+        "t": "caps"
+      },
+      {
+        "t": "caps-r",
+        "spec": 1,
+        "role": "hub",
+        "app_version": "0.1.0",
+        "brain": {
+          "serving": true,
+          "models": [],
+          "busy": false
+        },
+        "game_mode": false,
+        "features": [
+          "memory",
+          "notes",
+          "settings",
+          "brain",
+          "voice"
+        ]
+      }
+    ],
+    "brain": [
+      {
+        "t": "brain-req",
+        "id": "r1",
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ],
+        "max_tokens": 256,
+        "stream": true,
+        "system": "be brief"
+      },
+      {
+        "t": "brain-evt",
+        "id": "r1",
+        "ev": "start"
+      },
+      {
+        "t": "brain-evt",
+        "id": "r1",
+        "ev": "delta",
+        "text": "one "
+      },
+      {
+        "t": "brain-evt",
+        "id": "r1",
+        "ev": "delta",
+        "text": "two"
+      },
+      {
+        "t": "brain-evt",
+        "id": "r1",
+        "ev": "stop",
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 2
+        }
+      }
+    ],
+    "caps_game_mode": [
+      {
+        "t": "caps"
+      },
+      {
+        "t": "caps-r",
+        "spec": 1,
+        "role": "hub",
+        "app_version": "0.1.0",
+        "brain": {
+          "serving": false,
+          "models": [],
+          "busy": false
+        },
+        "game_mode": true,
+        "features": [
+          "memory",
+          "notes",
+          "settings",
+          "brain"
+        ]
+      }
+    ],
+    "brain_game_mode": [
+      {
+        "t": "brain-req",
+        "id": "r2",
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ],
+        "max_tokens": 1024,
+        "stream": true
+      },
+      {
+        "t": "brain-evt",
+        "id": "r2",
+        "ev": "error",
+        "code": "game_mode",
+        "message": "The computer is in Game Mode. Try again when the game is closed."
+      }
+    ],
+    "wipe": [
+      {
+        "t": "wipe"
+      },
+      {
+        "t": "ok"
+      }
+    ]
+  }
+}

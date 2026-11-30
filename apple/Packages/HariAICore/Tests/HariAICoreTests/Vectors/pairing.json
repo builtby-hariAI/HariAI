@@ -1,0 +1,15 @@
+{
+  "spec": 1,
+  "description": "Commit-then-reveal pairing. The initiator commits first, the responder reveals its share next, then the initiator reveals. Order of plaintext messages: pair-commit (I) -> pair-r (R) -> pair-i (I). The responder verifies sha256(eph_I || n_I) == c before it uses the share. Each pairing window allows exactly one attempt. SAS = first 6 digits of the transcript hash; both people type the digits shown on the OTHER device.",
+  "order": [
+    "pair-commit",
+    "pair-r",
+    "pair-i"
+  ],
+  "commit": {
+    "ephI": "07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c",
+    "nI": "0708090a0b0c0d0e0f10111213141516",
+    "c": "68d4eb08f6492e26c91491a95dde50de19cb3954c56a678438e3e69ba02e8e75"
+  },
+  "commitInput": "eph_I (32 bytes) || n_I (16 bytes), hashed with sha256, base64 in the pair-commit field \"c\""
+}
