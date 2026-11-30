@@ -28,9 +28,12 @@ final class IOSServices: ObservableObject {
         chat = ChatViewModel(runner: runner)
 
         let credentials = SecretHubCredentials(secrets: app.secrets)
-        // Hub bearer token: comes with pairing once the kit spec adds it. Until then NoTokenSource keeps the interface honest.
-        let service = SyncDeviceService(app: app, credentials: credentials, tokens: NoTokenSource())
-        devices = DevicesViewModel(service: service, control: HTTPHubControl(credentials: credentials))
+        // Hub bearer token: a separate 6-digit pairing with the hub's HTTP API (Devices > Set up control), stored in the Keychain.
+        let service = SyncDeviceService(app: app, credentials: credentials)
+        let pairer = HubControlPairer(credentials: credentials, deviceName: UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") { [weak app] id in
+            await MainActor.run { app?.peers.first { $0.id == id }?.host }
+        }
+        devices = DevicesViewModel(service: service, control: HTTPHubControl(credentials: credentials), controlPairing: pairer)
 
         capture = QuickCaptureViewModel(notes: NotesStoreSink(store: app.notes), reminders: NotificationReminders())
         // Nearby/Taildrop arrives with the Nearby module; the stub keeps the screen honest until then.

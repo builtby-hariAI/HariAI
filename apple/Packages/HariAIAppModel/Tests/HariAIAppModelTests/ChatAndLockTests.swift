@@ -176,6 +176,16 @@ final class AppLockModelTests: XCTestCase {
         XCTAssertNotNil(lock.warning)
     }
 
+    func testClockSetBackDoesNotExtendTheGracePeriod() async {
+        let clock = Clock(t0)
+        let lock = makeLock(FakeAuth(), clock: clock)
+        _ = await lock.enable()
+        lock.sceneEnteredBackground()
+        clock.date = clock.date.addingTimeInterval(-3600)     // the owner (or an attacker) sets the clock back
+        lock.sceneBecameActive()
+        XCTAssertTrue(lock.isLocked)
+    }
+
     func testOffByDefaultAndNoShield() {
         let lock = makeLock(FakeAuth())
         XCTAssertFalse(lock.isEnabled)

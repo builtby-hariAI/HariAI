@@ -94,6 +94,13 @@ public struct StatTile: Equatable, Identifiable, Sendable {
     public var level: TempLevel
 }
 
+/// Pairs this phone with a hub's HTTP control API (the bearer token for /api/*). Two steps, like the sync pairing:
+/// `begin` returns the 6 digits to show on the phone; `finish` takes the digits the hub shows.
+public protocol HubControlPairing: Sendable {
+    func begin(peerID: String) async throws -> String
+    func finish(peerID: String, typed: String) async throws
+}
+
 @MainActor
 public final class DevicesViewModel: ViewModel {
     public private(set) var devicesOn = false { willSet { changed() } }
@@ -108,13 +115,68 @@ public final class DevicesViewModel: ViewModel {
     public private(set) var gameModeBusy = false { willSet { changed() } }
     public private(set) var lastStatsAt: Date? { willSet { changed() } }
 
+    /// Set while a control pairing waits for the hub's digits: show these on the phone and ask for the hub's.
+    public private(set) var controlDigits: String? { willSet { changed() } }
+    public var controlTyped = "" { willSet { changed() } }
+    public private(set) var isControlPairing = false { willSet { changed() } }
+
     private let service: DeviceService
     private let control: HubControl
+    private let controlPairing: HubControlPairing?
     private let now: @Sendable () -> Date
 
-    public init(service: DeviceService, control: HubControl, now: @escaping @Sendable () -> Date = { Date() }) {
-        self.service = service; self.control = control; self.now = now
+    public init(service: DeviceService, control: HubControl, controlPairing: HubControlPairing? = nil,
+                now: @escaping @Sendable () -> Date = { Date() }) {
+        self.service = service; self.control = control; self.controlPairing = controlPairing; self.now = now
         super.init()
+    }
+
+    /// True when the status error means this phone has no hub token yet: the screen offers "Set up control".
+    public var needsControlSetup: Bool { statsError == Self.controlMessage(HubControlFailure.noControlToken, peer: selectedPeer?.name) && controlPairing != nil }
+
+    // MARK: control pairing (hub bearer token)
+
+    public func beginControlPairing() async {
+        guard let id = selectedPeerID, let pairing = controlPairing, !isControlPairing else { return }
+        isControlPairing = true
+        controlTyped = ""
+        do {
+            controlDigits = try await pairing.begin(peerID: id)
+            status = "Type these digits on \(selectedPeer?.name ?? "the computer"), then type the digits it shows here."
+        } catch {
+            isControlPairing = false
+            controlDigits = nil
+            status = Self.controlPairingMessage(error, peer: selectedPeer?.name)
+        }
+    }
+
+    public func finishControlPairing() async {
+        guard let id = selectedPeerID, let pairing = controlPairing, isControlPairing, controlDigits != nil,
+              let typed = PairInput.normalizedCode(controlTyped) else { status = "The code is 6 digits."; return }
+        do {
+            try await pairing.finish(peerID: id, typed: typed)
+            status = "Control is set up for \(selectedPeer?.name ?? "that computer")."
+            statsError = nil
+            controlDigits = nil; controlTyped = ""; isControlPairing = false
+            await refreshStats()
+        } catch {
+            controlDigits = nil; controlTyped = ""; isControlPairing = false     // the digits are single use
+            status = Self.controlPairingMessage(error, peer: selectedPeer?.name)
+        }
+    }
+
+    public func cancelControlPairing() { controlDigits = nil; controlTyped = ""; isControlPairing = false }
+
+    static func controlPairingMessage(_ error: Error, peer: String?) -> String {
+        let who = peer ?? "the computer"
+        switch error as? HubPairingError {
+        case .unreachable?: return "I could not reach \(who). Is it on, with HariAI open, and on Tailscale?"
+        case .closed?: return "\(who) is not waiting to pair. On it, open Devices and choose Pair a device first."
+        case .wrongDigits?: return "The digits did not match. Try again."
+        case .tooManyTries?: return "Too many tries. Wait a minute and try again."
+        case .notThisDevice?: return "This device isn't the paired one: Tailscale does not name this phone to \(who)."
+        default: return "That did not work. Try again."
+        }
     }
 
     public var canPair: Bool { devicesOn && !isPairing && PairInput.cleanHost(host) != nil && PairInput.normalizedCode(code) != nil }

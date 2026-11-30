@@ -54,10 +54,9 @@ struct NotificationReminders: ReminderScheduler {
 final class SyncDeviceService: DeviceService, @unchecked Sendable {
     private let app: AppModel
     private let credentials: HubCredentialStore
-    private let tokens: HubTokenSource
 
-    init(app: AppModel, credentials: HubCredentialStore, tokens: HubTokenSource) {
-        self.app = app; self.credentials = credentials; self.tokens = tokens
+    init(app: AppModel, credentials: HubCredentialStore) {
+        self.app = app; self.credentials = credentials
     }
 
     var isEnabled: Bool { get async { await MainActor.run { app.settings.values.devicesEnabled } } }
@@ -74,7 +73,6 @@ final class SyncDeviceService: DeviceService, @unchecked Sendable {
     func pair(host: String, code: String) async throws -> PeerRecord {
         guard let s = await service() else { throw SyncError.disabled }
         let peer = try await s.pair(host: host, promptCode: { code })
-        if let ep = await tokens.endpoint(afterPairingWith: peer, host: host) { credentials.save(peerID: peer.id, endpoint: ep) }
         await app.refreshPeers()
         return peer
     }

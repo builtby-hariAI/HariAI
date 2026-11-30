@@ -2,6 +2,7 @@
 #if os(iOS)
 import SwiftUI
 import UniformTypeIdentifiers
+import HariAICore
 import HariAIAppModel
 
 /// Send files to another device. Files come from the in-app picker or "Open in HariAI" (the share-sheet extension
@@ -72,7 +73,7 @@ struct SendScreen: View {
     private static func text(_ p: SendProgress) -> String {
         switch p {
         case .waitingForAccept: return "Waiting for the other device to accept..."
-        case .sending(let f): return "Sending \(Int(f * 100))%"
+        case .sending(let f): return "Sending \(SafeInt.clamped(f * 100, in: 0...100, rule: .towardZero))%"
         case .done: return "Done."
         case .declined: return "Declined."
         }

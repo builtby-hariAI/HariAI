@@ -33,6 +33,14 @@ public enum LayoutMode: Equatable, Sendable {
 
     /// Same 700 pt breakpoint as the Mac/iPad RootView.
     public static func forWidth(_ points: Double) -> LayoutMode { points < 700 ? .compact : .split }
+
+    /// The layout the screen should use. The size class is the primary signal: an iPhone Pro Max in landscape is about
+    /// 932 pt wide but still has a compact horizontal size class, and must keep the tab bar. Width is only the fallback
+    /// when the environment gives no size class.
+    public static func forSizeClass(regularWidth: Bool?, width: Double) -> LayoutMode {
+        if let regularWidth { return regularWidth ? .split : .compact }
+        return forWidth(width)
+    }
 }
 
 /// What the app was asked to do from outside: the Action button / Shortcuts / a link (`hariai://...`) or a shared file.

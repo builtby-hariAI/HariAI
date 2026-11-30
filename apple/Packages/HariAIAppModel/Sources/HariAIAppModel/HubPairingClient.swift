@@ -80,6 +80,37 @@ public struct HubPairingClient: Sendable {
     }
 }
 
+/// The real `HubControlPairing` for the Devices screen: pairs with the hub at the host stored in the peer record and saves
+/// the endpoint and token in the Keychain (through `HubCredentialStore`).
+public final class HubControlPairer: HubControlPairing, @unchecked Sendable {
+    private let client: HubPairingClient
+    private let credentials: HubCredentialStore
+    private let hostFor: @Sendable (String) async -> String?
+    private let deviceName: String
+    private let port: Int
+    private let lock = NSLock()
+    private var sessions: [String: (HubPairingClient.Session, URL)] = [:]
+
+    public init(client: HubPairingClient = HubPairingClient(), credentials: HubCredentialStore, deviceName: String,
+                port: Int = Int(HubLimits.defaultPort), hostFor: @escaping @Sendable (String) async -> String?) {
+        self.client = client; self.credentials = credentials; self.deviceName = deviceName; self.port = port; self.hostFor = hostFor
+    }
+
+    public func begin(peerID: String) async throws -> String {
+        guard let host = await hostFor(peerID), let base = URL(string: "http://\(host):\(port)") else { throw HubPairingError.unreachable }
+        let s = try await client.begin(base: base)
+        lock.lock(); sessions[peerID] = (s, base); lock.unlock()
+        return s.digits
+    }
+
+    public func finish(peerID: String, typed: String) async throws {
+        lock.lock(); let entry = sessions.removeValue(forKey: peerID); lock.unlock()
+        guard let (session, base) = entry else { throw HubPairingError.closed }
+        let r = try await session.finish(typed: typed, deviceName: deviceName)
+        credentials.save(peerID: peerID, endpoint: HubEndpoint(base: base, token: r.token))
+    }
+}
+
 public protocol HubPairPrompt: Sendable {
     /// Show these digits on the phone (the person at the hub types them).
     func show(digits: String) async

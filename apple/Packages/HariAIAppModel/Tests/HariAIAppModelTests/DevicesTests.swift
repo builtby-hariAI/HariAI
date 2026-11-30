@@ -194,4 +194,54 @@ final class DevicesViewModelTests: XCTestCase {
         await vm.refreshStats()
         XCTAssertTrue(vm.statsError?.contains("newer HariAI") == true)
     }
+
+    // MARK: control pairing and layout
+
+    final class FakePairing: HubControlPairing, @unchecked Sendable {
+        var digits = "123456"
+        var failFinish: Error?
+        private(set) var finished: [String] = []
+        func begin(peerID: String) async throws -> String { digits }
+        func finish(peerID: String, typed: String) async throws { if let failFinish { throw failFinish }; finished.append(typed) }
+    }
+
+    func testNoTokenOffersSetupAndThenWorks() async {
+        let svc = FakeDeviceService(), ctl = FakeControl(), pairing = FakePairing()
+        svc.list = [peer(id: "a", name: "Mac mini", role: .hub)]
+        let vm = DevicesViewModel(service: svc, control: ctl, controlPairing: pairing)
+        await vm.load()
+        ctl.error = HubControlFailure.noControlToken
+        await vm.refreshStats()
+        XCTAssertTrue(vm.needsControlSetup)
+        XCTAssertFalse(vm.statsError?.contains("Pair again") == true && !(vm.statsError?.contains("Pair it again") == true))
+        await vm.beginControlPairing()
+        XCTAssertEqual(vm.controlDigits, "123456")
+        vm.controlTyped = "654 321"
+        ctl.error = nil
+        await vm.finishControlPairing()
+        XCTAssertEqual(pairing.finished, ["654321"])
+        XCTAssertNil(vm.controlDigits)
+        XCTAssertNotNil(vm.stats, "stats load right after the setup")
+    }
+
+    func testWrongControlDigitsAreNotKept() async {
+        let svc = FakeDeviceService(), ctl = FakeControl(), pairing = FakePairing()
+        pairing.failFinish = HubPairingError.wrongDigits
+        svc.list = [peer(id: "a", name: "Mac mini", role: .hub)]
+        let vm = DevicesViewModel(service: svc, control: ctl, controlPairing: pairing)
+        await vm.load()
+        await vm.beginControlPairing()
+        vm.controlTyped = "000000"
+        await vm.finishControlPairing()
+        XCTAssertNil(vm.controlDigits)
+        XCTAssertEqual(vm.controlTyped, "")
+        XCTAssertTrue(vm.status.contains("did not match"))
+    }
+
+    func testLayoutUsesTheSizeClassNotTheWidth() {
+        XCTAssertEqual(LayoutMode.forSizeClass(regularWidth: false, width: 932), .compact, "iPhone Pro Max landscape keeps tabs")
+        XCTAssertEqual(LayoutMode.forSizeClass(regularWidth: true, width: 500), .split, "iPad Split View regular width")
+        XCTAssertEqual(LayoutMode.forSizeClass(regularWidth: nil, width: 800), .split)
+        XCTAssertEqual(LayoutMode.forSizeClass(regularWidth: nil, width: 400), .compact)
+    }
 }

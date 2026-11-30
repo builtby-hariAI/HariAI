@@ -12,9 +12,19 @@ struct IOSRootView: View {
         RootContent(nav: services.nav, lock: services.lock)
             .onChange(of: phase) { p in
                 switch p {
-                case .active: services.lock.sceneBecameActive()
-                case .inactive: services.lock.sceneBecameInactive()
-                case .background: services.lock.sceneEnteredBackground()
+                case .active:
+                    services.lock.sceneBecameActive()
+                    // Numbers on screen are older than the time away: fetch them again.
+                    if services.devices.selectedPeerID != nil { Task { await services.devices.refreshStats() } }
+                case .inactive:
+                    services.lock.sceneBecameInactive()
+                    services.app.talkCancel()                    // never keep the microphone open while not in front
+                case .background:
+                    services.lock.sceneEnteredBackground()
+                    // iOS suspends the app soon: stop the answer stream and the network work now, not mid-request.
+                    services.chat.stop()
+                    services.app.talkCancel()
+                    services.devices.cancelControlPairing()
                 @unknown default: break
                 }
             }
@@ -27,15 +37,31 @@ struct IOSRootView: View {
 private struct RootContent: View {
     @ObservedObject var nav: NavigationState
     @ObservedObject var lock: AppLockModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private func layout(_ width: CGFloat) -> LayoutMode {
+        LayoutMode.forSizeClass(regularWidth: sizeClass.map { $0 == .regular }, width: Double(width))
+    }
 
     var body: some View {
         GeometryReader { geo in
+            // The size class is known on the very first frame, so an iPad does not start in the tab bar and flip.
+            let mode = layout(geo.size.width)
             ZStack {
-                if nav.layout == .split { SplitShell(nav: nav) } else { TabShell(nav: nav) }
+                Group {
+                    if mode == .split { SplitShell(nav: nav) } else { TabShell(nav: nav) }
+                }
+                // Locked: nothing underneath may be read by VoiceOver, tapped, or typed into.
+                .accessibilityHidden(lock.shieldVisible)
+                .allowsHitTesting(!lock.shieldVisible)
+                .blur(radius: lock.shieldVisible ? 20 : 0)
                 if lock.shieldVisible { LockCover(lock: lock) }
             }
-            .onAppear { nav.updateWidth(geo.size.width) }
-            .onChange(of: geo.size.width) { nav.updateWidth($0) }
+            .onAppear { nav.layout = mode }
+            .onChange(of: mode) { nav.layout = $0 }
+            .onChange(of: lock.shieldVisible) { shown in
+                if shown { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }   // drop the keyboard
+            }
         }
     }
 }
@@ -104,7 +130,10 @@ private struct LockCover: View {
             }
             .foregroundColor(Signature.text)
         }
-        .task { if lock.isLocked && !lock.isInactive { await lock.unlock() } }
+        .contentShape(Rectangle())                  // swallow every tap: nothing falls through to the content
+        .accessibilityAddTraits(.isModal)
+        .accessibilityElement(children: .contain)
+        .task(id: lock.isInactive) { if lock.isLocked && !lock.isInactive { await lock.unlock() } }   // asks again after returning from the background
     }
 }
 #endif
