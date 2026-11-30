@@ -1,0 +1,118 @@
+{
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "text",
+      "text": "# Second brain map\nCapture > Organize > Connect > Use",
+      "x": -260,
+      "y": -360,
+      "width": 520,
+      "height": 110,
+      "color": "6"
+    },
+    {
+      "id": "n2",
+      "type": "file",
+      "file": "00 Start Here.md",
+      "x": -700,
+      "y": -180,
+      "width": 400,
+      "height": 300
+    },
+    {
+      "id": "n3",
+      "type": "file",
+      "file": "07 MOCs/Home.md",
+      "x": -200,
+      "y": -180,
+      "width": 400,
+      "height": 300
+    },
+    {
+      "id": "n4",
+      "type": "file",
+      "file": "10 Wiki/index.md",
+      "x": 300,
+      "y": -180,
+      "width": 400,
+      "height": 300
+    },
+    {
+      "id": "n5",
+      "type": "text",
+      "text": "**Capture**\n00 Inbox, 05 Daily",
+      "x": -700,
+      "y": 200,
+      "width": 250,
+      "height": 90,
+      "color": "4"
+    },
+    {
+      "id": "n6",
+      "type": "text",
+      "text": "**Organize** (PARA)\n01 Projects, 02 Areas, 03 Resources, 04 Archive",
+      "x": -420,
+      "y": 200,
+      "width": 300,
+      "height": 110,
+      "color": "5"
+    },
+    {
+      "id": "n7",
+      "type": "text",
+      "text": "**Connect**\n06 Zettelkasten, 07 MOCs, links",
+      "x": -90,
+      "y": 200,
+      "width": 260,
+      "height": 90,
+      "color": "3"
+    },
+    {
+      "id": "n8",
+      "type": "text",
+      "text": "**Use**\nLocal AI in VS Code: 08 Skills, 10 Wiki",
+      "x": 200,
+      "y": 200,
+      "width": 300,
+      "height": 90,
+      "color": "2"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "fromNode": "n5",
+      "fromSide": "right",
+      "toNode": "n6",
+      "toSide": "left"
+    },
+    {
+      "id": "e2",
+      "fromNode": "n6",
+      "fromSide": "right",
+      "toNode": "n7",
+      "toSide": "left"
+    },
+    {
+      "id": "e3",
+      "fromNode": "n7",
+      "fromSide": "right",
+      "toNode": "n8",
+      "toSide": "left"
+    },
+    {
+      "id": "e4",
+      "fromNode": "n2",
+      "fromSide": "right",
+      "toNode": "n3",
+      "toSide": "left"
+    },
+    {
+      "id": "e5",
+      "fromNode": "n3",
+      "fromSide": "right",
+      "toNode": "n4",
+      "toSide": "left"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "type": "file",
+      "ctime": 1796000000000,
+      "path": "00 Start Here.md",
+      "title": "Start Here"
+    },
+    {
+      "type": "file",
+      "ctime": 1796000000001,
+      "path": "07 MOCs/Home.md",
+      "title": "Home"
+    },
+    {
+      "type": "file",
+      "ctime": 1796000000002,
+      "path": "10 Wiki/index.md",
+      "title": "AI Wiki index"
+    },
+    {
+      "type": "file",
+      "ctime": 1796000000003,
+      "path": "07 MOCs/Second Brain Map.canvas",
+      "title": "Second Brain Map"
+    }
+  ]
+}

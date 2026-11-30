@@ -1,0 +1,33 @@
+{
+  "_help": "Copy to config.json (git-ignored) and edit. Empty strings mean 'use the default'. Every URL must be http://127.0.0.1:<port>: HariAI is local only.",
+  "ownerName": "Hari",
+  "aiName": "HariAI",
+  "wakeWord": "Hey Hari",
+  "appName": "PC Manager",
+  "developerDir": "",
+  "aiRoot": "",
+  "useExisting": false,
+  "existingRoots": [],
+  "ollama": {
+    "url": "http://127.0.0.1:11434",
+    "exe": "",
+    "modelsDir": ""
+  },
+  "models": {
+    "_help": "Ollama model names per slot. Empty = the hardware-tier default (community 'abliterated' builds). Set your own here so nothing is pulled that you do not want.",
+    "chat": "",
+    "vision": "",
+    "fast": "",
+    "tiny": "",
+    "code": "",
+    "reasoning": "",
+    "embed": ""
+  },
+  "comfyui": {
+    "path": "",
+    "url": "http://127.0.0.1:8188"
+  },
+  "voice": {
+    "dir": ""
+  }
+}

@@ -1,0 +1,10 @@
+[project]
+name = "life-importers"
+version = "0.1.0"
+description = "Offline importers for {{AI_NAME}} life tracking (Apple Health, bank CSV, Spotify). Standard library only."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false

@@ -1,0 +1,71 @@
+# --- personal settings (start from config.example.json)
+config.json
+hariai-config.json
+
+# --- runtime state, logs, user data
+state/
+!app/AILife/Life-Importers/state/
+app/AILife/Life-Importers/state/*
+!app/AILife/Life-Importers/state/.gitkeep
+logs/
+*.log
+*.log.*
+*.lock
+token.dat
+voice-token.dat
+keys.json
+health-keys.json
+health-last.json
+settings.json
+*.sqlite
+Inbox/
+Imports/Done/
+Chats/
+health-push-*.json
+
+# --- backups
+*.bak
+*.bak*
+*.before-*
+Backups/
+
+# --- Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- models and big binaries (downloaded by the installer, never committed)
+Models/
+Cache/
+Outputs/
+*.safetensors
+*.ckpt
+*.gguf
+*.onnx
+*.bin
+*.pt
+*.pth
+*.7z
+*.zip
+*.exe
+
+# --- voice samples / recordings (never publish a real person's voice)
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.m4a
+*.webm
+voice-samples/
+
+# --- third-party Obsidian plugin (installed from Obsidian's Community plugins, not bundled)
+vault/.obsidian/plugins/smart-second-brain/
+.obsidian/plugins/smart-second-brain/
+vault/.obsidian/workspace*.json
+
+# --- OS / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/

@@ -1,0 +1,41 @@
+views:
+  - type: table
+    name: Inbox to sort
+    filters:
+      and:
+        - file.inFolder("00 Inbox")
+    order:
+      - file.name
+      - file.mtime
+  - type: table
+    name: Active projects
+    filters:
+      and:
+        - file.inFolder("01 Projects")
+        - 'status != "done"'
+    order:
+      - file.name
+      - status
+      - due
+      - area
+  - type: table
+    name: Daily tracker
+    filters:
+      and:
+        - file.inFolder("05 Daily")
+    order:
+      - file.name
+      - mood
+      - sleep_hours
+      - study_minutes
+      - gaming_minutes
+      - exercise
+  - type: table
+    name: Permanent notes
+    filters:
+      and:
+        - file.inFolder("06 Zettelkasten")
+    order:
+      - file.name
+      - file.ctime
+      - tags

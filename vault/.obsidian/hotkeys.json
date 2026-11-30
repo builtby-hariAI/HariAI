@@ -1,0 +1,20 @@
+{
+  "daily-notes": [
+    {
+      "key": "D",
+      "modifiers": [
+        "Mod",
+        "Shift"
+      ]
+    }
+  ],
+  "smart-second-brain:open-chat": [
+    {
+      "key": "A",
+      "modifiers": [
+        "Mod",
+        "Shift"
+      ]
+    }
+  ]
+}

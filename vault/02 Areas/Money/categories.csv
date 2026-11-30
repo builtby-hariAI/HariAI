@@ -1,0 +1,81 @@
+pattern,category
+payroll,Income
+direct dep,Income
+salary,Income
+interest paid,Income
+refund,Refunds
+transfer,Transfers
+zelle,Transfers
+venmo,Transfers
+cash app,Transfers
+payment thank you,Card payments
+autopay,Card payments
+rent,Rent
+mortgage,Rent
+electric,Bills
+energy,Bills
+water,Bills
+internet,Bills
+spectrum,Bills
+at&t,Bills
+verizon,Bills
+t-mobile,Bills
+insurance,Insurance
+geico,Insurance
+progressive,Insurance
+state farm,Insurance
+shell,Gas
+exxon,Gas
+chevron,Gas
+valero,Gas
+autozone,Car
+o'reilly,Car
+jiffy,Car
+car wash,Car
+kroger,Groceries
+walmart,Groceries
+costco,Groceries
+aldi,Groceries
+trader joe,Groceries
+whole foods,Groceries
+target,Shopping
+amazon,Shopping
+amzn,Shopping
+best buy,Shopping
+newegg,Shopping
+uber eats,Food and drink
+doordash,Food and drink
+grubhub,Food and drink
+starbucks,Food and drink
+mcdonald,Food and drink
+chick-fil-a,Food and drink
+taco bell,Food and drink
+chipotle,Food and drink
+restaurant,Food and drink
+cafe,Food and drink
+coffee,Food and drink
+uber,Transport
+lyft,Transport
+parking,Transport
+toll,Transport
+steam,Games
+steampowered,Games
+playstation,Games
+xbox,Games
+epic games,Games
+nintendo,Games
+riot,Games
+spotify,Subscriptions
+netflix,Subscriptions
+hulu,Subscriptions
+disney,Subscriptions
+youtube,Subscriptions
+apple.com,Subscriptions
+google,Subscriptions
+discord,Subscriptions
+gym,Health
+fitness,Health
+planet fitness,Health
+cvs,Health
+walgreens,Health
+pharmacy,Health

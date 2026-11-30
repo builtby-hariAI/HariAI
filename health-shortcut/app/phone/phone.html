@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="{{AI_NAME}}">
+<meta name="theme-color" content="#0b0f17">
+<link rel="icon" href="data:,">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>{{AI_NAME}}</title>
+<style>
+:root,[data-theme="dark"]{--bg:#0b0f17;--card:#121821;--card2:#18202b;--line:#1f2937;--text:#e6edf3;--mute:#8b98a9;--acc:#6cc4ff;--accText:#05111c;--ok:#3fb950;--warn:#f0b429;--bad:#f85149;--me:#1d3b57}
+[data-theme="light"]{--bg:#f7f8fa;--card:#fff;--card2:#f0f3f7;--line:#e3e7ee;--text:#111827;--mute:#5b6675;--acc:#1b7fd1;--accText:#fff;--ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--me:#d9ecfb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:calc(12px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:2px}
+h1{font-size:24px;margin:0}
+.sub{color:var(--mute);font-size:14px;margin:0 0 14px}
+button{font:inherit;cursor:pointer;color:inherit}
+input,textarea{font:inherit;font-size:16px;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%}
+textarea{resize:none;min-height:48px}
+input:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:0;border-color:transparent}
+.tog{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:40px}
+.view{display:none}.view.on{display:block;animation:fade .18s ease-out}
+@keyframes fade{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:13px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;align-items:center;gap:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;min-height:96px}
+.tile .k{color:var(--mute);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+.tile .v{font-size:24px;font-weight:700;margin-top:6px;word-break:break-word}
+.tile .s{color:var(--mute);font-size:13px;margin-top:4px}
+.wide{grid-column:1/-1}
+h2{font-size:15px;color:var(--mute);margin:20px 0 10px;text-transform:uppercase;letter-spacing:.05em}
+.acts{display:grid;gap:10px}
+.act{width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;font-size:17px;font-weight:600;min-height:56px}
+.act.main,.btn.main{background:var(--acc);color:var(--accText);border-color:var(--acc)}
+.act small{display:block;font-weight:400;font-size:13px;opacity:.8}
+.btn{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 18px;font-weight:600;min-height:48px}
+.btn:disabled,.act:disabled{opacity:.5}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--mute);flex:none}
+.dot.on{background:var(--ok);box-shadow:0 0 0 4px rgba(63,185,80,.15)}.dot.off{background:var(--bad)}
+.big{font-size:20px;font-weight:700}
+.mute{color:var(--mute);font-size:14px}
+.temps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.temps div{background:var(--card2);border-radius:12px;padding:10px 12px}
+.temps b{display:block;font-size:22px}
+.hot{color:var(--warn)}.vhot{color:var(--bad)}
+.info{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--mute);font-size:14px;margin-top:18px}
+details summary{cursor:pointer;color:var(--mute);padding:10px 0;font-size:15px;list-style:none}
+details summary::-webkit-details-marker{display:none}
+#msg{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));background:var(--card);border:1px solid var(--acc);border-radius:12px;padding:14px;display:none;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#err{color:var(--warn);font-size:14px}
+/* tab bar */
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:10}
+nav button{background:none;border:0;min-height:56px;border-radius:12px;color:var(--mute);font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--acc)}
+/* log */
+.lbl{font-size:15px;font-weight:600;margin:4px 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+.lbl span{color:var(--mute);font-weight:400;font-size:13px}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.scale button{background:var(--card2);border:1px solid var(--line);border-radius:14px;min-height:60px;font-size:20px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .1s}
+.scale button small{font-size:11px;font-weight:500;color:var(--mute);margin-top:2px}
+.scale button.sel{background:var(--acc);color:var(--accText);border-color:var(--acc)}.scale button.sel small{color:var(--accText);opacity:.8}
+.scale button:active,.chip:active,.btn:active,.act:active{transform:scale(.96)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:10px 16px;min-height:44px;font-size:15px;font-weight:500;transition:transform .1s}
+.chip.sel{background:var(--acc);color:var(--accText);border-color:var(--acc)}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:52px;height:52px;border-radius:14px;background:var(--card2);border:1px solid var(--line);font-size:24px;font-weight:600;flex:none}
+.step input{text-align:center;font-size:20px;font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.saved{display:flex;flex-wrap:wrap;gap:6px}
+.saved span{background:var(--card2);border-radius:999px;padding:6px 12px;font-size:14px}
+.savebar{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));margin-top:12px;z-index:5}
+.savebar .btn{width:100%;min-height:56px;font-size:18px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.empty{text-align:center;color:var(--mute);padding:20px 8px}
+/* chat */
+#aiStatus{display:flex;align-items:center;gap:8px;margin-bottom:10px;min-height:44px}
+#chat{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.b{max-width:88%;padding:12px 14px;border-radius:18px;white-space:pre-wrap;word-wrap:break-word;line-height:1.45}
+.b.me{align-self:flex-end;background:var(--me);border-bottom-right-radius:6px}
+.b.ai{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
+.b.sys{align-self:center;background:none;color:var(--mute);font-size:14px;text-align:center}
+.b .src{display:block;color:var(--mute);font-size:12px;margin-top:6px}
+.b .cf{display:flex;gap:8px;margin-top:10px}
+.typing::after{content:'';display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:var(--acc);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
+.compose{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));background:var(--bg);padding:8px 0 4px;z-index:5}
+.compose .row{align-items:flex-end}
+.compose textarea{max-height:140px}
+.compose .send{width:52px;height:52px;border-radius:50%;background:var(--acc);color:var(--accText);border:0;font-size:22px;flex:none;font-weight:700}
+.seg{display:inline-flex;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:3px;margin-bottom:8px}
+.seg button{background:none;border:0;border-radius:999px;padding:8px 16px;min-height:38px;font-size:14px;font-weight:600;color:var(--mute)}
+.seg button.on{background:var(--acc);color:var(--accText)}
+.hint{color:var(--mute);font-size:12px;margin-top:6px}
+.qs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none}
+.qs::-webkit-scrollbar{display:none}
+.qs .chip{white-space:nowrap;flex:none}
+.bq{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.bq:first-of-type{border-top:0;margin-top:0;padding-top:0}
+.bq p{margin:0 0 8px}
+</style>
+</head>
+<body>
+<header><h1 id="title">What's up, {{OWNER_PLAIN}}.</h1><button class="tog" id="tog" type="button">Light</button></header>
+<p class="sub">{{AI_NAME}} on your phone. <span id="err"></span></p>
+
+<!-- ============ HOME ============ -->
+<section class="view on" id="v-home">
+  <div class="card" id="pcCard">
+    <h3>Your PC <span class="mute" id="pcAge"></span></h3>
+    <div class="row"><span class="dot" id="pcDot"></span><span class="big" id="pcState">Checking...</span></div>
+    <div class="mute" id="pcLine" style="margin-top:4px"></div>
+    <div class="temps">
+      <div><span class="mute">CPU</span><b id="cpuT">-</b><span class="mute" id="cpuL"></span></div>
+      <div><span class="mute">GPU</span><b id="gpuT">-</b><span class="mute" id="gpuL"></span></div>
+    </div>
+  </div>
+
+  <div class="card" id="todayCard">
+    <h3>Today's check-in <span class="mute" id="todayDate"></span></h3>
+    <div id="todayBody" class="mute">Loading...</div>
+    <button class="btn main" id="goLog" type="button" style="width:100%;margin-top:12px">Log today</button>
+  </div>
+
+  <div class="card" id="bqCard" hidden>
+    <h3>Brain Questions <span class="mute" id="learned"></span></h3>
+    <div id="bqList"></div>
+  </div>
+
+  <details>
+    <summary>More PC details</summary>
+    <div class="grid">
+      <div class="tile"><div class="k">VRAM</div><div class="v" id="vram">-</div><div class="s" id="vramS"></div></div>
+      <div class="tile"><div class="k">RAM</div><div class="v" id="ram">-</div><div class="s" id="ramS"></div></div>
+      <div class="tile wide"><div class="k">Fans</div><div class="s" id="fans">-</div></div>
+      <div class="tile wide"><div class="k">Drives</div><div class="s" id="drives">-</div></div>
+      <div class="tile wide"><div class="k">PC</div><div class="s" id="sum">-</div></div>
+    </div>
+  </details>
+
+  <h2>Quick actions</h2>
+  <div class="acts">
+    <button class="act main" data-a="game-mode" data-q="Turn on Game Mode on the PC?">Game Mode<small>Close background apps and get ready to play</small></button>
+    <button class="act" data-a="start-ai-chat" data-q="Start AI Chat on the PC?"><span class="dot" id="dChat"></span>Start AI Chat</button>
+    <button class="act" data-a="start-ai-studio" data-q="Start AI Studio on the PC?"><span class="dot" id="dStudio"></span>Start AI Studio</button>
+    <button class="act" data-a="start-voice-studio" data-q="Start Voice Studio on the PC?"><span class="dot" id="dVoice"></span>Start Voice Studio</button>
+    <button class="act" data-a="stop-ai" data-q="Stop AI Studio and Voice Studio on the PC?">Stop AI tools<small>Frees up the graphics card</small></button>
+  </div>
+  <div class="info"><b>Home Wi-Fi only.</b> This works only when your phone is on the same Wi-Fi as the PC and the PC network is set to Private. No account, no internet, nothing leaves your home.</div>
+</section>
+
+<!-- ============ LOG ============ -->
+<section class="view" id="v-log">
+  <div class="card">
+    <h3>Already logged <span class="mute" id="logDate"></span></h3>
+    <div id="logSaved" class="saved"><span class="mute">Nothing yet today.</span></div>
+    <div class="mute" id="logNote" style="margin-top:8px"></div>
+  </div>
+  <div id="logForm">
+    <div class="card">
+      <div class="lbl">Mood <span id="moodW"></span></div>
+      <div class="scale" id="mood"></div>
+      <div class="lbl" style="margin-top:14px">Energy <span id="energyW"></span></div>
+      <div class="scale" id="energy"></div>
+    </div>
+    <div class="card">
+      <div class="lbl">Sleep <span>hours</span></div>
+      <div class="step"><button type="button" data-step="sleep_hours" data-d="-0.5">-</button><input id="sleep_hours" inputmode="decimal" placeholder="7.5" autocomplete="off"><button type="button" data-step="sleep_hours" data-d="0.5">+</button></div>
+      <div class="chips" style="margin-top:10px" data-quick="sleep_hours"><button class="chip" type="button">5</button><button class="chip" type="button">6</button><button class="chip" type="button">7</button><button class="chip" type="button">8</button><button class="chip" type="button">9</button></div>
+    </div>
+    <div class="card">
+      <div class="lbl">Habits <span>tap what you did</span></div>
+      <div class="chips" id="habits"><span class="mute">Loading habits...</span></div>
+    </div>
+    <div class="card">
+      <div class="lbl">Workout</div>
+      <div class="chips" id="wkChips"></div>
+      <input id="workout" placeholder="Or type it: chest, run, climbing..." maxlength="80" autocomplete="off" style="margin-top:10px">
+      <div class="lbl" style="margin-top:14px">Minutes</div>
+      <div class="step"><button type="button" data-step="workout_minutes" data-d="-5">-</button><input id="workout_minutes" inputmode="numeric" placeholder="45" autocomplete="off"><button type="button" data-step="workout_minutes" data-d="5">+</button></div>
+      <div class="chips" style="margin-top:10px" data-quick="workout_minutes"><button class="chip" type="button">15</button><button class="chip" type="button">30</button><button class="chip" type="button">45</button><button class="chip" type="button">60</button><button class="chip" type="button">90</button></div>
+    </div>
+    <div class="card">
+      <div class="two">
+        <div><div class="lbl">Weight <span>lb</span></div><input id="weight_lb" inputmode="decimal" placeholder="170" autocomplete="off"></div>
+        <div><div class="lbl">Steps</div><input id="steps" inputmode="numeric" placeholder="8000" autocomplete="off"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="lbl">Work win</div>
+      <textarea id="work_win" rows="2" maxlength="300" placeholder="Something that went well"></textarea>
+      <div class="lbl" style="margin-top:14px">Learned</div>
+      <textarea id="learned" rows="2" maxlength="300" placeholder="One thing you picked up"></textarea>
+      <div class="hint">Tip: tap the mic on the iPhone keyboard to talk instead of typing.</div>
+    </div>
+    <div class="card" id="hsCard">
+      <div class="lbl">Health Shortcut <span>automatic</span></div>
+      <div class="hint" id="hsState" style="margin-top:0">Lets an iPhone Shortcut send your steps, sleep and weight here once a day, so you don't have to type them.</div>
+      <div id="hsOut" hidden style="margin-top:12px">
+        <div class="lbl">Address</div><div class="two"><input id="hsUrl" readonly><button class="btn" type="button" data-copy="hsUrl">Copy</button></div>
+        <div class="lbl" style="margin-top:10px">Key <span>header X-HG-Health-Key</span></div><div class="two"><input id="hsKey" readonly><button class="btn" type="button" data-copy="hsKey">Copy</button></div>
+        <div class="hint">The key is shown only now. Paste both into the Shortcut (steps are in the note "Phone health Shortcut" in your {{AI_NAME}} vault).</div>
+      </div>
+      <button class="btn" id="hsMake" type="button" style="width:100%;margin-top:12px">Make Shortcut key</button>
+    </div>
+    <div class="savebar"><button class="btn main" id="saveLog" type="button" disabled>Nothing new to save</button></div>
+  </div>
+</section>
+
+<!-- ============ AI CHAT ============ -->
+<section class="view" id="v-ai">
+  <div id="aiStatus"><span class="dot" id="aiDot"></span><span id="aiText">Checking on {{AI_NAME}}...</span><span style="flex:1"></span><button class="btn" id="aiStart" type="button" hidden>Wake it up</button><button class="btn" id="aiNew" type="button">New chat</button></div>
+  <div id="chat"></div>
+  <div class="compose">
+    <div class="qs" id="qs"></div>
+    <div class="seg" id="seg"><button type="button" data-m="chat" class="on">Chat</button><button type="button" data-m="log">Log it</button></div>
+    <div class="row"><textarea id="ask" rows="1" placeholder="Ask {{AI_NAME}} anything" maxlength="4000"></textarea><button class="send" id="send" type="button" aria-label="Send">&#8593;</button></div>
+    <div class="hint" id="aiHint">Tip: tap the mic on the iPhone keyboard to talk instead of typing.</div>
+  </div>
+</section>
+
+<nav>
+  <button type="button" data-v="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button type="button" data-v="log"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Log today</button>
+  <button type="button" data-v="ai"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg>{{AI_NAME}}</button>
+</nav>
+<div id="msg"></div>
+
+<script>
+(function(){
+  var K='hgPhoneKey', key=null;
+  try{key=localStorage.getItem(K)}catch(e){}
+  var $=function(i){return document.getElementById(i)};
+  function ls(k,v){try{if(v===undefined){var s=localStorage.getItem('hg.'+k);return s?JSON.parse(s):null}localStorage.setItem('hg.'+k,JSON.stringify(v))}catch(e){return null}}
+  function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+  function nodash(s){return String(s==null?'':s).replace(/[\u2013\u2014]/g,'-')}
+  // theme (dark by default)
+  var th='dark';try{th=localStorage.getItem('hgTheme')||'dark'}catch(e){}
+  function setTheme(t){th=t;document.documentElement.setAttribute('data-theme',t);$('tog').textContent=t==='dark'?'Light':'Dark';try{localStorage.setItem('hgTheme',t)}catch(e){}}
+  setTheme(th);$('tog').onclick=function(){setTheme(th==='dark'?'light':'dark')};
+
+  function temp(c){if(c==null||isNaN(c))return '-';return Math.round(c)+' °C / '+Math.round(c*9/5+32)+' °F'}
+  function heat(e,c){e.className=(c>=85?'vhot':c>=75?'hot':'')}
+  function gb(x){return x==null?'-':(Math.round(x*10)/10)+' GB'}
+  function toast(t){var m=$('msg');m.textContent=nodash(t);m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){m.style.display='none'},4500)}
+  function ago(t){if(!t)return '';var s=Math.round((Date.now()-t)/1000);if(s<60)return 'just now';if(s<3600)return Math.round(s/60)+' min ago';return Math.round(s/3600)+' h ago'}
+  function todayStr(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+
+  // fetch with the pairing key; errors carry .status, .notReady and .net (could not reach the PC)
+  function api(path,opt){opt=opt||{};opt.headers=opt.headers||{};opt.headers['X-HG-Phone-Key']=key;opt.cache='no-store';
+    if(opt.json!==undefined){opt.method=opt.method||'POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(opt.json);delete opt.json}
+    return fetch(path,opt).catch(function(){var e=new Error('Could not reach the PC. Is the phone on the home Wi-Fi and the PC on?');e.net=true;throw e})
+    .then(function(r){return r.text().then(function(t){var j={};try{j=t?JSON.parse(t):{}}catch(x){}
+      if(r.ok)return j;
+      var e=new Error(nodash(j.error||j.message||'Could not reach the PC. Try again.'));e.status=r.status;e.notReady=!!j.notReady;e.aiOff=!!j.aiOff;e.body=j;
+      if(r.status===401){e.message='This phone is no longer paired. Pair it again from the PC.'}
+      if(r.status===502)e.net=true;
+      throw e})})}
+
+  // ---------------- navigation
+  var view='home';
+  function show(v){view=v;['home','log','ai'].forEach(function(x){$('v-'+x).classList.toggle('on',x===v)});
+    Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v)});
+    $('title').textContent=v==='home'?"What's up, {{OWNER_PLAIN}}.":v==='log'?'Log today':'{{AI_NAME}}';
+    try{history.replaceState(null,'','/#'+v)}catch(e){}
+    window.scrollTo(0,0);
+    if(v==='log'){loadToday();}
+    if(v==='ai'){aiStatus();scrollChat()}}
+  Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){show(b.getAttribute('data-v'))}});
+  $('goLog').onclick=function(){show('log')};
+
+  // ---------------- HOME: PC status
+  var lastSeen=ls('seen')||0;
+  function pcOnline(on,msg){$('pcDot').className='dot'+(on?' on':' off');
+    $('pcState').textContent=on?'PC is on':'Can\'t reach the PC';
+    if(!on){$('pcLine').textContent=msg||'It may be off or asleep, or your phone is not on the home Wi-Fi.';$('pcAge').textContent=lastSeen?'last seen '+ago(lastSeen):''}
+    else{lastSeen=Date.now();ls('seen',lastSeen);$('pcAge').textContent=''}}
+  function drawLive(d){var c=d.cpu||{},g=d.gpu||{},r=d.ram||{};
+    $('cpuT').textContent=temp(c.packageTemp);heat($('cpuT'),c.packageTemp);$('cpuL').textContent=c.load!=null?Math.round(c.load)+'% load':'';
+    $('gpuT').textContent=temp(g.temp);heat($('gpuT'),g.temp);$('gpuL').textContent=g.load!=null?Math.round(g.load)+'% load':'';
+    $('vram').textContent=g.vramUsedMB!=null?gb(g.vramUsedMB/1024):'-';$('vramS').textContent=g.vramTotalMB?'of '+gb(g.vramTotalMB/1024):'';
+    $('ram').textContent=gb(r.usedGB);$('ramS').textContent=r.totalGB?'of '+gb(r.totalGB):'';
+    var f=[];(g.fans||[]).forEach(function(x){f.push(x.name+': '+Math.round(x.rpm)+' rpm')});
+    ((d.motherboard||{}).fans||[]).forEach(function(x){if(x.rpm>0)f.push(x.name+': '+Math.round(x.rpm)+' rpm')});
+    $('fans').textContent=f.length?f.join(' · '):'-';
+    var dr=(d.drives||[]).map(function(x){return (x.letters||[]).join(' ')+' '+gb(x.freeGB)+' free, '+temp(x.temp)});
+    $('drives').textContent=dr.length?dr.join(' · '):'-'}
+  function live(){api('/api/live').then(function(d){$('err').textContent='';pcOnline(true);drawLive(d);ls('live',d)})
+    .catch(function(e){if(e.status===404){pcOnline(true);return}pcOnline(false,e.net?null:'Could not reach the PC. Try again.')})}
+  function drawSummary(s){var t=[];var line=[];
+    if(s.uptimeSec!=null){var h=Math.floor(s.uptimeSec/3600),m=Math.floor(s.uptimeSec%3600/60);t.push('On for '+h+' h '+m+' min');line.push('Up '+h+' h '+m+' min')}
+    var gm=s.gameMode||{};if(gm.known)line.push(gm.on?'Game Mode on':'Game Mode off');
+    $('pcLine').textContent=line.join(' · ');
+    t.push((s.todaySessions||[]).length+' play sessions today');
+    if(s.lastCrash){t.push('Last crash: '+(s.lastCrash.time||s.lastCrash.date||s.lastCrash.when||'recorded'))}else t.push('No crashes recorded');
+    $('sum').textContent=t.join(' · ');
+    var ai=s.ai||{};$('dChat').className='dot'+(ai.chat?' on':'');$('dStudio').className='dot'+(ai.studio?' on':'');$('dVoice').className='dot'+(ai.voice?' on':'')}
+  function summary(){api('/api/summary').then(function(s){pcOnline(true);drawSummary(s);ls('summary',s)}).catch(function(){})}
+
+  Array.prototype.forEach.call(document.querySelectorAll('.act'),function(b){b.onclick=function(){
+    if(!confirm(b.getAttribute('data-q')))return;
+    b.disabled=true;toast('Working on it...');
+    api('/api/action',{json:{action:b.getAttribute('data-a')}})
+      .then(function(r){toast(r.message||(r.ok?'Done.':'Something did not work, check the PC.'));setTimeout(summary,4000)})
+      .catch(function(e){toast('Could not reach the PC. Try again.')}).then(function(){b.disabled=false})}});
+
+  // ---------------- TODAY (shared by Home card and Log screen)
+  var today=ls('today'), lifeReady=true, lifeVer=null;
+  var LABEL={mood:'Mood',energy:'Energy',sleep_hours:'Sleep',workout:'Workout',workout_minutes:'Workout',weight_lb:'Weight',steps:'Steps',work_win:'Work win',learned:'Learned',study_minutes:'Study',gaming_minutes:'Play time',music_minutes:'Music'};
+  function fmtProp(k,v){if(k==='sleep_hours')return 'Sleep '+v+' h';if(k==='mood'||k==='energy')return LABEL[k]+' '+v+'/5';
+    if(k==='workout_minutes'||k==='study_minutes'||k==='gaming_minutes'||k==='music_minutes')return LABEL[k]+' '+v+' min';
+    if(k==='weight_lb')return v+' lb';if(k==='steps')return Number(v).toLocaleString()+' steps';
+    if(k==='work_win'||k==='learned'){var s=String(v);return LABEL[k]+': '+(s.length>40?s.slice(0,40)+'...':s)}
+    return (LABEL[k]||k)+' '+v}
+  function savedBits(t){var b=[];if(!t||!t.props)return b;var p=t.props;
+    ['mood','energy','sleep_hours','workout','workout_minutes','weight_lb','steps','work_win','learned','study_minutes','gaming_minutes'].forEach(function(k){if(p[k]!=null&&p[k]!=='')b.push(fmtProp(k,p[k]))});
+    var hd=(t.habits||[]).filter(function(h){return h.done});if(hd.length)b.push(hd.length+' of '+(t.habits||[]).length+' habits');
+    return b}
+  function drawToday(){var t=today;
+    if(!lifeReady){$('todayBody').textContent='Life tracking is not switched on in PC Manager yet. Once it is, your check-in shows up here.';$('goLog').hidden=true;
+      $('logSaved').innerHTML='';$('logSaved').appendChild(el('span','mute','Life tracking is not switched on in PC Manager yet.'));$('logForm').style.opacity=.5;return}
+    $('goLog').hidden=false;$('logForm').style.opacity=1;
+    var bits=savedBits(t), tb=$('todayBody');tb.innerHTML='';
+    $('todayDate').textContent=t&&t.date?t.date:'';$('logDate').textContent=t&&t.date?t.date:'';
+    if(!t){tb.textContent='Loading...';return}
+    var core=t.props||{};var done=['mood','energy','sleep_hours'].filter(function(k){return core[k]!=null}).length;
+    var head=el('div','big',done===3?'Checked in. Nice.':done?'Halfway there':'Not logged yet');tb.appendChild(head);
+    if(bits.length){var w=el('div','saved');w.style.marginTop='8px';bits.forEach(function(b){w.appendChild(el('span',null,b))});tb.appendChild(w)}
+    else tb.appendChild(el('div','mute','Takes 20 seconds: mood, energy, sleep.'));
+    $('goLog').textContent=done===3?'Add more':'Log today';
+    var ls2=$('logSaved');ls2.innerHTML='';if(bits.length)bits.forEach(function(b){ls2.appendChild(el('span',null,b))});else ls2.appendChild(el('span','mute','Nothing yet today.'));
+    if(!dirtyAny())fillForm()}
+  function loadToday(){return api('/api/life/today').then(function(t){lifeReady=true;today=t;ls('today',t);if(t.version!=null)lifeVer=t.version;drawToday();flushPending()})
+    .catch(function(e){if(e.notReady){lifeReady=false;drawToday()}else if(!today){$('todayBody').textContent='Could not reach the PC. Try again.'}})}
+  // live: cheap version check, reload only when something changed (and never over unsaved edits)
+  function lifeTick(){if(!lifeReady||document.hidden)return;api('/api/life/version').then(function(v){
+    if(today&&v.date&&today.date!==v.date){loadToday();return}
+    if(lifeVer!=null&&v.version!==lifeVer){lifeVer=v.version;loadToday()}else lifeVer=v.version}).catch(function(){})}
+
+  // ---------------- LOG form
+  var MOODW=['Rough','Meh','Okay','Good','Great'], ENW=['Drained','Low','Okay','Good','Wired'];
+  var WK=['Chest','Back','Legs','Arms','Shoulders','Push','Pull','Cardio','Full body','Rest day'];
+  var form={}, base={};   // form = what is on screen, base = what is saved
+  function scale(id,words){var w=$(id);for(var i=1;i<=5;i++)(function(n){var b=el('button',null,String(n));b.type='button';b.appendChild(el('small',null,words[n-1]));
+    b.onclick=function(){form[id]=form[id]===n?null:n;paintScale(id,words);dirtyCheck()};w.appendChild(b)})(i)}
+  function paintScale(id,words){var v=form[id];Array.prototype.forEach.call($(id).children,function(b,i){b.classList.toggle('sel',v===i+1)});$(id+'W').textContent=v?words[v-1]:''}
+  scale('mood',MOODW);scale('energy',ENW);
+  WK.forEach(function(w){var c=el('button','chip',w);c.type='button';c.onclick=function(){var cur=$('workout').value.trim();$('workout').value=cur.toLowerCase()===w.toLowerCase()?'':w.toLowerCase();readInputs()};$('wkChips').appendChild(c)});
+  var NUM=['sleep_hours','workout_minutes','weight_lb','steps'], TXT=['workout','work_win','learned'];
+  function num(v){if(v==null||String(v).trim()==='')return null;var n=Number(String(v).replace(',','.'));return isNaN(n)?NaN:n}
+  function readInputs(){NUM.forEach(function(k){form[k]=num($(k).value)});TXT.forEach(function(k){var s=$(k).value.trim();form[k]=s||null});
+    Array.prototype.forEach.call($('wkChips').children,function(c){c.classList.toggle('sel',(form.workout||'').toLowerCase()===c.textContent.toLowerCase())});dirtyCheck()}
+  NUM.concat(TXT).forEach(function(k){$(k).addEventListener('input',readInputs)});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-step]'),function(b){b.onclick=function(){var k=b.getAttribute('data-step'),d=Number(b.getAttribute('data-d'));
+    var cur=num($(k).value);if(cur==null||isNaN(cur))cur=k==='sleep_hours'?7:30;var n=Math.max(0,Math.round((cur+d)*10)/10);$(k).value=n;readInputs()}});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-quick]'),function(w){var k=w.getAttribute('data-quick');Array.prototype.forEach.call(w.children,function(c){c.onclick=function(){$(k).value=c.textContent;readInputs()}})});
+  function drawHabits(){var w=$('habits');w.innerHTML='';var hs=(today&&today.habits)||[];
+    if(!hs.length){w.appendChild(el('span','mute','No habits set up yet.'));return}
+    hs.forEach(function(h){var c=el('button','chip'+(form.habits&&form.habits.indexOf(h.id)>=0?' sel':''),nodash(h.name));c.type='button';
+      c.onclick=function(){var a=(form.habits||[]).slice(),i=a.indexOf(h.id);if(i>=0)a.splice(i,1);else a.push(h.id);form.habits=a;c.classList.toggle('sel',i<0);dirtyCheck()};w.appendChild(c)})}
+  function fillForm(){var p=(today&&today.props)||{};base={};
+    ['mood','energy'].concat(NUM,TXT).forEach(function(k){base[k]=p[k]!=null&&p[k]!==''?p[k]:null});
+    base.habits=((today&&today.habits)||[]).filter(function(h){return h.done}).map(function(h){return h.id});
+    form=JSON.parse(JSON.stringify(base));
+    NUM.concat(TXT).forEach(function(k){$(k).value=form[k]!=null?form[k]:''});
+    paintScale('mood',MOODW);paintScale('energy',ENW);drawHabits();readInputs()}
+  function changes(){var set={},bad=null;
+    ['mood','energy'].concat(NUM,TXT).forEach(function(k){var a=form[k],b=base[k];if(a===null||a===undefined){if(TXT.indexOf(k)>=0&&b!=null)set[k]='';return}
+      if(typeof a==='number'&&isNaN(a)){bad=k;return}if(String(a)!==String(b))set[k]=(k==='steps'||k==='workout_minutes')?Math.round(a):a});
+    var hb=(form.habits||[]).slice().sort().join(','),hb0=(base.habits||[]).slice().sort().join(',');
+    var out={set:set};if(hb!==hb0)out.habitsDone=form.habits||[];
+    out.n=Object.keys(set).length+(out.habitsDone?1:0);out.bad=bad;return out}
+  function dirtyAny(){return changes().n>0}
+  function dirtyCheck(){var c=changes(),b=$('saveLog');
+    if(c.bad){b.disabled=true;b.textContent='Check '+(LABEL[c.bad]||c.bad).toLowerCase();return}
+    b.disabled=!c.n||!lifeReady;b.textContent=c.n?'Save '+c.n+' thing'+(c.n>1?'s':''):'Nothing new to save'}
+  // a save that could not reach the PC waits on the phone and goes out when the PC is back
+  function pending(v){if(v===undefined)return ls('pending')||[];ls('pending',v)}
+  function flushPending(){var q=pending();if(!q.length)return;var item=q[0];
+    api('/api/life/log',{json:item}).then(function(t){q.shift();pending(q);if(t&&t.date===todayStr()){today=t;ls('today',t);drawToday()}toast('Sent the log you saved while away.');flushPending()})
+    .catch(function(e){if(!e.net&&!e.notReady){q.shift();pending(q);toast('A saved log was refused, so it was dropped.')}})}
+  $('saveLog').onclick=function(){var c=changes();if(!c.n)return;var body={date:(today&&today.date)||todayStr()};
+    if(Object.keys(c.set).length)body.set=c.set;if(c.habitsDone)body.habitsDone=c.habitsDone;
+    var b=$('saveLog');b.disabled=true;b.textContent='Saving...';
+    api('/api/life/log',{json:body}).then(function(t){today=t;ls('today',t);if(t.version!=null)lifeVer=t.version;fillForm();drawToday();toast('Saved. Nice one.');$('logNote').textContent='Saved '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})})
+    .catch(function(e){if(e.net){var q=pending();q.push(body);pending(q);toast('PC not reachable. Saved on the phone, it goes out when the PC is back.');base=JSON.parse(JSON.stringify(form))}else toast(e.message)})
+    .then(dirtyCheck)};
+
+  // ---------------- Brain Questions (only when the memory add-on is on)
+  function memory(){api('/api/ai/memory/today').then(function(m){ls('mem',m);drawMem(m)}).catch(function(e){if(e.notReady||e.aiOff){$('bqCard').hidden=true;ls('mem',null)}})}
+  function drawMem(m){if(!m||!m.ok){$('bqCard').hidden=true;return}
+    var qs=m.questions||[];$('learned').textContent=m.enabled&&m.count?'learned '+m.count+' today':'';
+    var L=$('bqList');if(document.activeElement&&L.contains(document.activeElement))return;  // never redraw under their thumb
+    L.innerHTML='';
+    if(!qs.length){$('bqCard').hidden=!m.count;L.appendChild(el('div','mute',m.count?'{{AI_NAME}} learned '+m.count+' things about you today. Review them in PC Manager.':'No open questions right now.'));return}
+    $('bqCard').hidden=false;
+    qs.forEach(function(q){var d=el('div','bq');d.appendChild(el('p',null,nodash(q.q)));
+      if(q.a){d.appendChild(el('div','mute','You said: '+nodash(q.a)))}
+      else{var t=el('textarea');t.rows=2;t.maxLength=400;t.placeholder='Your answer (skip anything private)';var b=el('button','btn','Save answer');b.type='button';b.style.marginTop='8px';
+        b.onclick=function(){var tx=t.value.trim();if(!tx)return;b.disabled=true;
+          api('/api/ai/memory/answer',{json:{i:q.i,q:q.q,text:tx}}).then(function(r){toast(r.message||'Got it.');t.blur();memory()}).catch(function(e){toast(e.message);b.disabled=false})};
+        d.appendChild(t);d.appendChild(b)}
+      L.appendChild(d)})}
+
+  // ---------------- AI CHAT chat
+  var conv=ls('conv')||{id:null,msgs:[]}, mode='chat', job=null, aiState=null;
+  function newConvId(){var a='abcdefghijklmnopqrstuvwxyz0123456789',s='';for(var i=0;i<12;i++)s+=a[Math.floor(Math.random()*a.length)];return s}
+  if(!conv.id)conv.id=newConvId();
+  function saveConv(){conv.msgs=conv.msgs.slice(-40);ls('conv',conv)}
+  function scrollChat(){setTimeout(function(){window.scrollTo(0,document.body.scrollHeight)},30)}
+  function clean(t){return nodash(String(t||'').replace(/<think>[\s\S]*?(<\/think>|$)/g,'')).replace(/^\s+/,'')}
+  function bubble(m){var b=el('div','b '+(m.role==='user'?'me':m.role==='sys'?'sys':'ai'));b.textContent=m.role==='user'?m.content:clean(m.content);
+    if(m.sources&&m.sources.length){b.appendChild(el('span','src','From your notes: '+m.sources.map(function(s){return s.title}).join(', ')))}
+    return b}
+  function drawChat(){var c=$('chat');c.innerHTML='';
+    if(!conv.msgs.length){var e=el('div','empty');e.appendChild(el('div','big','Hey {{OWNER_PLAIN}}.'));e.appendChild(el('div',null,'Ask me anything, or tell me how your day went and I will log it.'));c.appendChild(e)}
+    conv.msgs.forEach(function(m){c.appendChild(bubble(m))})}
+  var QUICK=[['What should I focus on today?','chat'],['How did I sleep this week?','chat'],['Plan a 45 min workout for me','chat'],['Slept 7 h, chest day 45 min, mood 4','log'],['Give me a pep talk','chat'],['What do you know about me?','chat']];
+  QUICK.forEach(function(q){var c=el('button','chip',q[0]);c.type='button';c.onclick=function(){setMode(q[1]);$('ask').value=q[0];sendAsk()};$('qs').appendChild(c)});
+  function setMode(m){mode=m;Array.prototype.forEach.call($('seg').children,function(b){b.classList.toggle('on',b.getAttribute('data-m')===m)});
+    $('ask').placeholder=m==='log'?'Like: slept 6 h, legs 50 min, mood 3':'Ask {{AI_NAME}} anything'}
+  Array.prototype.forEach.call($('seg').children,function(b){b.onclick=function(){setMode(b.getAttribute('data-m'))}});
+  var ask=$('ask');ask.addEventListener('input',function(){ask.style.height='auto';ask.style.height=Math.min(140,ask.scrollHeight)+'px'});
+  function aiStatus(){api('/api/ai/status').then(function(s){aiState=s;var st=s.ollama;
+    $('aiDot').className='dot'+(st==='ready'?' on':st==='off'||st==='missing'?' off':'');
+    $('aiText').textContent=!s.enabled?'AI chat is off in the PC Manager settings.':st==='ready'?(s.warm?'{{AI_NAME}} is ready':'{{AI_NAME}} is awake'):st==='starting'?'Waking up...':st==='missing'?'The AI is not installed on the PC.':'{{AI_NAME}} is asleep';
+    $('aiStart').hidden=!(s.enabled&&st==='off')}).catch(function(e){$('aiDot').className='dot off';
+    $('aiText').textContent=e.aiOff?'Phone chat is off. Turn on Let my phone use {{AI_NAME}} chat in the PC Manager settings on the PC.':e.notReady?'{{AI_NAME}} is not switched on in PC Manager yet.':e.message;$('aiStart').hidden=true})}
+  $('aiStart').onclick=function(){$('aiStart').disabled=true;api('/api/ai/start',{json:{}}).then(function(r){toast(r.message||'Starting...');setTimeout(aiStatus,3000)}).catch(function(e){toast(e.message)}).then(function(){$('aiStart').disabled=false})};
+  $('aiNew').onclick=function(){if(job){stopJob()}conv={id:newConvId(),msgs:[]};saveConv();drawChat()};
+  function setBusy(b){$('send').innerHTML=b?'&#9632;':'&#8593;';$('send').setAttribute('aria-label',b?'Stop':'Send')}
+  function stopJob(){if(!job)return;var id=job.id;job.stopped=true;api('/api/ai/chat',{json:{op:'stop',id:id}}).catch(function(){})}
+  $('send').onclick=function(){if(job){stopJob();return}sendAsk()};
+  ask.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&window.innerWidth>700){e.preventDefault();$('send').onclick()}});
+  function sendAsk(){var t=ask.value.trim();if(!t||job)return;
+    var m=mode;if(/^log\b[:\s]/i.test(t))m='log';
+    ask.value='';ask.style.height='auto';
+    conv.msgs.push({role:'user',content:t,mode:m});saveConv();drawChat();
+    var history=conv.msgs.filter(function(x){return (x.role==='user'||x.role==='assistant')&&x.mode!=='log'}).slice(-12).map(function(x){return {role:x.role,content:x.content}});
+    if(m==='log')history=[{role:'user',content:t}];
+    var b=el('div','b ai typing',m==='log'?'Reading that...':'');$('chat').appendChild(b);scrollChat();
+    job={b:b,mode:m,text:'',len:0};setBusy(true);
+    api('/api/ai/chat',{json:{messages:history,mode:m,conv:conv.id}}).then(function(r){if(!r.ok&&r.message)throw new Error(r.message);job.id=r.id;if(r.state==='starting')b.textContent='Waking up {{AI_NAME}}, one sec...';poll()})
+    .catch(function(e){b.remove();finish();conv.msgs.push({role:'sys',content:e.notReady?'{{AI_NAME}} is not switched on in PC Manager yet.':e.message});saveConv();drawChat()})}
+  function finish(){job=null;setBusy(false)}
+  function poll(){if(!job)return;var j=job;
+    api('/api/ai/chat/poll?id='+encodeURIComponent(j.id)+'&from='+j.len).then(function(p){if(job!==j)return;
+      if(p.text){j.text+=p.text;if(j.mode!=='log'){j.b.classList.remove('typing');j.b.textContent=clean(j.text);scrollChat()}}
+      if(p.len!=null)j.len=p.len;
+      if(p.state==='starting'&&!j.text)j.b.textContent='Waking up {{AI_NAME}}, one sec...';
+      if(p.state==='running'||p.state==='starting'){setTimeout(poll,p.text?250:400);return}
+      j.b.classList.remove('typing');finish();
+      if(p.state==='error'||p.state==='gone'){j.b.remove();conv.msgs.push({role:'sys',content:nodash(p.message||'Something went wrong. Try again.')});saveConv();drawChat();return}
+      if(j.mode==='log'){j.b.remove();confirmLog(p.result);return}
+      conv.msgs.push({role:'assistant',content:clean(j.text)+(p.state==='stopped'?' (stopped)':''),sources:p.sources||[]});saveConv();drawChat();scrollChat()})
+    .catch(function(e){if(job!==j)return;if(e.net&&!j.retry){j.retry=1;setTimeout(poll,1500);return}j.b.remove();finish();conv.msgs.push({role:'sys',content:e.message});saveConv();drawChat()})}
+  function confirmLog(r){var c=$('chat');
+    if(!r||r.empty){conv.msgs.push({role:'assistant',content:'I could not find anything to log in that. Try something like: slept 7 h, mood 4, chest 45 min.',mode:'log'});saveConv();drawChat();scrollChat();return}
+    var b=el('div','b ai','I\'ll log: '+nodash(r.summary)+(r.date&&r.date!==todayStr()?' (for '+r.date+')':'')+'. OK?');
+    var row=el('div','cf'),ok=el('button','btn main','OK, log it'),no=el('button','btn','Not now');ok.type=no.type='button';row.appendChild(ok);row.appendChild(no);b.appendChild(row);c.appendChild(b);scrollChat();
+    no.onclick=function(){b.remove();conv.msgs.push({role:'sys',content:'Not logged.',mode:'log'});saveConv();drawChat()};
+    ok.onclick=function(){ok.disabled=no.disabled=true;var body={date:r.date||todayStr()};var set=r.set||{};if(Object.keys(set).length)body.set=set;
+      var go=function(){api('/api/life/log',{json:body}).then(function(t){if(t.date===todayStr()){today=t;ls('today',t);drawToday()}
+        b.remove();conv.msgs.push({role:'assistant',content:'Logged: '+nodash(r.summary)+'.',mode:'log'});saveConv();drawChat();scrollChat()})
+        .catch(function(e){ok.disabled=no.disabled=false;toast(e.notReady?'Life tracking is not switched on in PC Manager yet.':e.message)})};
+      // habits from chat add to what is already ticked (the log call replaces the list)
+      if(r.habitsDone&&r.habitsDone.length){api('/api/life/today'+(body.date!==todayStr()?'?date='+body.date:'')).then(function(t){var had=(t.habits||[]).filter(function(h){return h.done}).map(function(h){return h.id});
+        body.habitsDone=had.concat(r.habitsDone.filter(function(x){return had.indexOf(x)<0}));go()}).catch(function(){body.habitsDone=r.habitsDone;go()})}
+      else go()}}
+
+  // ---------------- start: paint from cache first, then refresh
+  function start(){
+    var c=ls('live');if(c)drawLive(c);var s=ls('summary');if(s)drawSummary(s);
+    if(lastSeen){$('pcState').textContent='Checking...';$('pcAge').textContent='last seen '+ago(lastSeen)}
+    if(today){drawToday();fillForm()}var m=ls('mem');if(m)drawMem(m);drawChat();
+    var h=(location.hash||'').slice(1);if(h==='log'||h==='ai')show(h);
+    live();summary();loadToday();memory();aiStatus();hsStatus();
+    setInterval(function(){if(!document.hidden&&view==='home')live()},3000);
+    setInterval(function(){if(!document.hidden)summary()},15000);
+    setInterval(lifeTick,5000);
+    setInterval(function(){if(!document.hidden&&view==='home')memory()},60000);
+    setInterval(function(){if(!document.hidden&&view==='ai'&&!job)aiStatus()},10000);
+    setInterval(flushPending,20000);
+    document.addEventListener('visibilitychange',function(){if(!document.hidden){live();summary();loadToday();if(view==='ai')aiStatus()}});
+  }
+
+  // ---------------- Health Shortcut: make a Shortcut-only key (shown once) and show when it last sent
+  function hsStatus(){api('/api/health/status').then(function(s){
+      var t=s.set?('Shortcut key made '+(s.created||'').replace('T',' ').slice(0,16)+'.'):'No Shortcut key yet.';
+      if(s.lastPush)t+=' Last sent '+s.lastPush.replace('T',' ').slice(0,16)+(s.lastDate?' (for '+s.lastDate+')':'')+'.';
+      $('hsState').textContent=t;$('hsMake').textContent=s.set?'Make a new key (old one stops)':'Make Shortcut key'}).catch(function(){})}
+  function hsCopy(id){var el=$(id);el.focus();el.select();try{el.setSelectionRange(0,999)}catch(e){}
+    var ok=false;try{ok=document.execCommand('copy')}catch(e){}
+    if(!ok&&navigator.clipboard){navigator.clipboard.writeText(el.value).then(function(){toast('Copied.')},function(){toast('Press and hold the box, then Copy.')});return}
+    toast(ok?'Copied.':'Press and hold the box, then Copy.')}
+  $('hsMake').addEventListener('click',function(){
+    if(/new key/.test($('hsMake').textContent)&&!confirm('Make a new key? The Shortcut with the old key stops working until you paste the new one.'))return;
+    $('hsMake').disabled=true;
+    api('/api/health/key',{json:{}}).then(function(j){$('hsUrl').value=j.url;$('hsKey').value=j.key;$('hsOut').hidden=false;toast('Key made. Copy it into the Shortcut now.');hsStatus()})
+      .catch(function(e){toast(e.message)}).then(function(){$('hsMake').disabled=false})});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-copy]'),function(b){b.addEventListener('click',function(){hsCopy(b.getAttribute('data-copy'))})});
+
+  // first visit: swap the one-time pairing code for a long key, keep it here only, then clean the address bar
+  var p=new URLSearchParams(location.search).get('p');
+  if(p){fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:p}),cache:'no-store'})
+    .then(function(r){return r.json().then(function(j){if(!r.ok||!j.key)throw new Error(j.error||'Pairing failed');return j.key})})
+    .then(function(k){key=k;try{localStorage.setItem(K,k)}catch(e){}history.replaceState(null,'','/');toast('Paired. Now tap Share, then Add to Home Screen.');start()})
+    .catch(function(e){history.replaceState(null,'','/');$('err').textContent=e.message});
+  } else if(key){start()} else {$('err').textContent='This phone is not paired. On the PC choose Pair phone and scan the code.'}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+00 Inbox/Chats
+00 Inbox/Imports/Done
+02 Areas/Me
+02 Areas/Money/Transactions
+02 Areas/Money/Months
+04 Archive
+05 Daily/Weekly
+06 Zettelkasten
+09 AI/Chats
+09 AI/Widgets
+10 Wiki/raw
+10 Wiki/wiki/concepts
+10 Wiki/wiki/sources
+10 Wiki/wiki/me
+Attachments

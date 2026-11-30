@@ -1,0 +1,19 @@
+{
+  "types": {
+    "date": "date",
+    "mood": "number",
+    "energy": "number",
+    "sleep_hours": "number",
+    "habits_done": "multitext",
+    "workout": "text",
+    "workout_minutes": "number",
+    "weight_lb": "number",
+    "steps": "number",
+    "work_win": "text",
+    "learned": "text",
+    "study_minutes": "number",
+    "gaming_minutes": "number",
+    "music_minutes": "number",
+    "exercise": "checkbox"
+  }
+}
