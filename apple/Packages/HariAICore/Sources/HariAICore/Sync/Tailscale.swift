@@ -1,6 +1,5 @@
 // Built by Hari - MIT License
 import Foundation
-import Network
 
 public struct TailscaleDevice: Equatable, Sendable {
     public var name: String

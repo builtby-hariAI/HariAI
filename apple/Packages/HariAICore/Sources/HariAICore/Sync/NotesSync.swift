@@ -1,6 +1,10 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
+#endif
 
 public struct ManifestEntry: Codable, Equatable, Sendable {
     public var h: String   // sha256 hex

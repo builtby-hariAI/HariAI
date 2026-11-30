@@ -39,10 +39,15 @@ public struct BasicStatsProvider: StatsProvider {
             "cpu_cores": .number(Double(info.activeProcessorCount)),
             "ram_total_gb": .number((Double(info.physicalMemory) / 1_073_741_824 * 10).rounded() / 10),
             "uptime_hours": .number((info.systemUptime / 3600 * 10).rounded() / 10),
-            "thermal": .string(Self.thermal(info.thermalState)),
+            "thermal": .string(Self.thermal(info)),
         ]
-        if let v = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]),
-           let free = v.volumeAvailableCapacityForImportantUsage, let total = v.volumeTotalCapacity {
+        #if canImport(Darwin)
+        let diskKeys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]
+        #else
+        let diskKeys: Set<URLResourceKey> = [.volumeAvailableCapacityKey, .volumeTotalCapacityKey]
+        #endif
+        if let v = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: diskKeys),
+           let free = Self.freeBytes(v), let total = v.volumeTotalCapacity {
             obj["disk_free_gb"] = .number((Double(free) / 1_000_000_000 * 10).rounded() / 10)
             obj["disk_total_gb"] = .number((Double(total) / 1_000_000_000 * 10).rounded() / 10)
         }
@@ -56,14 +61,26 @@ public struct BasicStatsProvider: StatsProvider {
         return .object(obj)
     }
 
-    private static func thermal(_ s: ProcessInfo.ThermalState) -> String {
-        switch s {
+    private static func freeBytes(_ v: URLResourceValues) -> Int64? {
+        #if canImport(Darwin)
+        return v.volumeAvailableCapacityForImportantUsage
+        #else
+        return v.volumeAvailableCapacity.map { Int64($0) }
+        #endif
+    }
+
+    private static func thermal(_ info: ProcessInfo) -> String {
+        #if canImport(Darwin)
+        switch info.thermalState {
         case .nominal: return "nominal"
         case .fair: return "fair"
         case .serious: return "serious"
         case .critical: return "critical"
         @unknown default: return "unknown"
         }
+        #else
+        return "unknown"
+        #endif
     }
 }
 

@@ -1,5 +1,8 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import HariAICore
 
 /// Scripted HTTP: the handler decides the answer for each request.

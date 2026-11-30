@@ -234,7 +234,10 @@ public final class SyncStore: @unchecked Sendable {
         try? fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         if (try? fm.moveItem(at: src, to: dest)) == nil {
             try? fm.copyItem(at: src, to: dest)
+            #if canImport(Darwin)
             try? fm.trashItem(at: src, resultingItemURL: nil)
+            #endif
+            // Off Apple there is no trashItem: the copy above is kept and the source is left in place (never a permanent delete).
         }
     }
 

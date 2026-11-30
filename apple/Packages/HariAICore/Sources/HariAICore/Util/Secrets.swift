@@ -1,6 +1,8 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(Security)
 import Security
+#endif
 
 /// Where API keys and pair keys live. Never UserDefaults, never a plain file.
 public protocol SecretStore: Sendable {
@@ -9,6 +11,7 @@ public protocol SecretStore: Sendable {
     func delete(_ account: String) throws
 }
 
+#if canImport(Security)
 public struct KeychainError: Error, Equatable { public let status: Int32 }
 
 public final class KeychainSecretStore: SecretStore, @unchecked Sendable {
@@ -47,6 +50,8 @@ public final class KeychainSecretStore: SecretStore, @unchecked Sendable {
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
     }
 }
+
+#endif
 
 /// For tests and previews.
 public final class InMemorySecretStore: SecretStore, @unchecked Sendable {

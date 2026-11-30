@@ -1,6 +1,8 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(Combine)
 import Combine
+#endif
 
 public enum Personality: String, Codable, CaseIterable, Sendable {
     /// Default for friends: friendly with a light roast. Switchable.
@@ -66,9 +68,19 @@ public struct SettingsValues: Codable, Equatable, Sendable {
     }
 }
 
+#if canImport(Combine)
+typealias ObservableObjectIfAvailable = ObservableObject
+#else
+protocol ObservableObjectIfAvailable: AnyObject {}
+#endif
+
 /// Settings on disk as settings.json (no secrets in it).
-public final class SettingsStore: ObservableObject, @unchecked Sendable {
+public final class SettingsStore: ObservableObjectIfAvailable, @unchecked Sendable {
+    #if canImport(Combine)
     @Published public private(set) var values: SettingsValues
+    #else
+    public private(set) var values: SettingsValues
+    #endif
     private let url: URL?
 
     /// `url` nil keeps settings in memory only (tests, previews).

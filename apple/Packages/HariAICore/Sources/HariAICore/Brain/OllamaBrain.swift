@@ -1,5 +1,8 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct OllamaConfig: Sendable, Equatable {
     public var baseURL: URL

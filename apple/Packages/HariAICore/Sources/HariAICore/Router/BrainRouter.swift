@@ -1,6 +1,8 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(Network)
 import Network
+#endif
 
 public enum RouteTarget: String, Sendable, Equatable, Hashable, CaseIterable { case cloud, home, local }
 
@@ -167,6 +169,7 @@ public actor BrainRouter {
     public func stopMonitoring() { monitor?.cancel(); monitor = nil }
 }
 
+#if canImport(Network)
 /// Wi-Fi up does not mean internet up, so this only nudges the router to probe sooner.
 public final class NetworkWatcher: @unchecked Sendable {
     private let monitor = NWPathMonitor()
@@ -181,3 +184,4 @@ public final class NetworkWatcher: @unchecked Sendable {
 
     public func stop() { monitor.cancel() }
 }
+#endif

@@ -1,6 +1,8 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(Network)
 import Network
+#endif
 
 /// Device sync client and server. Speaks the same protocol as services/sync (Node), version `hariai-sync/1`:
 /// pairing with a 6-digit code, mutually authenticated sessions with fresh X25519 keys, ChaCha20-Poly1305 frames,
@@ -56,7 +58,9 @@ public actor SyncService {
     private var pairing: PairingWindow?
     private var brainBusy = false
     private var active = 0
+    #if canImport(Network)
     private var listener: NWListener?
+    #endif
     private var boundTailscale = false
     public private(set) var listeningPort: UInt16?
 
@@ -68,9 +72,16 @@ public actor SyncService {
     }
 
     public init(store: SyncStore, config: Config, enabled: Bool = false,
-                connector: @escaping Connector = { host, port in try await NWFramedConnection.connect(host: host, port: port) }) {
+                connector: @escaping Connector = SyncService.defaultConnector) {
         self.store = store; self.config = config; self.enabled = enabled; self.connect = connector
     }
+
+    #if canImport(Network)
+    public static let defaultConnector: Connector = { host, port in try await NWFramedConnection.connect(host: host, port: port) }
+    #else
+    /// Network.framework is Apple-only. Other platforms inject a connector (tests do).
+    public static let defaultConnector: Connector = { _, _ in throw SyncError.refused("no TCP transport on this platform") }
+    #endif
 
     // MARK: basics
 
@@ -609,6 +620,7 @@ public actor SyncService {
             throw SyncError.tailscaleNotRunning
             #endif
         }
+        #if canImport(Network)
         let params = NWParameters.tcp
         guard let p = NWEndpoint.Port(rawValue: port) else { throw SyncError.noAddress }
         let l: NWListener
@@ -642,10 +654,16 @@ public actor SyncService {
         listener = l
         listeningPort = l.port?.rawValue ?? port
         return listeningPort ?? port
+        #else
+        throw SyncError.refused("no TCP listener on this platform")
+        #endif
     }
 
     public func stopListening() async {
-        listener?.cancel(); listener = nil; listeningPort = nil; boundTailscale = false
+        #if canImport(Network)
+        listener?.cancel(); listener = nil
+        #endif
+        listeningPort = nil; boundTailscale = false
     }
 }
 
@@ -670,8 +688,13 @@ public struct SyncHomeBrainClient: HomeBrainClient {
     public func isReachable() async -> Bool {
         guard await service.isEnabled, let id = await peerID(), let peer = await service.peers().first(where: { $0.id == id }),
               let host = peer.host, let port = peer.port else { return false }
+        #if canImport(Network)
         guard let conn = try? await NWFramedConnection.connect(host: host, port: UInt16(exactly: port) ?? 0, timeout: 2) else { return false }
         conn.close()
         return true
+        #else
+        _ = (host, port)
+        return false
+        #endif
     }
 }

@@ -13,10 +13,15 @@ public final class FileManagerTrasher: Trasher, @unchecked Sendable {
     public init() {}
 
     public func trash(_ url: URL) throws -> URL {
+        #if canImport(Darwin)
         var result: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &result)
         guard let out = result as URL? else { throw ToolError.failed("The system did not say where the item went.") }
         return out
+        #else
+        // swift-corelibs-foundation has no trashItem. Refuse rather than delete permanently.
+        throw ToolError.failed("Moving to the Trash is not supported on this platform.")
+        #endif
     }
 
     public func restore(from trashed: URL, to original: URL) throws {

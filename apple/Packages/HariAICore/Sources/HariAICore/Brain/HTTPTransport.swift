@@ -1,5 +1,8 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct HTTPLineStream: Sendable {
     public let status: Int
@@ -19,6 +22,24 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
 
     public init(session: URLSession = URLSession(configuration: .ephemeral)) { self.session = session }
 
+    #if canImport(FoundationNetworking)
+    /// swift-corelibs-foundation has no `URLSession.bytes`, so off Apple the body arrives whole and is split into lines.
+    /// Streaming is still incremental on Apple platforms.
+    public func stream(_ request: URLRequest) async throws -> HTTPLineStream {
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let lines = AsyncThrowingStream<String, Error> { continuation in
+            var buffer = Data()
+            for byte in data {
+                if byte == 10 { continuation.yield(Self.text(buffer)); buffer.removeAll(keepingCapacity: true) }
+                else { buffer.append(byte) }
+            }
+            if !buffer.isEmpty { continuation.yield(Self.text(buffer)) }
+            continuation.finish()
+        }
+        return HTTPLineStream(status: status, lines: lines)
+    }
+    #else
     public func stream(_ request: URLRequest) async throws -> HTTPLineStream {
         let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -44,6 +65,8 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
         }
         return HTTPLineStream(status: status, lines: lines)
     }
+
+    #endif
 
     public func data(_ request: URLRequest) async throws -> (status: Int, body: Data) {
         let (data, response) = try await session.data(for: request)

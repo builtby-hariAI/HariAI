@@ -1,7 +1,13 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
+#endif
+#if canImport(Security)
 import Security
+#endif
 
 public enum SyncError: Error, Equatable, Sendable {
     case closed
@@ -79,10 +85,15 @@ public enum SyncCrypto {
     }
 
     public static func randomBytes(_ n: Int) -> Data {
+        #if canImport(Security)
         var d = Data(count: n)
         let status = d.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, n, $0.baseAddress!) }
         precondition(status == errSecSuccess, "random bytes failed")
         return d
+        #else
+        var g = SystemRandomNumberGenerator()
+        return Data((0..<n).map { _ in UInt8.random(in: 0...255, using: &g) })
+        #endif
     }
 
     public static func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }

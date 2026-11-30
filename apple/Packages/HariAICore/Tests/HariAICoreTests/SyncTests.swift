@@ -1,6 +1,10 @@
 // Built by Hari - MIT License
 import XCTest
+#if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
+#endif
 @testable import HariAICore
 
 private func hex(_ s: String) -> Data { SyncCrypto.fromHex(s)! }

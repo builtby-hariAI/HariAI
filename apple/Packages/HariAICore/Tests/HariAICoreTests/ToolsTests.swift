@@ -54,6 +54,8 @@ final class ToolsTests: XCTestCase {
         XCTAssertEqual(memory.entries().count, 1)
     }
 
+    #if !os(Windows)
+    // PathPolicy is POSIX-path based (macOS/iOS), so this runs off Windows only.
     func testMoveToTrashAsksLogsAndUndoes() async throws {
         let file = root.appendingPathComponent("a/b/report.txt")
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -73,6 +75,7 @@ final class ToolsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         XCTAssertEqual(r.undoLast().status, .error, "nothing left to undo")
     }
+    #endif
 
     func testDeniedConfirmationDoesNothingAndIsLogged() async throws {
         let file = root.appendingPathComponent("x/y/keep.txt")

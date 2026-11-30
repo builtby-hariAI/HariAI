@@ -1,5 +1,6 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(Network)
 import Network
 
 /// TCP with 4-byte big-endian length prefixes, over Network.framework. Matches `Conn` in services/sync/crypto.js.
@@ -102,6 +103,8 @@ public final class NWFramedConnection: FramedConnection, @unchecked Sendable {
         }
     }
 }
+
+#endif
 
 /// An in-memory pair of connected endpoints, for tests and previews.
 public final class MemoryConnection: FramedConnection, @unchecked Sendable {

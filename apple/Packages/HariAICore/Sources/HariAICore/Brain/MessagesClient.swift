@@ -1,5 +1,8 @@
 // Built by Hari - MIT License
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// One client for every Anthropic-format brain: Claude's API and Ollama's /v1/messages.
 /// Only the base URL, model and key change. No tool_choice and no cache fields are ever sent,
