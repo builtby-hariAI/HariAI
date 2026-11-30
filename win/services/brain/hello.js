@@ -32,10 +32,14 @@ function isTailnetAddress(addr) {
   if (!a) return false;
   return ts.isTailscaleIp(a) || isTailnetV6(a) || /^([a-z0-9-]+\.)+ts\.net$/.test(a);
 }
-/** Tailnet always; a private LAN address only when the LAN fallback setting is on. */
+/** Tailnet always; with the LAN fallback setting on also a private LAN address, a .local name or a one-word name (same as HubHostPolicy.swift). */
 function addressAllowed(addr, { lanFallback = false } = {}) {
   const a = stripHost(addr).toLowerCase();
-  return isTailnetAddress(a) || (!!lanFallback && isPrivateLan(a));
+  if (isTailnetAddress(a)) return true;
+  if (!lanFallback || !a) return false;
+  if (isPrivateLan(a)) return true;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.local$/.test(a)) return true;
+  return /^[a-z0-9-]+$/.test(a) && !/^\d+$/.test(a);
 }
 
 // ---- client side: ask one address ----
