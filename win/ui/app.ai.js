@@ -9,9 +9,13 @@ import { mountAssistant } from './assistant.js';
 
 export function createAiPlugin({ api, openWizard, openNearby, openSetup }) {
   return {
-    firstRun: {
-      title: t('ai.setup'), body: t('ai.setup.body'),
-      points: [t('ai.setup.point1'), t('ai.setup.point2'), t('ai.setup.point3')], yes: t('ai.setup.yes'), no: t('ai.setup.no'),
+    // A getter so the text is built when the first-run screen reads it, after the app name defaults are set
+    // (the plugin is created early since views load lazily).
+    get firstRun() {
+      return {
+        title: t('ai.setup'), body: t('ai.setup.body'),
+        points: [t('ai.setup.point1'), t('ai.setup.point2'), t('ai.setup.point3')], yes: t('ai.setup.yes'), no: t('ai.setup.no'),
+      };
     },
     mountSection(pane, { settings, save, h, toggle, choice }) {
       const S = settings;
