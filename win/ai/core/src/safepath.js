@@ -25,7 +25,7 @@ const isSame = (a, b) => path.relative(path.resolve(a), path.resolve(b)) === '';
  * Validate a path the model supplied. Returns the resolved absolute path or throws a short Error.
  * Rules: plain path string, no NUL/newlines, no UNC/device paths, strictly inside an allowed root
  * (never the root itself unless allowRoot), never a system dir or credential/app-data folder,
- * not a link, and the real path stays inside the root.
+ * no link or junction below the root, and the real path (realpath) stays inside the real root.
  */
 function checkPath(p, roots, { allowRoot = false, mustExist = false } = {}) {
   if (typeof p !== 'string' || !p.trim()) throw new Error('path is empty');
@@ -39,15 +39,37 @@ function checkPath(p, roots, { allowRoot = false, mustExist = false } = {}) {
   if (SYSTEM_DIRS().some((s) => within(abs, s))) throw new Error('system folders are off limits');
   const rel = path.relative(hit, abs).split(path.sep).filter(Boolean);
   if (rel.some((seg) => SENSITIVE_NAMES.has(seg.toLowerCase()))) throw new Error('that folder holds app or credential data and is off limits');
-  if (mustExist || fs.existsSync(abs)) {
+  // Walk every part below the root: a link, symlink or junction (lstat reports junctions as links) is never followed.
+  let cur = hit;
+  for (const seg of rel) {
+    cur = path.join(cur, seg);
     let st;
-    try { st = fs.lstatSync(abs); } catch { throw new Error('path not found'); }
+    try { st = fs.lstatSync(cur); } catch { if (mustExist) throw new Error('path not found'); break; }
     if (st.isSymbolicLink()) throw new Error('links are not followed');
-    let real; let realRoot;
-    try { real = fs.realpathSync.native(abs); realRoot = fs.realpathSync.native(hit); } catch { throw new Error('path not found'); }
-    if (!within(real, realRoot)) throw new Error('path resolves outside allowed locations');
   }
+  // The REAL path (links and junctions resolved; C:\Developer is a junction to G:\) must stay inside the real root and out of
+  // system and credential folders, whether or not the file exists yet. The root itself may sit behind a junction.
+  let realRoot;
+  try { realRoot = fs.realpathSync.native(hit); } catch { throw new Error('path not found'); }
+  const real = realOrAncestor(abs);
+  if (!within(real, realRoot)) throw new Error('path resolves outside allowed locations');
+  if (!allowRoot && isSame(real, realRoot)) throw new Error('refusing to act on an allowed folder itself');
+  if (SYSTEM_DIRS().some((s) => within(real, s) || within(real, realOrAncestor(s)))) throw new Error('system folders are off limits');
+  if (path.relative(realRoot, real).split(path.sep).filter(Boolean).some((seg) => SENSITIVE_NAMES.has(seg.toLowerCase()))) throw new Error('that folder holds app or credential data and is off limits');
   return abs;
+}
+
+/** realpath of the deepest part of p that exists, plus the rest as written (a not-yet-created file is judged by where its folder really is). */
+function realOrAncestor(p) {
+  const rest = [];
+  let cur = p;
+  for (;;) {
+    try { return path.join(fs.realpathSync.native(cur), ...rest.reverse()); } catch {
+      const up = path.dirname(cur);
+      if (up === cur) return p;
+      rest.push(path.basename(cur)); cur = up;
+    }
+  }
 }
 
 /** Bounded size/entry count of a path (does not follow links). */

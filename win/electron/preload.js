@@ -11,7 +11,7 @@ const listen = (ch) => (cb) => {
 };
 
 contextBridge.exposeInMainWorld('hari', {
-  app: { info: call('app:info'), openExternal: call('app:openExternal'), copyText: call('app:copyText') },
+  app: { info: call('app:info'), openExternal: call('app:openExternal'), copyText: call('app:copyText'), licenses: call('app:licenses') },
   settings: { get: call('settings:get'), set: call('settings:set'), onChange: listen('settings:changed') },
   updates: { getState: call('updates:getState'), check: call('updates:check'), onChange: listen('updates:changed') },
   report: { collect: call('report:collect') },
@@ -25,14 +25,17 @@ contextBridge.exposeInMainWorld('hari', {
   },
   claude: { status: call('claude:status'), setKey: call('claude:setKey'), clearKey: call('claude:clearKey') },
   actions: { list: call('actions:list'), undo: call('actions:undo'), getDryRun: call('actions:getDryRun'), setDryRun: call('actions:setDryRun') },
-  memory: { answer: call('memory:answer'), onAsk: listen('memory:ask') },
+  memory: { answer: call('memory:answer'), onAsk: listen('memory:ask'), list: call('memory:list'), edit: call('memory:edit'), forget: call('memory:forget'), clear: call('memory:clear'), onChange: listen('memory:changed') },
+  pairing: { state: call('pairing:state'), host: call('pairing:host'), join: call('pairing:join'), confirm: call('pairing:confirm'), cancel: call('pairing:cancel'), onState: listen('pairing:state') },
+  send: { answer: call('send:answer'), onAsk: listen('send:ask') },
+  learned: { list: call('learned:list'), keep: call('learned:keep'), forget: call('learned:forget'), onChange: listen('learned:changed') },
   devices: { status: call('devices:status'), setHomeBrain: call('devices:setHomeBrain'), setLan: call('devices:setLan'), pair: call('devices:pair'), cancelPair: call('devices:cancelPair'), unpair: call('devices:unpair') },
   persona: {
     status: call('persona:status'), addSource: call('persona:addSource'), startInterview: call('persona:startInterview'), answerInterview: call('persona:answerInterview'),
     exclude: call('persona:exclude'), setMe: call('persona:setMe'), run: call('persona:run'), decide: call('persona:decide'), save: call('persona:save'),
     preview: call('persona:preview'), remove: call('persona:remove'), discard: call('persona:discard'), onProgress: listen('persona:progress'),
   },
-  voiceSetup: { status: call('voice:setupStatus'), install: call('voice:setupInstall'), onProgress: listen('voice:install') },
+  voiceSetup: { status: call('voice:setupStatus'), install: call('voice:setupInstall'), installNatural: call('voice:installNatural'), onProgress: listen('voice:install') },
   events: { onAutoUnloaded: listen('ai:autoUnloaded'), onHotkey: listen('hotkey:toggle'), onAsk: listen('ask:prefill') },
   chat: { send: call('chat:send'), cancel: call('chat:cancel'), history: call('chat:history'), clear: call('chat:clear'), undo: call('chat:undo'), onEvent: listen('chat:event') },
 });

@@ -57,7 +57,7 @@ export function mountOrb(root, o = {}) {
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); icon.setAttribute('viewBox', '0 0 24 24'); icon.setAttribute('aria-hidden', 'true');
   // The kit's robot face (<hari-face face-style="minimal">) when it is loaded; the icon otherwise.
   const face = o.face !== false && window.customElements && customElements.get('hari-face') ? document.createElement('hari-face') : null;
-  if (face) { face.setAttribute('face-style', 'minimal'); face.setAttribute('brain', 'local'); face.setAttribute('aria-hidden', 'true'); face.className = 'hari-orb__face'; }
+  if (face) { root.classList.add('hari-orb--face'); face.setAttribute('face-style', 'minimal'); face.setAttribute('brain', 'local'); face.setAttribute('aria-hidden', 'true'); face.className = 'hari-orb__face'; }
   btn.append(ring, face || icon);
   const label = document.createElement('span'); label.className = 'hari-orb__label';
   const msg = document.createElement('span'); msg.className = 'hari-orb__msg'; msg.setAttribute('role', 'status'); msg.setAttribute('aria-live', 'polite');

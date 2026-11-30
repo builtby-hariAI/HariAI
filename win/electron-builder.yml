@@ -13,10 +13,15 @@ files:
   - electron/**/*
   - ai/**/*
   - services/**/*
+  - phone/**/*
   - ui/**/*
   - locales/**/*
+  - legal/**/*
   - vendor/**/*
   - package.json
+  - "!ai/**/node_modules/**"
+  - "!services/**/node_modules/**"
+  - "!phone/**/node_modules/**"
   - "!**/test/**"
   - "!**/*.test.js"
   - "!**/*.md"

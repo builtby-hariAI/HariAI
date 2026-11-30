@@ -19,6 +19,8 @@
     offline: 'Cannot reach your PC. Check that Tailscale is on and HariAI is open.',
   };
   const history = [];
+  const announcer = HariPtt.createAnnouncer($('sr'));
+  let replySeq = 0;
   let token = store.get('hariai.token');
   let busy = false;
   let speakOn = store.get('hariai.speak') === '1';
@@ -101,6 +103,7 @@
         }
       }
       history.push({ role: 'assistant', content: answer });
+      announcer.reply(++replySeq, answer);   // once, when the reply is finished (not while it streams)
       if (speakOn && answer && 'speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(answer));
     } catch (e) {
       if (!answer) { bubble.remove(); history.pop(); } else history.push({ role: 'assistant', content: answer });
@@ -121,18 +124,18 @@
   if (!SR) { $('ptt').disabled = true; $('mnote').textContent = 'This browser has no speech recognition. Type your message instead (on iPhone, use Safari 14.5 or newer).'; }
   else {
     let rec = null; let heard = '';
-    const stop = () => { if (rec) { try { rec.stop(); } catch { /* ignore */ } } };
-    $('ptt').addEventListener('pointerdown', (e) => {
-      e.preventDefault();
+    const startRec = () => {
       if (rec || busy) return;
       rec = new SR(); rec.interimResults = true; rec.continuous = false; rec.lang = navigator.language || 'en-US'; heard = '';
       rec.onresult = (ev) => { heard = Array.from(ev.results).map((r) => r[0].transcript).join(' '); $('text').value = heard; };
       rec.onerror = (ev) => { $('cerr').textContent = ev.error === 'not-allowed' ? 'Microphone is blocked. Allow it in the browser settings.' : 'Could not hear that. Try again.'; };
-      rec.onend = () => { $('ptt').classList.remove('live'); rec = null; if (heard.trim()) { const t = heard; heard = ''; $('text').value = ''; ask(t); } };
+      rec.onend = () => { $('ptt').classList.remove('live'); $('ptt').setAttribute('aria-pressed', 'false'); rec = null; if (heard.trim()) { const t = heard; heard = ''; $('text').value = ''; ask(t); } };
       $('ptt').classList.add('live'); $('cerr').textContent = '';
       try { rec.start(); } catch { rec = null; $('ptt').classList.remove('live'); }
-    });
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('ptt').addEventListener(ev, stop);
+    };
+    const stopRec = () => { if (rec) { try { rec.stop(); } catch { /* ignore */ } } };
+    // Pointer hold, keyboard hold (Space / Enter) and screen-reader tap-to-start / tap-to-stop all go through one controller (ptt.js).
+    HariPtt.createPtt({ button: $('ptt'), start: startRec, stop: stopRec, isLive: () => !!rec, announce: (m) => announcer.say(m) });
   }
 
   // ----- offline-cached shell -----

@@ -21,6 +21,7 @@ const { createPcManagerGameMode } = require('./pcmanager');
  *   discovery file exists, otherwise Game Mode tools answer "unavailable". nearby = the kit's Nearby share ({listPeers, send}).
  */
 function createEngine(cfg) {
+  const val = (x) => (typeof x === 'function' ? x() : x);   // assistantName / roast / tone may be live getters
   const dataDir = cfg.dataDir;
   // cfg.adopted() = old Hari's Gift notes and facts, decrypted in memory by the app (electron/adopt loadAdopted); read-only for the assistant.
   const adoptedData = (() => { let c = null; return () => { if (!c) { try { c = (cfg.adopted && cfg.adopted()) || { notes: [], facts: [] }; } catch { c = { notes: [], facts: [] }; } } return c; }; })();
@@ -31,14 +32,15 @@ function createEngine(cfg) {
   const gameMode = cfg.gameMode || createPcManagerGameMode(cfg.pcManager || {});
   const toolbox = createToolbox({
     platform: cfg.platform || createPlatform(), notes, memory, log, stats: cfg.stats, gameMode, nearby: cfg.nearby,
-    roots: cfg.roots, brain: brain.name, dryRun: cfg.dryRun, limits: cfg.limits, confirmMemory: cfg.confirmMemory,
+    roots: cfg.roots, brain: brain.name, dryRun: cfg.dryRun, limits: cfg.limits, confirmMemory: cfg.confirmMemory, confirmSend: cfg.confirmSend,
   });
   return {
     brain, toolbox, memory, notes, log, gameMode,
     /** Stream events for one user turn. `history` = earlier {role, content} messages. */
     chat(text, history = [], signal, opts = {}) {
       const system = buildSystemPrompt({ name: cfg.userName, memoryFacts: memory.list().map((m) => m.fact), spoken: !!opts.spoken,
-        personality: typeof cfg.personality === 'function' ? cfg.personality() : cfg.personality });
+        personality: typeof cfg.personality === 'function' ? cfg.personality() : cfg.personality,
+        assistantName: val(cfg.assistantName), roast: val(cfg.roast), tone: val(cfg.tone) });
       return runAgent({ brain, toolbox, system, messages: [...history, { role: 'user', content: text }], signal });
     },
     /** Undo the last n actions, or only the given ids (from undoList/actions). */

@@ -22,7 +22,7 @@ export function mountMemoryAsk(api) {
     const yesBtn = h('button', { class: 'hu-btn', type: 'button', onclick: () => answer(true) }, t('memory.ask.yes'));
     box = h('div', { class: 'ma-box hu-card', role: 'alertdialog', 'aria-labelledby': 'ma-t', 'aria-describedby': 'ma-f' },
       h('strong', { id: 'ma-t' }, t('memory.ask.title')), h('p', { id: 'ma-f', class: 'ma-fact' }, fact),
-      h('div', { class: 'hu-actions' }, yesBtn, h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => answer(false) }, t('memory.ask.no'))));
+      h('div', { class: 'hu-actions' }, yesBtn, h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => answer('later') }, t('memory.ask.later')), h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => answer(false) }, t('memory.ask.no'))));
     box.addEventListener('keydown', (e) => { if (e.key === 'Escape') answer(false); });
     document.body.append(box);
     yesBtn.focus();

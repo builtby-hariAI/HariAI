@@ -68,6 +68,35 @@ class Memory {
     return { status: 'added', line, conflictsWith, undo: { kind: 'memory_line', file: this.file, hash: hash(line) } };
   }
 
+  _validate(fact) {
+    fact = String(fact).replace(/\s+/g, ' ').trim();
+    if (!fact) return { reason: 'empty' };
+    if (fact.length > 300) return { reason: 'too long' };
+    if (SECRET.test(fact)) return { reason: 'looks like a secret or identifier; not stored' };
+    return { fact };
+  }
+  _ownLines() { const raw = this.io.read(this.file); return (raw === null || raw === undefined ? '' : raw).split('\n'); }
+  /** Forget one saved fact (matched by its words). Imported old facts cannot be removed one by one: status 'imported'. */
+  remove(fact) {
+    const lines = this._ownLines(); const want = norm(String(fact));
+    const i = lines.findIndex((l) => { const m = l.match(LINE); return m && norm(m[1]) === want; });
+    if (i < 0) return { status: this._adoptedFacts([]).some((e) => norm(e.fact) === want) ? 'imported' : 'missing' };
+    lines.splice(i, 1); this.io.write(this.file, lines.join('\n'));
+    return { status: 'removed' };
+  }
+  /** Change the words of one saved fact (source becomes "owner": the person wrote it). */
+  replace(oldFact, newFact, now = new Date()) {
+    const v = this._validate(newFact); if (!v.fact) return { status: 'rejected', reason: v.reason };
+    const lines = this._ownLines(); const want = norm(String(oldFact));
+    const i = lines.findIndex((l) => { const m = l.match(LINE); return m && norm(m[1]) === want; });
+    if (i < 0) return { status: 'missing' };
+    if (lines.some((l, j) => { const m = l.match(LINE); return j !== i && m && norm(m[1]) === norm(v.fact); })) return { status: 'duplicate' };
+    lines[i] = `- ${v.fact} (source: owner, date: ${dateNow(now)})`; this.io.write(this.file, lines.join('\n'));
+    return { status: 'replaced' };
+  }
+  /** Forget everything saved in memory.md. */
+  clear() { const n = this.list().filter((e) => !e.adopted).length; this.io.write(this.file, ''); return { removed: n }; }
+
   /** Remove the line we added (found by hash, wherever it moved to). Refuses if it was edited or already removed. */
   undoAdd(u) {
     const raw = this.io.read(u.file);
@@ -79,4 +108,4 @@ class Memory {
     this.io.write(u.file, lines.join('\n'));
   }
 }
-module.exports = { Memory, LINE };
+module.exports = { Memory, LINE, SECRET };

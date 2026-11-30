@@ -3,6 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+/** Shown before the natural voice is downloaded (the UI uses locales/en.json; this is the source of truth for the wording). */
+const NATURAL_LICENCE = 'This optional voice uses eSpeak NG, GPL-3. It runs as a separate program on your PC.';
+
 /**
  * Voice setup for the app: builds the VoiceEngine (which starts nothing) and installs the pieces on demand into
  * <appData>/voice: whisper.cpp + a small model (verified downloads) and Kokoro (kokoro-js through npm, only when the
@@ -17,11 +20,13 @@ function createVoiceService({ appData, VoiceEngine, models, whisperAsset, platfo
 
   const engine = new VoiceEngine({ appData, whisperModelName, kokoro: kokoroCfg(), idleMs, defaultVoice: undefined });
   let installing = null;
+  let naturalJob = null; let naturalError = '';
+  const consentFile = path.join(voiceDir, 'natural-voice-consent.json');
   // A short tap gives an empty clip: unload the voice engine right away instead of keeping it warm for nothing.
   const stopListening = engine.stopListening.bind(engine);
   engine.stopListening = async () => { const text = await stopListening(); if (!text) engine.life.unload('empty clip').catch(() => {}); return text; };
 
-  const status = () => ({ ...engine.status(), kokoroInstalled: kokoroInstalled(), installing: !!installing, dir: voiceDir });
+  const status = () => ({ ...engine.status(), kokoroInstalled: kokoroInstalled(), installing: !!installing, naturalInstalling: !!naturalJob, naturalError, dir: voiceDir, licence: NATURAL_LICENCE });
 
   async function installKokoro(onProgress) {
     if (kokoroInstalled()) return true;
@@ -33,6 +38,40 @@ function createVoiceService({ appData, VoiceEngine, models, whisperAsset, platfo
     await runNpm(['install', '--no-audit', '--no-fund', '--prefix', voiceDir, 'kokoro-js@1.2.1']);
     engine.o.kokoro = kokoroCfg();
     return kokoroInstalled();
+  }
+
+  /**
+   * The "Natural voice" button. Installs kokoro-js on this PC only, on request, after the user has seen the licence screen
+   * (opts.acceptedLicence must be true). Nothing of it ships in the installer. Kokoro runs as its own child process
+   * (kokoro-worker.mjs), never inside the app. On any failure the engine keeps speaking with the Windows voice.
+   * Progress events: {part:'natural', state:'preparing'|'downloading'|'checking'|'done'|'failed', step, steps, elapsedMs, fallback?:'windows', message?}.
+   */
+  function installNatural({ acceptedLicence = false, onProgress = () => {}, now = Date.now, tick = 1000 } = {}) {
+    if (naturalJob) return naturalJob;
+    if (acceptedLicence !== true) return Promise.reject(Object.assign(new Error('Please read and accept the licence note first.'), { code: 'LICENCE_REQUIRED' }));
+    const t0 = now(); const steps = 3; let timer = null; let cur = { state: 'preparing', step: 1 };
+    const emit = (p) => { cur = { ...cur, ...p }; onProgress({ part: 'natural', steps, elapsedMs: now() - t0, ...cur }); };
+    naturalJob = (async () => {
+      naturalError = '';
+      try {
+        if (kokoroInstalled()) { emit({ state: 'done', step: steps }); return status(); }
+        emit({ state: 'preparing', step: 1 });
+        fs.mkdirSync(voiceDir, { recursive: true });
+        try { fs.writeFileSync(consentFile, JSON.stringify({ licence: 'eSpeak NG GPL-3.0, separate program', acceptedAt: new Date(now()).toISOString() })); } catch { /* not essential */ }
+        timer = setInterval(() => emit({}), tick); if (timer.unref) timer.unref();   // npm gives no percentage: keep the elapsed time moving so it never looks stuck
+        emit({ state: 'downloading', step: 2 });
+        await installKokoro();
+        emit({ state: 'checking', step: 3 });
+        if (!kokoroInstalled()) throw new Error('The natural voice did not finish installing.');
+        emit({ state: 'done', step: steps });
+        return status();
+      } catch (e) {
+        naturalError = String((e && e.message) || e).slice(0, 200);
+        emit({ state: 'failed', message: naturalError, code: e && e.code, fallback: 'windows' });   // the Windows voice keeps working
+        throw e;
+      } finally { if (timer) clearInterval(timer); }
+    })().finally(() => { naturalJob = null; });
+    return naturalJob;
   }
 
   /** Download speech recognition (whisper.cpp + model). `withKokoro` adds the natural voice. Progress: {part, received, total, state}. */
@@ -52,7 +91,7 @@ function createVoiceService({ appData, VoiceEngine, models, whisperAsset, platfo
     return installing;
   }
 
-  return { engine, status, install, installKokoro };
+  return { engine, status, install, installKokoro, installNatural };
 }
 
-module.exports = { createVoiceService };
+module.exports = { createVoiceService, NATURAL_LICENCE };
