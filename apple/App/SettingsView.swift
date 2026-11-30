@@ -96,6 +96,8 @@ struct DevicesSection: View {
     @EnvironmentObject var model: AppModel
     @State private var host = ""
     @State private var code = ""
+    @State private var approveCode = ""
+    @State private var peerRoleChoice: DeviceRole?
 
     var body: some View {
         Section("Devices") {
@@ -122,14 +124,22 @@ struct DevicesSection: View {
                     }
                 }
 
+                // The person says what the OTHER device is. Nothing is paired until they choose.
+                Picker("The other device is a", selection: $peerRoleChoice) {
+                    Text("Choose...").tag(DeviceRole?.none)
+                    Text("Hub (my main computer)").tag(DeviceRole?.some(.hub))
+                    Text("Satellite (phone, tablet, second device)").tag(DeviceRole?.some(.satellite))
+                }
                 #if os(macOS)
-                Button("Show a pairing code on this device") { model.startPairingAsHost() }
+                Button("Show a pairing code on this device") { if let r = peerRoleChoice { model.startPairingAsHost(peerRole: r) } }
+                    .disabled(peerRoleChoice == nil)
                 if let c = model.pairingCode {
                     Text(c).font(.system(size: 28, weight: .bold, design: .monospaced))
                 }
                 #endif
                 TextField("Name or address of the device to join", text: $host)
-                Button("Pair with that device") { model.pair(with: host) }.disabled(host.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Pair with that device") { if let r = peerRoleChoice { model.pair(with: host, peerRole: r) } }
+                    .disabled(host.trimmingCharacters(in: .whitespaces).isEmpty || peerRoleChoice == nil)
                 if model.askingForCode {
                     TextField("Type the 6-digit code it shows", text: $code)
                     Button("Confirm code") { model.submitCode(code); code = "" }
@@ -138,9 +148,10 @@ struct DevicesSection: View {
         }
         .alert("Pair this device?", isPresented: Binding(get: { model.pairApproval != nil }, set: { _ in }),
                actions: {
-                   Button("Pair") { model.answerPairApproval(true) }
-                   Button("Cancel", role: .cancel) { model.answerPairApproval(false) }
+                   TextField("6-digit code", text: $approveCode)
+                   Button("Pair") { let c = approveCode; approveCode = ""; model.answerPairApproval(c) }
+                   Button("Cancel", role: .cancel) { approveCode = ""; model.answerPairApproval(nil) }
                },
-               message: { Text("\(model.pairApproval?.peerName ?? "A device") entered code \(model.pairApproval?.code ?? ""). Pair only if you just started this on your own device.") })
+               message: { Text("\(model.pairApproval?.peerName ?? "A device") wants to pair. Type the 6-digit code to continue. Pair only if you just started this on your own device.") })
     }
 }

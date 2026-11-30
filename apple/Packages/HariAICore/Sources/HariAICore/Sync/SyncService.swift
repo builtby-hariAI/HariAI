@@ -135,7 +135,8 @@ public actor SyncService {
     struct PairingWindow {
         var id = UUID()
         var onCode: @Sendable (String) -> Void
-        var approve: @Sendable (String, String) async -> Bool
+        /// Asks the person to TYPE the code (nil = cancel). A yes/no is not enough: the code must be compared, not clicked through.
+        var enterCode: @Sendable (String) async -> String?
         var timeout: TimeInterval
         var peerRole: DeviceRole?
     }
@@ -190,7 +191,7 @@ public actor SyncService {
     /// Decided from OUR records: our role and the role we recorded for this peer. Sensitive data never flows satellite to satellite.
     private func plan(peer: PeerRecord) -> Plan {
         let me = role
-        let sens = !(me == .satellite && peer.role == .satellite)
+        let sens = peer.role != nil && !(me == .satellite && peer.role == .satellite)   // unknown peer role: nothing sensitive flows
         return Plan(sens: sens, useMem: sens && (me == .hub || config.cacheMemory), useNotes: sens && (me == .hub || config.cacheNotes))
     }
 
@@ -533,12 +534,18 @@ public actor SyncService {
         let session = try await openSession(peer, host: host, port: port)
         defer { session.conn.close() }
         try await session.ch.send(.object(["t": .string("caps")]))
-        let r = try await session.ch.recv(timeout: 10)
-        guard r["t"]?.string == "caps-r", let spec = r["spec"]?.number, let brain = r["brain"], let serving = brain["serving"]?.bool else {
+        return try Self.parseCaps(try await session.ch.recv(timeout: 10))
+    }
+
+    /// Validate a peer's `caps-r`. Every number in it is untrusted.
+    static func parseCaps(_ r: JSONValue) throws -> DeviceCaps {
+        guard r["t"]?.string == "caps-r", let specNum = r["spec"]?.number, let brain = r["brain"], let serving = brain["serving"]?.bool else {
             throw SyncError.badMessage("bad caps-r")
         }
+        // A peer-supplied number: never trap on NaN, infinity or a huge value.
+        guard let spec = Int(exactly: specNum), (0...1_000_000).contains(spec) else { throw SyncError.badMessage("bad caps-r spec") }
         let strings: (JSONValue?) -> [String] = { ($0?.array ?? []).compactMap { $0.string } }
-        return DeviceCaps(spec: Int(spec), role: r["role"]?.string ?? "", appVersion: String((r["app_version"]?.string ?? "").prefix(40)),
+        return DeviceCaps(spec: spec, role: r["role"]?.string ?? "", appVersion: String((r["app_version"]?.string ?? "").prefix(40)),
                           brainServing: serving, models: Array(strings(brain["models"]).prefix(50)), brainBusy: brain["busy"]?.bool ?? false,
                           gameMode: r["game_mode"]?.bool ?? false, features: Array(strings(r["features"]).prefix(20)))
     }
@@ -651,30 +658,42 @@ public actor SyncService {
         brainPeers.insert(peerID)
         defer { brainPeers.remove(peerID) }
 
-        // A dropped connection or `brain-cancel` stops the generation.
-        let cancelled = CancelFlag()
-        let listen = Task {
-            while !Task.isCancelled {
-                guard let m = try? await ch.recv(timeout: 3600) else { cancelled.set(); return }
-                if m["t"]?.string == "brain-cancel", m["id"]?.string == id { cancelled.set(); return }
-            }
-        }
-        defer { listen.cancel() }
-
         try await ch.send(evt("start"))
-        var whole = ""
-        do {
-            for try await text in provider.stream(BrainRequest(system: req.system, messages: req.messages, maxTokens: req.maxTokens)) {
-                if cancelled.isSet { try await ch.send(evt("stop", ["stop_reason": .string("cancelled")])); return }
-                if config.gameMode() { try await fail("game_mode", "The computer went into Game Mode."); return }
-                if req.stream { try await ch.send(evt("delta", ["text": .string(text)])) } else { whole += text }
+        // The provider is consumed in a Task of its own that a `brain-cancel` or a dropped connection CANCELS, and the request
+        // does not wait for a provider that ignores the cancel: a stalled model must not leave this peer in `brainPeers` ("busy").
+        // The task only sends deltas; the single terminal event is sent below, after the race is decided.
+        let cancelled = CancelFlag()
+        let streaming = req.stream
+        let work = Task { () -> JSONValue in
+            var whole = ""
+            let cancelEvent = evt("stop", ["stop_reason": .string("cancelled")])
+            do {
+                for try await text in provider.stream(BrainRequest(system: req.system, messages: req.messages, maxTokens: req.maxTokens)) {
+                    if cancelled.isSet || Task.isCancelled { return cancelEvent }
+                    if config.gameMode() { return evt("error", ["code": .string("game_mode"), "message": .string("The computer went into Game Mode.")]) }
+                    if streaming { try await ch.send(evt("delta", ["text": .string(text)])) } else { whole += text }
+                }
+                if cancelled.isSet || Task.isCancelled { return cancelEvent }
+                if !streaming && !whole.isEmpty { try await ch.send(evt("delta", ["text": .string(whole)])) }
+                return evt("stop", ["stop_reason": .string("end_turn")])
+            } catch {
+                return evt("error", ["code": .string("internal"), "message": .string("The model could not answer.")])
             }
-            if cancelled.isSet { try await ch.send(evt("stop", ["stop_reason": .string("cancelled")])); return }
-            if !req.stream && !whole.isEmpty { try await ch.send(evt("delta", ["text": .string(whole)])) }
-            try await ch.send(evt("stop", ["stop_reason": .string("end_turn")]))
-        } catch {
-            try? await fail("internal", "The model could not answer.")
         }
+        let outcome: JSONValue? = await withCheckedContinuation { (cont: CheckedContinuation<JSONValue?, Never>) in
+            let once = Once()
+            Task { let e = await work.value; once.run { cont.resume(returning: e) } }
+            Task {
+                while !Task.isCancelled {
+                    guard let m = try? await ch.recv(timeout: 3600) else { break }
+                    if m["t"]?.string == "brain-cancel", m["id"]?.string == id { break }
+                }
+                cancelled.set(); work.cancel()
+                once.run { cont.resume(returning: nil) }
+            }
+        }
+        work.cancel()
+        try? await ch.send(outcome ?? evt("stop", ["stop_reason": .string("cancelled")]))
     }
 
     // MARK: responder (incoming connections)
@@ -728,12 +747,18 @@ public actor SyncService {
 
     // MARK: pairing (6-digit code, bound to the whole key exchange, commit then reveal)
 
-    /// Show the code through `onCode` on the device that is being joined, and ask the person to approve.
-    /// One attempt per window. `peerRole` is what the person says the joining device is (default: the opposite of this device's role).
+    /// Show the code through `onCode` on the device that is being joined, and make the person type it back (3 tries, then the window is spent).
+    /// The role we record for a new peer is chosen by the person at pairing. With no choice it is `.satellite`: that never opens a
+    /// satellite-to-satellite exchange and never lets the peer wipe us. The old "opposite of my role" default made two satellites
+    /// record each other as hub.
+    static let maxCodeTries = 3
+    static func recordedPeerRole(me: DeviceRole, chosen: DeviceRole?) -> DeviceRole { chosen ?? .satellite }
+
+    /// One attempt per window. `peerRole` is what the person says the joining device is (default: satellite).
     public func openPairing(timeout: TimeInterval = 120, peerRole: DeviceRole? = nil, onCode: @escaping @Sendable (String) -> Void,
-                            approve: @escaping @Sendable (_ code: String, _ peerName: String) async -> Bool) throws {
+                            enterCode: @escaping @Sendable (_ peerName: String) async -> String?) throws {
         try requireEnabled()
-        let w = PairingWindow(onCode: onCode, approve: approve, timeout: timeout, peerRole: peerRole)
+        let w = PairingWindow(onCode: onCode, enterCode: enterCode, timeout: timeout, peerRole: peerRole)
         pairing = w
         let id = w.id
         Task { [weak self] in
@@ -764,24 +789,30 @@ public actor SyncService {
         let msg = try await ch.recv(timeout: pw.timeout)
         guard msg["t"]?.string == "pair-ok", isID(msg["id"]?.string), let pid = msg["id"]?.string, pid != store.selfID else { throw SyncError.badMessage("bad pair-ok") }
         let name = cleanName(msg["name"]?.string)
-        // The window's time limit also ends the question: an unanswered prompt counts as "no".
-        let approved: Bool = await withCheckedContinuation { cont in
-            let once = Once()
-            let approve = pw.approve
-            Task { let r = await approve(sas, name); once.run { cont.resume(returning: r) } }
-            Task { try? await Task.sleep(nanoseconds: UInt64(pw.timeout * 1_000_000_000)); once.run { cont.resume(returning: false) } }
+        // The person must type the code. The window's time limit also ends the question (no answer counts as "no"),
+        // a wrong entry is refused, and there are at most Self.maxCodeTries entries.
+        var approved = false
+        for _ in 0..<Self.maxCodeTries {
+            let typed: String? = await withCheckedContinuation { cont in
+                let once = Once()
+                let ask = pw.enterCode
+                Task { let r = await ask(name); once.run { cont.resume(returning: r) } }
+                Task { try? await Task.sleep(nanoseconds: UInt64(pw.timeout * 1_000_000_000)); once.run { cont.resume(returning: nil) } }
+            }
+            guard let typed else { throw SyncError.pairingDeclined }
+            if SyncCrypto.safeEqual(Data(typed.trimmingCharacters(in: .whitespaces).utf8), Data(sas.utf8)) { approved = true; break }
         }
-        guard approved else { throw SyncError.pairingDeclined }
+        guard approved else { throw SyncError.codeMismatch }
         let pairKey = SyncCrypto.hkdf(secret, salt: t, info: Data("hariai-pairkey".utf8))
         // The joining device's role is OUR record, set by the person here. The peer's message carries no role.
-        let peerRole = pw.peerRole ?? (role == .hub ? DeviceRole.satellite : DeviceRole.hub)
+        let peerRole = Self.recordedPeerRole(me: role, chosen: pw.peerRole)
         try store.addPeer(PeerRecord(id: pid, name: name, host: nil, port: nil, pairedAt: TimeStamp.now(), lastSync: nil,
                                      role: peerRole, caps: [], pending: nil), pairKey: pairKey)
         try await ch.send(.object(["t": .string("pair-ok"), "id": .string(store.selfID), "name": .string(store.selfName)]))
     }
 
     /// Join a device that is showing a code. `promptCode` asks the person for the 6 digits. `peerRole` is what the person says
-    /// the device being joined is (default: the opposite of this device's role, so a new device joins as a satellite of the hub).
+    /// the device being joined is (default: satellite; the UI makes the person choose).
     public func pair(host: String, port: UInt16 = SyncService.defaultPort, timeout: TimeInterval = 120, peerRole: DeviceRole? = nil,
                      promptCode: @Sendable () async -> String) async throws -> PeerRecord {
         try requireEnabled()
@@ -808,7 +839,7 @@ public actor SyncService {
         let done = try await ch.recv(timeout: timeout)
         guard done["t"]?.string == "pair-ok", isID(done["id"]?.string), let did = done["id"]?.string else { throw SyncError.badMessage("bad pair-ok") }
         let pairKey = SyncCrypto.hkdf(secret, salt: t, info: Data("hariai-pairkey".utf8))
-        let recorded = peerRole ?? (role == .hub ? DeviceRole.satellite : DeviceRole.hub)   // our record, not the peer's claim
+        let recorded = Self.recordedPeerRole(me: role, chosen: peerRole)   // our record, not the peer's claim
         let rec = PeerRecord(id: did, name: cleanName(done["name"]?.string), host: host, port: Int(port), pairedAt: TimeStamp.now(),
                              lastSync: nil, role: recorded, caps: [], pending: nil)
         try store.addPeer(rec, pairKey: pairKey)

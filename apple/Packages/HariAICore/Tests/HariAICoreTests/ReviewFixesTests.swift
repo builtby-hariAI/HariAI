@@ -137,4 +137,32 @@ final class ReviewFixesTests: XCTestCase {
         XCTAssertEqual(local.requests.count, 2)
         XCTAssertEqual(events.filter { if case .failover = $0 { return true } else { return false } }.count, 1)
     }
+
+    // MARK: trash: symlink leaves still need a contained parent
+
+    func testSymlinkLeafUnderASymlinkedParentOutsideTheRootIsDenied() throws {
+        let base = tempDir("trashlink")
+        let root = base.appendingPathComponent("Documents"), outside = base.appendingPathComponent("outside")
+        let fm = FileManager.default
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+        let target = base.appendingPathComponent("target.txt")
+        try "x".write(to: target, atomically: true, encoding: .utf8)
+        do {
+            try fm.createSymbolicLink(at: root.appendingPathComponent("alias"), withDestinationURL: outside)
+            try fm.createSymbolicLink(at: outside.appendingPathComponent("item"), withDestinationURL: target)
+        } catch { throw XCTSkip("symlinks are not available here: \(error)") }
+        XCTAssertThrowsError(try PathPolicy.checkTrashable(root.appendingPathComponent("alias/item").path, home: base.path, roots: [root.path]),
+                             "alias points outside Documents, so alias/item must not be trashable")
+        // A symlink leaf directly in the root is allowed and is trashed as the link itself.
+        try fm.createSymbolicLink(at: root.appendingPathComponent("link"), withDestinationURL: target)
+        let ok = try PathPolicy.checkTrashable(root.appendingPathComponent("link").path, home: base.path, roots: [root.path])
+        XCTAssertEqual(ok.lastPathComponent, "link")
+        // A leaf under a symlinked parent that leads to a sensitive folder inside the root is denied too.
+        let ssh = root.appendingPathComponent(".ssh")
+        try fm.createDirectory(at: ssh, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: ssh.appendingPathComponent("k"), withDestinationURL: target)
+        try fm.createSymbolicLink(at: root.appendingPathComponent("sshalias"), withDestinationURL: ssh)
+        XCTAssertThrowsError(try PathPolicy.checkTrashable(root.appendingPathComponent("sshalias/k").path, home: base.path, roots: [root.path]))
+    }
 }
