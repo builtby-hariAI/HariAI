@@ -58,21 +58,11 @@ function freshDrafts() {
   };
 }
 
-// ---- the decision engine with the lead's Game Mode rule ---------------------------------------------------------
-// Game Mode pause/light holds only this device's local AI. The brain order stays what the profile says (hub, Claude CLI,
-// local only if enabled); a cloud or hub brain keeps working. The vendored engine would stop the whole assistant on
-// "pause", so we run it as "light" (which blocks only the local model) and then report the real setting.
+// ---- the decision engine ----------------------------------------------------------------------------------------
+// The kit (rc2) decide() already holds only the LOCAL model in Game Mode (localAiHeld); hub and Claude chat stay allowed.
 function decideForHost(profile, caps, peers) {
-  const gm = profile.gameMode.behavior;
-  const held = !!(caps && caps.gameModeActive) && (gm === 'pause' || gm === 'light');
-  const p = clone(profile);
-  if (gm === 'pause') p.gameMode.behavior = 'light';
-  const r = S.decide(p, caps || {}, peers || []);
-  r.assistantPaused = false;
-  r.cards = r.cards.filter((c) => c !== 'paused_game_mode');
-  r.warnings = r.warnings.filter((w) => !/^game mode light/.test(w));
-  r.gameMode = { behavior: gm, active: !!(caps && caps.gameModeActive), localAiHeld: held };
-  if (held) r.cards.push('paused_game_mode');
+  const r = S.decide(clone(profile), caps || {}, peers || []);
+  r.gameMode = { behavior: profile.gameMode.behavior, active: !!(caps && caps.gameModeActive), localAiHeld: r.localAiHeld === true };
   return r;
 }
 
@@ -450,19 +440,9 @@ function createSetupHost(opts = {}) {
   // talks to or sends data to (role, hub, transports, sync) needs a signed bundle AND the person's yes.
   function importBundle(bundle, { pairKey, confirm, current } = {}) {
     const cur = current || (profilePath ? S.loadProfile(profilePath).profile : null);
-    const imp = S.importSetup(bundle, { device: { id: device.id, name: device.name, kind: 'pc' }, pairKey: pairKey || secret.pairKey || undefined });
-    const base = cur || S.defaults();
-    const changes = [];
-    const a = imp.profile;
-    if (base.role !== a.role) changes.push('role');
-    if (canonical(base.hub || null) !== canonical(a.hub || null)) changes.push('hub');
-    if (canonical(base.transports) !== canonical(a.transports)) changes.push('transports');
-    if (canonical(base.sync) !== canonical(a.sync)) changes.push('sync');
-    if (changes.length) {
-      const signed = Boolean(bundle.hmac && (pairKey || secret.pairKey));
-      if (!signed) throw new S.ImportError('signature_required', msg('setup.err.import_unsigned', { what: changes.join(', ') }), changes);
-      if (typeof confirm !== 'function' || confirm(changes) !== true) throw new S.ImportError('confirm_required', msg('setup.err.import_confirm', { what: changes.join(', ') }), changes);
-    }
+    // The kit (rc2) enforces the signature + confirm gate for role/hub/transports/sync changes itself.
+    const imp = S.importSetup(bundle, { device: { id: device.id, name: device.name, kind: 'pc' }, pairKey: pairKey || secret.pairKey || undefined, current: cur || S.defaults(), confirm });
+    const a = imp.profile; const changes = imp.changes;
     loadIntoDrafts(a);
     return { profile: a, changes, warnings: imp.warnings };
   }

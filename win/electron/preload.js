@@ -21,8 +21,11 @@ contextBridge.exposeInMainWorld('hari', {
   ai: {
     checkSystem: call('ai:checkSystem'), catalog: call('ai:catalog'), recommend: call('ai:recommend'),
     download: call('ai:download'), cancel: call('ai:cancel'), onProgress: listen('ai:progress'),
+    installed: call('ai:installed'), pending: call('ai:pending'), uninstall: call('ai:uninstall'),
     quickTest: call('ai:quickTest'), voiceTest: call('ai:voiceTest'), models: call('ai:models'),
   },
+  nearby: { state: call('nearby:state'), setEnabled: call('nearby:setEnabled'), refresh: call('nearby:refresh'), addAddress: call('nearby:addAddress'), answer: call('nearby:answer'), cancel: call('nearby:cancel'), pickFiles: call('nearby:pickFiles'), send: call('nearby:send'), onEvent: listen('nearby:event') },
+  setup: { profile: call('setup:profile'), applyPreset: call('setup:applyPreset'), onChange: listen('setup:changed') },
   claude: { status: call('claude:status'), setKey: call('claude:setKey'), clearKey: call('claude:clearKey') },
   actions: { list: call('actions:list'), undo: call('actions:undo'), getDryRun: call('actions:getDryRun'), setDryRun: call('actions:setDryRun') },
   memory: { answer: call('memory:answer'), onAsk: listen('memory:ask'), list: call('memory:list'), edit: call('memory:edit'), forget: call('memory:forget'), clear: call('memory:clear'), onChange: listen('memory:changed') },

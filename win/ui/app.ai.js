@@ -23,6 +23,25 @@ export function createAiPlugin({ api, openWizard }) {
       const modelLine = h('p', { class: 'hu-label' }, S.aiModelId ? t('ai.model.installed', { name: S.aiModelId }) : t('ai.model.none'));
       pane.append(modelLine, h('div', { class: 'hu-actions' }, h('button', { class: 'hu-btn', type: 'button', onclick: () => openWizard() }, t('ai.wizard'))));
 
+      // Installed models (the model manager): delete asks first, an unfinished download offers Resume. Nothing starts by itself.
+      const mm = h('div', { class: 'hu-field' });
+      const drawModels = async () => {
+        mm.textContent = '';
+        let inst = []; let pend = [];
+        try { inst = (await api.ai.installed()) || []; pend = (await api.ai.pending()) || []; } catch { /* runtime off: nothing to list */ }
+        for (const m of inst) {
+          const id = m.id || m.name || String(m);
+          mm.append(h('div', { class: 'hu-actions' }, h('span', {}, id), id === S.aiModelId ? h('span', { class: 'hu-hint' }, t('ai.models.active')) : h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: async () => {
+            if (!window.confirm(t('ai.models.confirm', { name: id }))) return;
+            try { await api.ai.uninstall(id, { confirm: true }); } catch (e) { mm.append(h('p', { class: 'hu-hint', role: 'alert' }, e.message)); return; }
+            drawModels();
+          } }, t('ai.models.delete'))));
+        }
+        for (const p of pend) mm.append(h('div', { class: 'hu-actions' }, h('span', {}, p.modelId), h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: async () => { await api.ai.download(p.modelId); drawModels(); } }, t('ai.models.resume'))));
+      };
+      pane.append(h('h3', { class: 'dv-h' }, t('ai.models.title')), mm);
+      drawModels();
+
       // Idle time
       const sel = h('select', { id: 'ai-idle', 'aria-label': t('ai.idle') });
       for (const m of [5, 10, 30, 60]) sel.append(h('option', { value: String(m), selected: Number(S.idleMinutes) === m }, t('ai.idle.minutes', { n: m })));

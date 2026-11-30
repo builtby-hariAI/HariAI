@@ -7,7 +7,7 @@
 const ADDRESS = /^([A-Za-z0-9.-]{1,100}|\[[0-9a-fA-F:]+\]):(\d{2,5})$/;
 const DIGITS = /^\d{6}$/;
 
-function createPairing({ getSync, send = () => {}, timeoutMs = 120000, settleMs = 5000 } = {}) {
+function createPairing({ getSync, send = () => {}, timeoutMs = 120000, settleMs = 5000, peerRole = () => undefined } = {}) {
   let st = { stage: 'idle' };
   let waiter = null; let epoch = 0;
   const set = (p) => { st = p; send('pairing:state', st); return st; };
@@ -39,7 +39,8 @@ function createPairing({ getSync, send = () => {}, timeoutMs = 120000, settleMs 
       set({ stage: 'waiting', role: 'host', address });
       let code = '';
       svc.openPairing({
-        timeoutMs,
+        timeoutMs, peerRole: peerRole() === 'hub' ? 'hub' : 'satellite', // the role this PC's setup profile gives the other device
+
         onCode: (c) => { code = c; if (mine === epoch) set({ stage: 'show', role: 'host', code: c, address }); },
         approve: async ({ peerName }) => {
           if (mine !== epoch) throw new Error('declined');
@@ -60,7 +61,7 @@ function createPairing({ getSync, send = () => {}, timeoutMs = 120000, settleMs 
       const svc = getSync(); svc.enable(); const before = peerIds(svc);
       set({ stage: 'waiting', role: 'join' });
       svc.pairWith({
-        host: m[1].replace(/^\[|\]$/g, ''), port: Number(m[2]), timeoutMs,
+        host: m[1].replace(/^\[|\]$/g, ''), port: Number(m[2]), timeoutMs, peerRole: peerRole() === 'hub' ? 'hub' : 'satellite',
         onCode: (c) => { if (mine === epoch) set({ stage: 'show', role: 'join', code: c, ask: true }); },
         promptCode: async () => { const typed = await ask(); set({ stage: 'checking', role: 'join' }); return typed; },
       }).then((r) => { if (mine === epoch) set({ stage: 'done', name: r.name }); }, (e) => fail(e, mine));

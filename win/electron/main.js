@@ -97,6 +97,12 @@ function start() {
         const r = await dialog.showOpenDialog(win, { properties: [kind === 'folder' ? 'openDirectory' : 'openFile'] });
         return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
       },
+      power: require('electron').powerMonitor,
+      pickFiles: async () => {
+        const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] });
+        if (r.canceled) return [];
+        return r.filePaths.map((p) => { try { const st = fs.statSync(p); return st.isFile() ? { path: p, name: path.basename(p), size: st.size } : null; } catch { return null; } }).filter(Boolean);
+      },
       findClaude: () => findOnPath(process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude']),
     });
 

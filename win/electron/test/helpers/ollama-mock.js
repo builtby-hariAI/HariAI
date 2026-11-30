@@ -18,7 +18,9 @@ async function startOllamaMock({ reply = 'Hello from the mock', models = ['mock:
       if (req.url === '/api/version') return res.end(JSON.stringify({ version: '0.0.0-mock' }));
       if (req.url === '/api/tags') return res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
       if (req.url === '/api/generate') return res.end(JSON.stringify({ done: true }));
+      if (req.url === '/api/show') return models.includes(json.model || json.name) ? res.end(JSON.stringify({ details: { family: 'mock' } })) : (res.statusCode = 404, res.end('{}'));
       if (req.url === '/api/pull') {
+        if (json.model && !models.includes(json.model)) models.push(json.model); // the manager confirms the model through /api/show + /api/tags
         for (const c of [25, 50, 100]) res.write(JSON.stringify({ status: 'pulling', total: 100, completed: c }) + '\n');
         return res.end(JSON.stringify({ status: 'success' }) + '\n');
       }

@@ -10,6 +10,7 @@ import * as wizard from './wizard.js';
 import * as chat from './chat.js';
 import { createAiPlugin } from './app.ai.js';
 import * as actions from './actions.js';
+import * as nearbyUI from './nearby.js';
 import { mountMemoryAsk } from './memoryask.js';
 import { watchAbout } from './licenses.js';
 import { mountSendAsk } from './sendask.js';
@@ -34,6 +35,7 @@ function show(name, mounter) {
 let pendingAsk = '';
 const openChat = () => { const q = pendingAsk; pendingAsk = ''; return show('chat', () => chat.mount(main, { api, onSetup: openWizard, prefill: q })); };
 const openActions = () => show('actions', () => actions.mount(main, { api, onClose: openChat }));
+const openNearby = () => show('nearby', () => nearbyUI.mount(main, { api, onClose: openChat }));
 const openSettings = () => show('settings', () => {
   const v = settingsUI.mount(main, { api });
   const stop = watchAbout(main, { api });   // adds "Licenses" under Settings > About
@@ -62,7 +64,10 @@ async function boot() {
   nav.append(
     h('button', { class: 'ap-tab', type: 'button', 'data-v': 'chat', onclick: openChat }, t('app.chat')),
     h('button', { class: 'ap-tab', type: 'button', 'data-v': 'actions', onclick: openActions }, t('app.actions')),
+    h('button', { class: 'ap-tab', type: 'button', 'data-v': 'nearby', onclick: openNearby }, t('nearby.title')),
     settingsTab);
+  // A Nearby question (incoming file, PIN, send confirm) is answered only in the Nearby panel: open it if it arrives while it is closed.
+  if (api.nearby && api.nearby.onEvent) api.nearby.onEvent((e) => { if (e && e.type === 'ask' && current !== 'nearby') openNearby(); });
   const brand = h('b', { class: 'ap-brand' }, settings.assistantName || 'HariAI');
   const head = h('header', { class: 'ap-head' }, brand, nav, gm, badgeBox);
   document.getElementById('app').append(h('a', { class: 'hu-sr', href: '#main' }, t('app.skip')), head, main);

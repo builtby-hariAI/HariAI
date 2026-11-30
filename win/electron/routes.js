@@ -19,9 +19,22 @@ function buildRoutes(s) {
     'power:sleep': () => s.sleep(),
     'ai:checkSystem': () => s.ai.checkSystem(),
     'ai:catalog': () => s.ai.catalog(),
-    'ai:recommend': (f) => s.ai.recommend(f),
+    'ai:recommend': (f, p) => s.ai.recommend(f, p),
+    'ai:installed': () => s.ai.installed(),
+    'ai:pending': () => s.ai.pending(),
+    'ai:uninstall': (id, o) => s.ai.uninstall(id, o),
+    'nearby:state': () => s.nearby.state(),
+    'nearby:setEnabled': (on) => s.nearby.setEnabled(on),
+    'nearby:refresh': () => s.nearby.refresh(),
+    'nearby:addAddress': (t) => s.nearby.addAddress(t),
+    'nearby:answer': (id, v) => s.nearby.answer(id, v),
+    'nearby:cancel': (id) => s.nearby.cancel(id),
+    'nearby:pickFiles': () => s.nearby.pickFiles(),
+    'nearby:send': (p, id) => s.nearby.send(p, id),
+    'setup:profile': () => s.setup.profile(),
+    'setup:applyPreset': (n) => s.setup.applyPreset(n),
     'ai:download': (id) => s.ai.download(id),
-    'ai:cancel': () => s.ai.cancel(),
+    'ai:cancel': (id) => s.ai.cancel(id),
     'ai:quickTest': (id) => s.ai.quickTest(id),
     'ai:voiceTest': () => s.ai.voiceTest(),
     'ai:models': () => s.ai.models(),
@@ -74,5 +87,5 @@ function buildRoutes(s) {
     'voice:installNatural': (o) => s.voice.installNatural(o),
   };
 }
-const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'learned:changed', 'send:ask', 'pairing:state', 'memory:changed', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'ask:prefill', 'updates:changed'];
+const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'learned:changed', 'send:ask', 'pairing:state', 'memory:changed', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'ask:prefill', 'updates:changed', 'setup:changed', 'nearby:event'];
 module.exports = { buildRoutes, EVENTS };

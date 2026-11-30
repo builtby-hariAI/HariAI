@@ -31,8 +31,10 @@ function decide(profile, caps = {}, peers = []) {
 
   // Game Mode
   const gm = c.gameModeActive ? profile.gameMode.behavior : 'ignore';
-  const paused = gm === 'pause';
-  const localAllowedNow = gm !== 'light' && gm !== 'pause';
+  // Game Mode (pause or light) holds ONLY this device's local AI: the local model and on-device voice processing.
+  // Hub chat and Claude-routed requests (claude-cli, own key) stay allowed. Pause and light behave the same here.
+  const localHeld = gm === 'pause' || gm === 'light';
+  const localAllowedNow = !localHeld;
 
   // Which brains are usable right now
   const usable = {
@@ -43,28 +45,29 @@ function decide(profile, caps = {}, peers = []) {
     none: false,
   };
   const order = [profile.brain.primary, profile.brain.fallback].filter(Boolean);
-  const chosen = paused ? null : order.find((k) => usable[k]) || null;
-  const brain = { use: chosen, via: chosen === 'home' ? 'hub' : chosen ? 'this-device' : null, reason: chosen ? (chosen === order[0] ? 'primary' : 'fallback') : (paused ? 'game-mode-pause' : 'none-available') };
+  const chosen = order.find((k) => usable[k]) || null;
+  const brain = { use: chosen, via: chosen === 'home' ? 'hub' : chosen ? 'this-device' : null, reason: chosen ? (chosen === order[0] ? 'primary' : 'fallback') : 'none-available' };
 
   // Mode
   let mode = role;
   if (role === 'connected' && !hubReachable) {
     const localOk = order.some((k) => k !== 'home' && usable[k]);
-    mode = localOk && !paused ? 'local-fallback' : 'read-only';
+    mode = localOk ? 'local-fallback' : 'read-only';
   }
   const queueWrites = mode === 'local-fallback' || mode === 'read-only';
 
   // Services
   const syncItems = Object.keys(profile.sync).filter((k) => profile.sync[k]);
-  const hubServesBrain = role === 'hub' && remote && !paused && order.some((k) => k !== 'home' && usable[k]);
+  // While Game Mode holds local AI, a hub refuses home-brain requests that would use its local model; Claude-routed ones are served.
+  const hubServesBrain = role === 'hub' && remote && order.some((k) => k !== 'home' && usable[k] && !(localHeld && k === 'local'));
   const services = {
     syncServer: role === 'hub' && remote && syncItems.length > 0,
     syncClient: role === 'connected' && hubReachable && syncItems.length > 0,
     homeBrainServer: hubServesBrain,
-    homeBrainClient: role === 'connected' && hubReachable && order.includes('home') && !paused,
+    homeBrainClient: role === 'connected' && hubReachable && order.includes('home'),
     localModel: profile.brain.localModelEnabled && localModelCapable(c) && localAllowedNow && order.includes('local'),
-    claudeCli: order.includes('claude-cli') && usable['claude-cli'] && !paused,
-    ownKeyBrain: order.includes('own-key') && usable['own-key'] && !paused,
+    claudeCli: order.includes('claude-cli') && usable['claude-cli'],
+    ownKeyBrain: order.includes('own-key') && usable['own-key'],
     nearby: tsUsable || lanUsable,
     pcManager: profile.pcManager.enabled && c.os === 'win32',
     gameModeWatcher: profile.gameMode.behavior !== 'ignore',
@@ -100,10 +103,10 @@ function decide(profile, caps = {}, peers = []) {
   if (!profile.sync.personality) hidden.push('personality-sync');
 
   // Cards, in the spec order: add_model, add_tailscale, add_voice, paused_game_mode, then extras.
-  if (!chosen && !paused && !(role === 'connected' && order.includes('home') && hubBrainOk)) cards.push('add_model');
+  if (!chosen && !(role === 'connected' && order.includes('home') && hubBrainOk)) cards.push('add_model');
   if (!tsUsable && !lanUsable) cards.push('add_tailscale');
   if (c.hasVoice === false) cards.push('add_voice');
-  if (paused) cards.push('paused_game_mode');
+  if (localHeld && profile.brain.localModelEnabled) cards.push('paused_game_mode'); // local AI is held, say so
   if (role === 'connected' && !hubReachable) cards.push('hub_offline');
   if (order.includes('claude-cli') && !c.claudeCliLoggedIn) cards.push('claude_login');
   if (order.includes('own-key') && !c.keyPresent) cards.push('add_key');
@@ -116,10 +119,10 @@ function decide(profile, caps = {}, peers = []) {
     : role === 'standalone' ? 'local' : role === 'hub' ? 'hub-source' : 'synced';
 
   if (role === 'hub' && order[0] === 'home') warnings.push('home brain is meaningless on a hub; using fallback');
-  if (c.gameModeActive && gm === 'light') warnings.push('game mode light: local model stopped, cloud or hub chat only');
+  if (c.gameModeActive && localHeld) warnings.push('game mode ' + gm + ': local model stopped, cloud or hub chat still available');
 
   return {
-    mode, queueWrites, assistantPaused: paused,
+    mode, queueWrites, localAiHeld: localHeld,
     services, listeners, hidden, cards,
     brain, sync: { items: services.syncServer || services.syncClient ? syncItems : [], active: services.syncServer || services.syncClient },
     personality, hubReachable, conflicts, warnings,

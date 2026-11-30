@@ -406,7 +406,7 @@ test('Game Mode pause/light holds only the local AI; the brain order stays the p
     const idle = decideForHost(p, { ...CAPS, gameModeActive: false }, []);
     assert.equal(idle.brain.use, 'local');
     const gaming = decideForHost(p, { ...CAPS, gameModeActive: true }, []);
-    assert.equal(gaming.assistantPaused, false, behavior);
+    assert.equal(gaming.assistantPaused, undefined, 'rc2: assistantPaused is gone; only the local model is held (localAiHeld)');
     assert.equal(gaming.brain.use, 'claude-cli', behavior);            // local is held, Claude carries on
     assert.equal(gaming.services.localModel, false);
     assert.equal(gaming.services.claudeCli, true);

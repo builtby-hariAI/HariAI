@@ -17,13 +17,20 @@ const { makeBrain } = require('./brains');
 const aiSetup = require('./aisetup');
 const { PcManagerLink } = require('./pcm');
 const { Sealer } = require('./atrest');
-const { createNearbyStub } = require('./nearby');
+const { createNearbyService } = require('../services/nearby');
 const { OllamaBrain } = require('../ai/core/src/ollama');
 const persona = require('../ai/persona/src');
 const adopt = require('./adopt');
 const brainSvc = require('../services/brain');
 const { createLearned } = require('./learned');
 const { createPairing } = require('./pairing');
+const { createProfileStore } = require('./setupprofile');
+const { createModelManager } = require('../ai/models/src');
+const { createHubControl } = require('../services/brain/control');
+const { createHubClient } = require('../services/hubclient');
+const { claudeFallback } = require('../services/hubclient/claude-fallback');
+const { ClaudeCliBrain, ensureEmptyCwd } = require('./brains');
+const { createStatsFeed, policyFromProfile } = require('../services/statsfeed');
 
 const REPO = 'builtby-hariAI/HariAI';
 const MAX_HISTORY = 40;
@@ -31,8 +38,11 @@ const scrub = (s) => String(s || '').split(os.userInfo().username).join('<user>'
 
 function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pcm, exec, send = () => {}, clipboard, openUrl = () => {},
   appVersion = '0.1.0', getUpdater = () => null, ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
-  pickPath = async () => null, voice = null, createBrain = brainSvc.createBrainServer, nearby = createNearbyStub(), askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, syncFactory = null, roots } = {}) {
+  pickPath = async () => null, voice = null, createBrain = brainSvc.createBrainServer, nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
+  // Nearby share (LAN + Tailscale file send). Off until the user switches it on; every offer asks; the listener runs only while the app is open.
+  nearby = nearby || createNearbyService({ userDataDir: dataDir, deviceName: 'HariAI' });
+  if (typeof nearby.on === 'function') nearby.on((e) => send('nearby:event', e));
   const settings = new SettingsStore(path.join(dataDir, 'settings.json'));
   const vault = new KeyVault(path.join(dataDir, 'claude.key'), crypt || { available: () => false, encrypt: () => Buffer.alloc(0), decrypt: () => '' });
   const link = pcm || new PcManagerLink();
@@ -41,6 +51,13 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     idleMs: settings.get().idleMinutes * 60000, onState: (s) => send('ai:state', s),
   });
   const sealer = new Sealer(crypt);
+  // The setup profile (@hari/setup) is read once at startup: "friend" by default, "hari" selectable (HARIAI_PRESET=hari or setup.applyPreset).
+  const profileStore = createProfileStore({ dataDir, env });
+  const profile = () => profileStore.get();
+  // Model manager: downloads, uninstall, recommendations. Starts Ollama only inside a button press (download/uninstall).
+  const modelMgr = createModelManager({ runtime, gameMode: link, journalPath: path.join(dataDir, 'model-downloads.json'), fetch,
+    activeModel: () => settings.get().aiModelId, hw: { ...(exec ? { exec } : {}), env } });
+  modelMgr.onProgress((p) => send('ai:progress', p));
   const historyFile = path.join(dataDir, 'chat-history.json');
   let history = [];
   try { history = JSON.parse(sealer.read(historyFile) || '[]').filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'); } catch { /* none yet */ }
@@ -49,7 +66,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   const profileFile = path.join(personaDir, persona.FILE);
   const readProfile = () => sealer.read(profileFile) || '';
   let dryRun = false;
-  let brainServer = null; let brainErr = '';
+  let brainServer = null; let brainErr = ''; let hubControl = null;
   const asks = new Map(); // memory facts waiting for the user's yes/no
   const sendAsks = new Map(); // files waiting for the user's yes/no before they go to another device
   // Device sync is created only when the user starts pairing (opt-in). Tests inject syncFactory.
@@ -60,15 +77,24 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     const syncMod = require('../services/sync');
     syncSvc = syncMod.createSyncService({ dataDir: path.join(dataDir, 'sync'), deviceName: (os.hostname() || 'This PC').replace(/[^\w .-]/g, '').slice(0, 40) || 'This PC',
       memoryPath: path.join(dataDir, 'memory.md'), notesDir: path.join(dataDir, 'notes'), transport: settings.get().lanMode ? 'lan' : 'tailscale', enabled: false,
+      extensions: profile().role !== 'standalone', // tombstoned deletes, wipe and unpair notices: on for the hub/connected setup
+      statsFeed: profile().role === 'connected' ? getStatsFeed() : null,
+      gameMode: () => link.isOn(), appVersion,
       settings: { allowlist: syncMod.DEFAULT_ALLOWLIST, get: () => settings.get(), apply: (p) => settings.set(p) } });
     return syncSvc;
   };
-  const pairing = createPairing({ getSync, send });
+  // Stats feed: a connected gaming PC sends live stats to its hub over the encrypted sync session. Fails closed unless the profile enables it.
+  let statsFeed = null;
+  function getStatsFeed() {
+    if (!statsFeed) statsFeed = createStatsFeed({ isPaired: (id) => { const p = syncSvc && syncSvc.store.getPeer(id); return !!p && !p.pending; },
+      enabled: () => policyFromProfile(profile()).enabled, showGameName: () => policyFromProfile(profile()).showGameName, ...(power ? { power } : {}) });
+    return statsFeed;
+  }
+  const pairing = createPairing({ getSync, send, peerRole: () => (profile().role === 'hub' ? 'satellite' : 'hub') });
   const learned = createLearned({ dataDir, sealer, getMemory: () => getEngine().memory, now, onChange: () => send('learned:changed', { count: learned.count() }) });
   let askSeq = 0;
   const aborts = new Map();
   let engine = null; let engineKey = '';
-  let dlAbort = null;
 
   const log = (m) => { logLines.push(`${new Date().toISOString()} ${scrub(m)}`); if (logLines.length > 200) logLines.shift(); };
   const claudeFound = () => (findClaude ? findClaude() : false);
@@ -112,6 +138,18 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     });
   }
 
+  // ---- hub client (connected setup profile): the Mac hub first, then the profile's own brains. Built on first use, never started by itself.
+  let hubClient = null;
+  function getHubClient() {
+    if (hubClient) return hubClient;
+    const p = profile();
+    const localBrain = p.brain.localModelEnabled && settings.get().aiModelId ? brainModel() : null;
+    const claudeBrain = findClaude && findClaude() ? claudeFallback(new ClaudeCliBrain({ spawn, bin: findClaude(), cwd: ensureEmptyCwd(path.join(dataDir, 'claude-cwd')) })) : null;
+    const mk = hubClientFactory || createHubClient;
+    hubClient = mk({ dataDir, profile, fetch, localBrain, claudeBrain, gameMode: () => link.isOn(), deviceName: (os.hostname() || 'PC').slice(0, 40) });
+    return hubClient;
+  }
+
   // ---- home brain: a paired phone asks THIS machine's local model
   function brainModel() {
     return {
@@ -128,7 +166,13 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   }
   async function startBrain() {
     const s = settings.get();
-    if (!brainServer) brainServer = createBrain({ dataDir, model: brainModel(), gameMode: () => link.isOn(), appOpen: () => !closing, lanMode: s.lanMode });
+    if (!brainServer) {
+      // Hub control (caps, stats, Game Mode, open_app) answers first and shares the ONE device store with the brain. The old plain-code
+      // /api/pair stays on until the unified Settings > Devices page does the 6-digit pairing for phones too.
+      hubControl = createHubControl({ dataDir, appOpen: () => !closing, gameMode: () => link.isOn(), legacyCodePairing: true, bound: () => (brainServer ? brainServer.hosts : []),
+        actionsLog: path.join(dataDir, 'actions.log'), appVersion, modelName: () => settings.get().aiModelId || null });
+      brainServer = createBrain({ dataDir, model: brainModel(), gameMode: () => link.isOn(), appOpen: () => !closing, lanMode: s.lanMode, legacyCodePairing: true, control: hubControl });
+    }
     try { await brainServer.start(); brainErr = ''; } catch (e) { brainErr = String(e.message || e); log('home brain: ' + brainErr); }
   }
   async function stopBrain() { if (brainServer) { await brainServer.stop(); brainServer = null; } }
@@ -201,32 +245,18 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     async sleep() { log('sleep'); await runtime.sleep(); return api.state(); },
 
     ai: {
-      checkSystem: () => aiSetup.checkSystem({ exec, env }),
-      async catalog() { const sys = await aiSetup.checkSystem({ exec, env }); return aiSetup.modelCatalog([aiSetup.recommend(sys, 'standard').modelId, aiSetup.recommend(sys, 'uncensored').modelId]); },
-      async recommend(flavor) { return aiSetup.recommend(await aiSetup.checkSystem({ exec, env }), flavor === 'uncensored' ? 'uncensored' : 'standard'); },
+      checkSystem: () => modelMgr.checkSystem(),
+      catalog: () => modelMgr.catalog(),
+      recommend: (flavor, prof) => modelMgr.recommend(flavor === 'uncensored' ? 'uncensored' : 'standard', ['fast', 'bigger', 'battery', 'auto'].includes(prof) ? prof : 'fast'),
+      installed: () => modelMgr.installed(),
+      pending: async () => modelMgr.pending(),
+      uninstall: (id, o) => modelMgr.uninstall(String(id), { confirm: !!(o && o.confirm === true) }),
+      /** A button press: the manager starts Ollama, waits out Game Mode, resumes missing bytes. Errors reach the window as progress events. */
       async download(modelId) {
-        if (dlAbort) throw new Error('A download is already running.');
-        const ctrl = dlAbort = new AbortController();
-        const emit = (p) => send('ai:progress', p);
-        try {
-          for (let i = 0; i < 720; i++) { // Game Mode: wait (up to an hour), then go
-            await link.refresh(true);
-            if (!link.isOn()) break;
-            emit({ modelId, state: 'waiting' });
-            await new Promise((r) => { const t = setTimeout(r, 5000); ctrl.signal.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
-            if (ctrl.signal.aborted) break;
-          }
-          if (ctrl.signal.aborted) { emit({ modelId, state: 'paused', received: 0, total: 0 }); return; }
-          log(`download ${modelId}`);
-          const release = runtime.acquire(); // a long pull is activity: the idle timer must not stop the AI mid-download
-          try { await aiSetup.pullModel({ runtime, fetch, modelId, signal: ctrl.signal, onProgress: emit }); } finally { release(); }
-          runtime.touch();
-        } catch (e) {
-          if (ctrl.signal.aborted) emit({ modelId, state: 'paused', received: 0, total: 0 });
-          else { log(`download failed: ${e.message}`); emit({ modelId, state: 'error', error: e.message }); }
-        } finally { dlAbort = null; }
+        log(`download ${modelId}`);
+        try { await modelMgr.download(String(modelId)); } catch (e) { log(`download failed: ${e.message}`); }
       },
-      cancel: async () => { if (dlAbort) dlAbort.abort(); },
+      cancel: async (id) => modelMgr.cancel(id ? String(id) : undefined),
       onProgress: () => () => {}, // replaced by the preload bridge in the window
       async quickTest(modelId) {
         try { return await aiSetup.quickTest({ runtime, fetch, modelId }); } catch (e) { return { ok: false, error: e.message }; }
@@ -264,9 +294,24 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         let releaseBusy = () => {};
         try {
           const s = settings.get();
+          // Connected PC (Hari's setup): hub first, then Claude CLI, then local only if enabled. Game Mode holds only the local AI.
+          if (profile().role === 'connected' && profileStore.brainOrder()[0] === 'hub') {
+            await link.refresh(true);
+            const h = getHubClient().ask([...history.slice(-MAX_HISTORY), { role: 'user', content: clean }], { userInitiated: true });
+            ctrl.signal.addEventListener('abort', () => h.cancel(), { once: true });
+            for await (const ev of h.events) {
+              if (ev.t === 'route') emit({ type: 'status', status: 'thinking', via: ev.via });
+              else if (ev.t === 'token') { answer += ev.text; emit({ type: 'token', text: ev.text }); }
+              else if (ev.t === 'done') emit({ type: 'done', via: ev.via });
+              else if (ev.t === 'interrupted') { emit({ type: 'error', code: ev.code || 'interrupted', message: 'The answer was cut off.' }); }
+              else if (ev.t === 'card') { emit({ type: 'error', code: ev.id, message: ev.message + (ev.hint ? '. ' + ev.hint : '') }); }
+            }
+            if (answer.trim()) { history.push({ role: 'user', content: clean }, { role: 'assistant', content: answer }); history = history.slice(-MAX_HISTORY); saveHistory(); }
+            return answer;
+          }
           if (s.brain === 'local' && !s.aiModelId) { emit({ type: 'error', code: 'no_model', message: 'No model yet. Open Settings > AI to set one up.' }); return; }
           await link.refresh(true);
-          if (link.isOn()) { emit({ type: 'error', code: 'game_mode', message: 'Paused: Game Mode is on. HariAI will answer when you finish gaming.' }); return; }
+          if (link.isOn() && s.brain === 'local') { emit({ type: 'error', code: 'game_mode', message: 'Paused: Game Mode is on. HariAI will answer when you finish gaming.' }); return; } // only the local AI is held
           if (s.brain === 'local') {
             emit({ type: 'status', status: runtime.state === 'awake' ? 'thinking' : 'waking' });
             await runtime.ensureUp(); runtime.model = s.aiModelId; // the one place a chat can start the AI process: the user just sent a message
@@ -318,6 +363,25 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         engine = null; engineKey = '';                       // the engine caches imported facts: rebuild it
         send('memory:changed', {});
         return r;
+      },
+    },
+
+    /** Nearby panel. send() is the user's own click, so it counts as the confirmation; incoming offers always ask. */
+    nearby: {
+      state: async () => nearby.state(), setEnabled: async (on) => nearby.setEnabled(!!on), refresh: async () => nearby.refresh(),
+      addAddress: async (t) => nearby.addAddress(String(t)), cancel: async (id) => nearby.cancel(String(id)),
+      answer: async (id, v) => nearby.answer(String(id), v), pickFiles: async () => pickFiles(),
+      send: async (paths, peerId) => nearby.sendFromUi(Array.isArray(paths) ? paths.map(String) : [], String(peerId)),
+    },
+
+    /** The setup profile: read at startup, "friend" by default; "hari" is selectable. */
+    setup: {
+      profile: async () => ({ profile: profile(), source: profileStore.source(), brainOrder: profileStore.brainOrder() }),
+      async applyPreset(name) {
+        if (!['hari', 'friend'].includes(name)) throw new Error('Unknown preset.');
+        profileStore.apply(name); engine = null; hubClient = null;
+        send('setup:changed', profile());
+        return { profile: profile(), brainOrder: profileStore.brainOrder() };
       },
     },
 
@@ -438,6 +502,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
      * - the home brain comes back up if the user left it on.
      */
     async init() {
+      if (typeof nearby.autoStart === 'function') nearby.autoStart().catch((e) => log('nearby: ' + e.message));
       try { getEngine().log.prune(30); } catch (e) { log('log cleanup failed: ' + e.message); }
       for (const f of [path.join(dataDir, 'memory.md'), historyFile, profileFile]) { try { sealer.seal(f); } catch { /* next start */ } }
       if (typeof link.on === 'function') {
@@ -457,6 +522,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     async shutdown() {
       closing = true;
       for (const c of aborts.values()) c.abort();
+      if (typeof nearby.shutdown === 'function') { try { await nearby.shutdown(); } catch { /* not running */ } }
       try { pairing.cancel(); if (syncSvc) await syncSvc.stop(); } catch { /* not started */ }
       for (const f of [...sendAsks.values()]) f(false);
       for (const f of [...asks.values()]) f('later');   // unanswered questions wait in "Learned today" instead of vanishing

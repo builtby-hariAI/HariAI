@@ -162,8 +162,6 @@
   "setup.err.unknown_fix": "That fix is not available.",
   "setup.err.no_credential_store": "Cannot store your key safely on this PC.",
   "setup.err.save_failed": "Could not save your setup. Nothing was changed.",
-  "setup.err.import_unsigned": "This setup is not signed by a device you paired with, so it cannot change: {what}.",
-  "setup.err.import_confirm": "You need to confirm changes to: {what}.",
   "setup.err.import_format": "That does not look like a setup from HariAI.",
 
   "setup.v_hub_required": "Choose the main device.",

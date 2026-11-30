@@ -10,7 +10,6 @@ const { EventEmitter } = require('node:events');
 const { createShell } = require('../shell');
 const { OllamaRuntime } = require('../runtime');
 const { Sealer, MAGIC } = require('../atrest');
-const { createNearbyStub } = require('../nearby');
 const { resolveAppPath, CSP } = require('../protocol');
 const { normalize } = require('../settings');
 const { createLocalApi } = require('../../services/local-api');
@@ -289,13 +288,11 @@ test('voice service: nothing starts at creation; empty clip (short tap) unloads 
   assert.equal(svc.engine.o.kokoro.env.HARI_VOICE_MODULES, path.join(dir, 'voice', 'node_modules'));
 });
 
-test('nearby stub says "not installed" instead of crashing', async () => {
-  const n = createNearbyStub();
-  await assert.rejects(n.listPeers(), /not installed/);
-  await assert.rejects(n.send([], {}), /not installed/);
+test('nearby is off until the user switches it on: list_devices answers with an error, nothing listens', async () => {
   const { shell } = make();
   const r = await shell.getEngine().toolbox.call('list_devices', {});
-  assert.equal(r.ok, false); assert.match(r.error, /not installed/);
+  assert.equal(r.ok, false);
+  assert.equal((await shell.nearby.state()).enabled, false);
 });
 
 test('adopted old Hari\'s Gift notes and memory are readable by the assistant (decrypted in memory only, never written back plain)', async () => {

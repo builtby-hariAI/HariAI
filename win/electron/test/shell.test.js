@@ -130,7 +130,7 @@ test('chat through the Claude CLI brain never touches Ollama', async () => {
 test('model download streams progress and ends done; wizard helpers answer', async () => {
   const mock = await startOllamaMock();
   const { shell, events } = make({ ollamaHost: mock.url, exec: async () => '' });
-  await shell.ai.download('mock:1b');
+  await shell.ai.download('qwen3:1.7b');
   const prog = events.filter(([c]) => c === 'ai:progress').map(([, p]) => p);
   assert.deepEqual(prog.map((p) => p.state).filter((s, i, a) => a.indexOf(s) === i), ['downloading', 'done']);
   assert.equal(prog.at(-1).state, 'done');
@@ -149,7 +149,7 @@ test('Game Mode makes a download wait instead of running', async () => {
   const mock = await startOllamaMock();
   const pcm = fakePcm(true);
   const { shell, events } = make({ ollamaHost: mock.url, pcm });
-  const p = shell.ai.download('mock:1b');
+  const p = shell.ai.download('qwen3:1.7b');
   await new Promise((r) => setTimeout(r, 50));
   assert.ok(events.some(([c, e]) => c === 'ai:progress' && e.state === 'waiting'));
   assert.ok(!mock.seen.includes('/api/pull'));

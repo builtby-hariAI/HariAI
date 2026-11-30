@@ -34,17 +34,32 @@ function exportSetup(profile, { self, pairKey } = {}) {
   return out;
 }
 
+// Fields that decide who this device talks to or sends data to. Compared with the device's current profile.
+function sensitiveChanges(cur, next) {
+  const out = [];
+  if (cur.role !== next.role) out.push('role');
+  if (canonical(cur.hub || null) !== canonical(next.hub || null)) out.push('hub');
+  if (canonical(cur.transports) !== canonical(next.transports)) out.push('transports');
+  if (canonical(cur.sync) !== canonical(next.sync)) out.push('sync');
+  return out;
+}
+
 class ImportError extends Error { constructor(code, message, errors) { super(message); this.code = code; this.errors = errors; } }
 
 // device: { id, name?, kind? } this device. role: optional override ('hub' | 'connected' | 'standalone').
 // Default: a hub's setup lands as 'connected' pointing at that hub; others keep their role.
-function importSetup(bundle, { device, role, pairKey, requireHmac = false } = {}) {
+// current: this device's existing profile (default: factory defaults). confirm(changes) -> boolean is the user's yes.
+// Anything that changes role, hub, transports or sync (who this device talks to / sends data to) needs BOTH a valid
+// pairing-key HMAC and a confirm. An unsigned bundle may only change cosmetic settings (those equal to `current`
+// for the sensitive fields), so a forged bundle can never point a device at an attacker hub.
+function importSetup(bundle, { device, role, pairKey, requireHmac = false, current, confirm } = {}) {
   if (!bundle || bundle.format !== FORMAT) throw new ImportError('bad_format', 'not a Hari setup bundle');
   if (bundle.formatVersion !== FORMAT_VERSION) throw new ImportError('bad_format_version', 'unsupported bundle format version');
   if (!device || !device.id) throw new ImportError('no_device', 'importing device identity is required');
   const { sha256, hmac: mac, ...body } = bundle;
   const text = canonical(body);
   if (sha(text) !== sha256) throw new ImportError('bad_hash', 'bundle was altered or damaged');
+  const signed = Boolean(mac && pairKey);
   if (mac || requireHmac || pairKey) {
     if (!mac || !pairKey) throw new ImportError('bad_signature', 'bundle is not signed with the pairing key');
     const a = Buffer.from(hmac(pairKey, text)); const b = Buffer.from(String(mac));
@@ -72,7 +87,12 @@ function importSetup(bundle, { device, role, pairKey, requireHmac = false } = {}
 
   const v = validate(p);
   if (!v.ok) throw new ImportError('invalid_profile', 'imported setup does not fit this device', v.errors);
-  return { profile: p, warnings: v.warnings };
+  const changes = sensitiveChanges(current || P.defaults(), p);
+  if (changes.length) {
+    if (!signed) throw new ImportError('signature_required', 'an unsigned setup may only change cosmetic settings; it would change: ' + changes.join(', '), changes);
+    if (typeof confirm !== 'function' || confirm(changes) !== true) throw new ImportError('confirm_required', 'the user must confirm: ' + changes.join(', '), changes);
+  }
+  return { profile: p, warnings: v.warnings, changes };
 }
 
 module.exports = { exportSetup, importSetup, ImportError, canonical };
