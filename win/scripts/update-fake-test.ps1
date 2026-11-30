@@ -10,7 +10,9 @@
 #   S3  next launch, Game Mode off -> update-ready again from the cache, app quits -> installer step reached (recorded, not run)
 #   S4  the "installer" result (new files copied over the copy) -> next launch is 0.1.1 and sees nothing newer
 # Dev-only switches (refused unless HARIAI_DEV=1 and the feed is http://127.0.0.1): HARIAI_DEV_UPDATE_URL, HARIAI_DEV_FAKE_INSTALL.
-param([Parameter(Mandatory)][string]$OldUnpacked, [Parameter(Mandatory)][string]$NewDir, [int]$Port = 48792, [switch]$Keep)
+#   -UseRealKey: the app under test uses its BUILT-IN public key (no dev key override) and the new release is signed with the real private key read from
+#   $env:HARI_UPDATE_KEY_FILE (path only; the key file is never read here, printed or copied: scripts/sign-update.js reads it in place).
+param([Parameter(Mandatory)][string]$OldUnpacked, [Parameter(Mandatory)][string]$NewDir, [int]$Port = 48792, [switch]$Keep, [switch]$UseRealKey)
 $ErrorActionPreference = 'Stop'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('hariai-fake-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $install = Join-Path $work 'install'; $ud = Join-Path $work 'ud'; $lad = Join-Path $work 'lad'; $srvLog = Join-Path $work 'server.log'; $pcmLog = Join-Path $work 'pcm.log'
@@ -29,7 +31,7 @@ function Wait-Until([scriptblock]$cond, [int]$sec) { $end = (Get-Date).AddSecond
 $script:realLad = $env:LOCALAPPDATA
 
 function Start-App {
-  $env:HARIAI_DEV = '1'; $env:HARIAI_DEV_UPDATE_URL = "http://127.0.0.1:$Port/"; $env:HARIAI_DEV_FAKE_INSTALL = '1'; $env:HARIAI_DEV_PUBLIC_KEY = $testPub
+  $env:HARIAI_DEV = '1'; $env:HARIAI_DEV_UPDATE_URL = "http://127.0.0.1:$Port/"; $env:HARIAI_DEV_FAKE_INSTALL = '1'; if (-not $UseRealKey) { $env:HARIAI_DEV_PUBLIC_KEY = $testPub }
   $env:HARIAI_USER_DATA = $ud; $env:LOCALAPPDATA = $lad   # own updater cache and own data; PC Manager discovery folder is under $lad too: the real PC is untouched
   try { Start-Process $exe -PassThru } finally { Remove-Item Env:HARIAI_DEV, Env:HARIAI_DEV_UPDATE_URL, Env:HARIAI_DEV_FAKE_INSTALL, Env:HARIAI_DEV_PUBLIC_KEY, Env:HARIAI_USER_DATA -ErrorAction SilentlyContinue; $env:LOCALAPPDATA = $script:realLad }
 }
@@ -38,11 +40,18 @@ function Quit-App($p) {   # a normal user close: closing the window quits the ap
   if (-not $p.WaitForExit(30000)) { & taskkill /PID $p.Id /T /F | Out-Null; $null = Check 'app quit gracefully' $false } else { Start-Sleep -Seconds 2 }
 }
 
-& node (Join-Path $PSScriptRoot 'gen-update-key.js') $keys | Out-Null
-$testPub = (Get-Content (Join-Path $keys 'update-signing.pub') -Raw).Trim()
-$env:HARI_UPDATE_KEY_FILE = Join-Path $keys 'update-signing.key'
-& node (Join-Path $PSScriptRoot 'sign-update.js') $NewDir | Out-Null   # signs latest.yml of the NEW release with the test key
-Remove-Item Env:HARI_UPDATE_KEY_FILE
+if ($UseRealKey) {
+  if (-not $env:HARI_UPDATE_KEY_FILE -or -not (Test-Path -LiteralPath $env:HARI_UPDATE_KEY_FILE)) { throw 'set $env:HARI_UPDATE_KEY_FILE to the private key file for -UseRealKey' }
+  $testPub = ''
+  & node (Join-Path $PSScriptRoot 'sign-update.js') $NewDir | Out-Null   # signs latest.yml of the NEW release with the real key (read in place, never printed)
+  if ($LASTEXITCODE) { throw 'signing failed' }
+} else {
+  & node (Join-Path $PSScriptRoot 'gen-update-key.js') $keys | Out-Null
+  $testPub = (Get-Content (Join-Path $keys 'update-signing.pub') -Raw).Trim()
+  $env:HARI_UPDATE_KEY_FILE = Join-Path $keys 'update-signing.key'
+  & node (Join-Path $PSScriptRoot 'sign-update.js') $NewDir | Out-Null   # signs latest.yml of the NEW release with the test key
+  Remove-Item Env:HARI_UPDATE_KEY_FILE
+}
 $srv = Start-Process node -ArgumentList @("`"$(Join-Path $PSScriptRoot 'fake-release-server.js')`"", "`"$NewDir`"", $Port, "`"$srvLog`"") -PassThru -WindowStyle Hidden
 $pcmPort = $Port + 1
 $pcm = Start-Process node -ArgumentList @("`"$(Join-Path $PSScriptRoot 'fake-pcm-api.js')`"", "`"$(Join-Path $lad 'BuiltByHari\pc-manager')`"", "`"$flag`"", $pcmPort, "`"$pcmLog`"") -PassThru -WindowStyle Hidden
