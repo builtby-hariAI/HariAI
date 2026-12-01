@@ -756,6 +756,15 @@ public actor SyncService {
         return summary
     }
 
+    /// A fresh authenticated session to a paired PC for the stats feed (`stats-sub` goes on its own session).
+    public func statsSession(peerID: String) async throws -> StatsSession {
+        try requireEnabled()
+        guard let peer = store.peer(peerID), peer.pending == nil else { throw SyncError.unknownPeer }
+        guard let host = peer.host, let port = port16(peer.port) else { throw SyncError.noAddress }
+        let s = try await openSession(peer, host: host, port: port)
+        return SecureChannelStatsSession(channel: s.ch, conn: s.conn)
+    }
+
     // MARK: capabilities (spec: device-roles.md)
 
     /// `withVersion` is true only when the request announced a protocolVersion itself, so a v1 device sees exactly the v1 message.

@@ -30,6 +30,7 @@ public struct SettingsValues: Codable, Equatable, Sendable {
     public var ollamaURL: String = "http://127.0.0.1:11434"
     public var ollamaModel: String = "qwen3.5:9b"
     public var useClaudeCLI: Bool = true          // macOS: the logged-in `claude` on the user's own subscription
+    public var useLocalModel: Bool = false        // Ollama and friends: off unless the owner turns it on; never the default
     public var useClaudeAPI: Bool = false         // the user's own key (iOS and friends)
     public var dryRun: Bool = false
     public var allowedShortcuts: [String] = []    // run_shortcut only runs these
@@ -51,6 +52,7 @@ public struct SettingsValues: Codable, Equatable, Sendable {
         ollamaURL = try c.decodeIfPresent(String.self, forKey: .ollamaURL) ?? ollamaURL
         ollamaModel = try c.decodeIfPresent(String.self, forKey: .ollamaModel) ?? ollamaModel
         useClaudeCLI = try c.decodeIfPresent(Bool.self, forKey: .useClaudeCLI) ?? useClaudeCLI
+        useLocalModel = try c.decodeIfPresent(Bool.self, forKey: .useLocalModel) ?? useLocalModel
         useClaudeAPI = try c.decodeIfPresent(Bool.self, forKey: .useClaudeAPI) ?? useClaudeAPI
         dryRun = try c.decodeIfPresent(Bool.self, forKey: .dryRun) ?? dryRun
         allowedShortcuts = try c.decodeIfPresent([String].self, forKey: .allowedShortcuts) ?? allowedShortcuts

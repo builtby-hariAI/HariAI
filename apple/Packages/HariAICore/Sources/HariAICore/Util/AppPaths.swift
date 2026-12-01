@@ -8,7 +8,24 @@ public struct AppPaths: Sendable {
 
     public init(root: URL) { self.root = root }
 
-    public static func standard(appName: String = "HariAI") -> AppPaths {
+    /// Data folder override: `--hariai-data-dir <path>` / `--hariai-data-dir=<path>` (launch argument) wins over the
+    /// HARIAI_DATA_DIR environment variable. Empty values are ignored. Used by live tests so real data is never touched.
+    public static func dataDirOverride(environment: [String: String], arguments: [String]) -> URL? {
+        let flag = "--hariai-data-dir"
+        var found: String?
+        for (i, a) in arguments.enumerated() {
+            if a == flag, i + 1 < arguments.count { found = arguments[i + 1]; break }
+            if a.hasPrefix(flag + "=") { found = String(a.dropFirst(flag.count + 1)); break }
+        }
+        let raw = (found?.isEmpty == false ? found : nil) ?? environment["HARIAI_DATA_DIR"]
+        guard let d = raw?.trimmingCharacters(in: .whitespaces), !d.isEmpty else { return nil }
+        return URL(fileURLWithPath: (d as NSString).expandingTildeInPath, isDirectory: true)
+    }
+
+    public static func standard(appName: String = "HariAI",
+                                environment: [String: String] = ProcessInfo.processInfo.environment,
+                                arguments: [String] = CommandLine.arguments) -> AppPaths {
+        if let d = dataDirOverride(environment: environment, arguments: arguments) { return AppPaths(root: d) }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return AppPaths(root: base.appendingPathComponent("BuiltByHari", isDirectory: true)
             .appendingPathComponent(appName, isDirectory: true))

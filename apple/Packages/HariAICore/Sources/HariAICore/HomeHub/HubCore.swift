@@ -226,6 +226,9 @@ public actor HubCore {
         guard Tailscale.isTailscaleIP(a) || HubHostPolicy.isTailscaleIPv6(a) || (config.lanMode && Tailscale.isPrivateLAN(a)) else { return .drop }
         guard req.method == "GET" else { return .error(404, .notFound) }
         guard helloLimiter.take(a, nowMs: clock()).ok else { return .error(429, .rateLimited) }
+        if let w = whois, Tailscale.isTailscaleIP(a), let node = await w.whois(ip: a) {
+            await host.audit(action: "hello", target: "", result: "ok", deviceID: node.name)   // who asked, by Tailscale name
+        }
         let pairingOpen = pairing.map { clock() <= $0.expires } ?? false
         let open = await pairingSessions.isOpen(now: clock()) || pairingOpen
         return .json(200, HubHello.reply(await host.helloInfo(), pairingOpen: open))

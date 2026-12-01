@@ -52,6 +52,8 @@ final class AppModel: ObservableObject {
     @Published var pairingCode: String?
     @Published var askingForCode = false
     @Published var pairApproval: PairApproval?
+    /// PC stats shown per paired device id (StatsFormat.dockLine), filled by the stats subscription.
+    @Published var statsLines: [String: String] = [:]
 
     private(set) var router = BrainRouter(brains: [:])
     private(set) var toolRunner: ToolRunner!
@@ -60,6 +62,9 @@ final class AppModel: ObservableObject {
     private var codeContinuation: CheckedContinuation<String, Never>?
     private var approvalContinuation: CheckedContinuation<String?, Never>?
     private(set) var sync: SyncService?
+    private var statsWiring: StatsWiring?
+    private var peerLoop: Task<Void, Never>?
+    private var myRole: DeviceRole?
 
     // Timers, reminders and voice (the Apple adapters only exist on macOS and iOS).
     let timers: TimerScheduler
@@ -86,7 +91,7 @@ final class AppModel: ObservableObject {
         memory = MemoryStore(url: p.memoryFile)
         notes = NotesStore(dir: p.notesDir)
         actionLog = ActionLog(url: p.actionsLog)
-        secrets = KeychainSecretStore()
+        secrets = KeychainSecretStore(service: ProcessInfo.processInfo.environment["HARIAI_KEYCHAIN_SERVICE"] ?? "com.builtbyhari.hariai")
         widgets.onChange = { [weak self] list in Task { @MainActor in self?.cards = list } }
         #if os(macOS) || os(iOS)
         timers = TimerScheduler(alarm: AppleTimerAlarm(), notifier: UNTimerNotifier(),
@@ -111,7 +116,7 @@ final class AppModel: ObservableObject {
         var brains: [RouteTarget: Brain] = [:]
         #if os(macOS)
         let ollamaURL = URL(string: v.ollamaURL) ?? OllamaConfig().baseURL
-        brains[.local] = OllamaBrain(config: OllamaConfig(baseURL: ollamaURL, model: v.ollamaModel))
+        if v.useLocalModel { brains[.local] = OllamaBrain(config: OllamaConfig(baseURL: ollamaURL, model: v.ollamaModel)) }
         if v.useClaudeCLI {
             let cli = ClaudeCLIBrain()
             if cli.executable != nil { brains[.cloud] = cli }
@@ -128,7 +133,8 @@ final class AppModel: ObservableObject {
         #endif
         let old = router
         Task { await old.stopMonitoring() }
-        let order = Self.isPhone ? BrainRouter.phoneOrder : BrainRouter.macOrder
+        // Mac: this Mac's Claude CLI first (a satellite asks its hub first); a local model only when enabled. Phone keeps its on-device brain.
+        let order = MacLive.brainOrder(role: myRole, localEnabled: v.useLocalModel || Self.isPhone, phone: Self.isPhone)
         let fresh = BrainRouter(brains: brains, order: order, mode: v.routeMode)
         router = fresh
         availableBrains = order.filter { brains[$0] != nil }
@@ -339,6 +345,8 @@ This answer will be read aloud: keep it to one or two short sentences."
         let on = settings.values.devicesEnabled
         guard on else {
             if let s = sync { await s.disable() }
+            peerLoop?.cancel(); peerLoop = nil
+            await statsWiring?.stopAll(); statsWiring = nil; statsLines = [:]
             sync = nil
             peers = []
             syncStatus = ""
@@ -347,8 +355,12 @@ This answer will be read aloud: keep it to one or two short sentences."
         if sync == nil {
             let store = SyncStore(dir: paths.syncDir, deviceName: nil, secrets: secrets)
             #if os(macOS)
-            let provider: Brain? = OllamaBrain(config: OllamaConfig(baseURL: URL(string: settings.values.ollamaURL) ?? OllamaConfig().baseURL,
-                                                                    model: settings.values.ollamaModel))
+            let cli = ClaudeCLIBrain()
+            let provider: Brain? = MacLive.servingBrain(
+                cloud: settings.values.useClaudeCLI && cli.executable != nil ? cli : nil,
+                local: OllamaBrain(config: OllamaConfig(baseURL: URL(string: settings.values.ollamaURL) ?? OllamaConfig().baseURL,
+                                                        model: settings.values.ollamaModel)),
+                localEnabled: settings.values.useLocalModel)
             let caps: @Sendable () -> [String] = { ["model"] }
             #else
             let provider: Brain? = nil
@@ -356,6 +368,7 @@ This answer will be read aloud: keep it to one or two short sentences."
             #endif
             let config = SyncService.Config(memory: memory, notes: notes, settings: SettingsStoreSyncAdapter(store: settings),
                                             hubNames: settings.values.hubDeviceNames, provider: provider, advertisedCaps: caps,
+                                            extensions: MacLive.syncExtensions(MacLive.helloRole(devicesEnabled: true, role: .hub)),   // on unless standalone
                                             confirmWipe: { [weak self] in
                                                 await self?.requestConfirmation("The other device asked to remove the synced notes and memory from this one. They go to the Trash. Allow it?") ?? false
                                             },
@@ -367,7 +380,23 @@ This answer will be read aloud: keep it to one or two short sentences."
                                                     }
                                                 }
                                             })
-            sync = SyncService(store: store, config: config, enabled: true)
+            let svc = SyncService(store: store, config: config, enabled: true)
+            sync = svc
+            let wiring = StatsWiring { id in try await svc.statsSession(peerID: id) }
+            wiring.store.onChange = { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.statsLines = Dictionary(uniqueKeysWithValues: wiring.store.devices.keys.map { ($0, StatsFormat.dockLine(wiring.store.device($0))) })
+                }
+            }
+            statsWiring = wiring
+            peerLoop?.cancel()
+            peerLoop = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 30_000_000_000)
+                    await self?.refreshPeers()   // also retries a dead stats link
+                }
+            }
         }
         #if os(macOS)
         do {
@@ -387,6 +416,8 @@ This answer will be read aloud: keep it to one or two short sentences."
         let list = await sync.peers()
         peers = list
         let role = await sync.deviceRole
+        await statsWiring?.reconcile(peers: list, myRole: role)
+        if myRole != role { myRole = role; rebuild() }
         if role == .satellite, let hub = list.first(where: { $0.role == .hub }) {
             let hubID = hub.id
             let brain = HomeBrain(client: SyncHomeBrainClient(service: sync, peerID: { hubID }))
@@ -396,6 +427,18 @@ This answer will be read aloud: keep it to one or two short sentences."
             await router.setBrain(nil, for: .home)
             availableBrains.removeAll { $0 == .home }
         }
+    }
+
+    /// What the hub HTTP listener (HubCore) needs from the app. `/api/hello` reports this Mac's real role and display name.
+    func makeHubHost() -> AppHubHost {
+        AppHubHost(appVersion: "0.1.0", hello: { [weak self] in
+            guard let self else { return HubHelloInfo() }
+            let (on, svc) = await MainActor.run { (self.settings.values.devicesEnabled, self.sync) }
+            guard on, let svc else { return HubHelloInfo(role: .standalone, name: await MainActor.run { self.settings.assistantName }) }
+            return HubHelloInfo(role: MacLive.helloRole(devicesEnabled: true, role: await svc.deviceRole), name: svc.store.selfName)
+        }, audit: { [weak self] action, target, result, device in
+            await MainActor.run { self?.actionLog.append(ActionRecord(action: action, target: device + ":" + target, brain: "hub", result: result)) }
+        })
     }
 
     func setDevices(enabled: Bool) {
