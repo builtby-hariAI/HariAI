@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Today</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="signature.css">
+<link rel="stylesheet" href="signature-mini.css">
+<!--
+Today: calendar day view for the 1280x720 hub panel.
+
+DATA CONTRACT  GET ../api/calendar/today  (2 s timeout)
+{
+  "ok": true,
+  "date": "YYYY-MM-DD",                 // local calendar day the events belong to
+  "events": [
+    { "id": "string",
+      "title": "string",
+      "start": "ISO 8601 date-time",    // e.g. 2026-12-01T09:30:00+01:00
+      "end":   "ISO 8601 date-time",
+      "allDay": false,
+      "location": "string",             // optional
+      "calendar": "string",             // optional
+      "color": "#rrggbb" }              // optional
+  ]
+}
+If the request fails, returns ok:false, or is not JSON, the page shows a built-in sample
+and a "sample" pill. All times are shown in the local time of the screen.
+-->
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden}
+.page{width:1280px;height:720px;padding:24px 36px;gap:12px;box-sizing:border-box;color:var(--tx);display:flex;flex-direction:column;min-height:0}
+.head{display:flex;align-items:center;gap:12px}
+.head .ttl{font-size:30px}
+.head .sub{margin:0 0 0 auto;font-size:16px}
+.pill.smp{background:color-mix(in srgb,var(--a2) 22%,transparent);color:var(--a2)}
+.pill[hidden]{display:none}
+.top{display:grid;grid-template-columns:1fr 360px;gap:12px}
+#cd{justify-content:center;min-height:132px}
+#cd .lab{font-size:15px}
+#cdTime{font-size:64px;font-weight:700;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#cdTitle{font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cdWhen{font-size:15px;color:var(--mu);min-height:1.5em}
+#cd.flash{border-color:var(--a2);animation:fl 1s ease-in-out infinite}
+#cd.flash #cdTime{color:var(--a2)}
+@keyframes fl{0%,100%{background:var(--sf)}50%{background:color-mix(in srgb,var(--a2) 26%,var(--sf))}}
+#cd.now #cdTime{color:var(--up)}
+#ad{gap:6px;overflow:hidden}
+#adList{display:flex;flex-direction:column;gap:6px}
+.chip{border-left:4px solid var(--a);background:var(--sf2);border-radius:6px;padding:3px 10px;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.none{color:var(--mu);font-size:15px}
+#tlCard{flex:1;min-height:0;padding:10px 14px}
+#tl{position:relative;flex:1;min-height:0}
+.tk{position:absolute;top:0;bottom:0;width:0;border-left:1px solid color-mix(in srgb,var(--bd) 80%,transparent)}
+.tk span{position:absolute;top:0;left:4px;font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums}
+#lanes{position:absolute;left:0;right:0;top:24px;bottom:0}
+.ev{position:absolute;border-left:4px solid var(--a);background:color-mix(in srgb,var(--a) 20%,var(--sf));border-radius:6px;padding:3px 7px;overflow:hidden;font-size:13px;line-height:1.25;min-width:6px}
+.ev b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev i{display:block;font-style:normal;font-size:11px;color:var(--mu);white-space:nowrap;overflow:hidden}
+.ev.past{opacity:.45}
+.ev.cur{outline:2px solid var(--up)}
+#nowL{position:absolute;top:0;bottom:0;width:2px;background:var(--dn);box-shadow:0 0 var(--glow) var(--dn);z-index:3}
+#nowL[hidden]{display:none}
+#done{position:absolute;right:14px;top:30px;font-size:15px;color:var(--mu);z-index:2}
+#done[hidden]{display:none}
+#nxt{display:none}
+html.mini .head .ttl{font-size:32px}
+html.mini .page{padding:20px 28px;gap:12px}
+html.mini .top{grid-template-columns:1fr}
+html.mini #ad,html.mini #tlCard,html.mini #done{display:none!important}
+html.mini #cd{min-height:0;padding:14px 20px}
+html.mini #cd .lab{font-size:20px}
+html.mini #cdTime{font-size:56px}
+html.mini #cdTitle{font-size:32px}
+html.mini #cdWhen{display:none}
+html.mini #nxt{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+html.mini #nxt .card{flex-direction:row;align-items:center;gap:18px;padding:10px 18px}
+html.mini #nxt .t{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums;min-width:100px}
+html.mini #nxt .n{font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.mini #nxt .none{font-size:24px}
+</style></head>
+<body><div class="page">
+<div class="head"><h1 class="ttl">Today</h1><span class="pill smp" id="smp" hidden>sample</span><p class="sub" id="d">-</p></div>
+<div class="top">
+ <div class="card sheet" id="cd"><div class="lab" id="cdLab">-</div><div id="cdTime">-</div><div id="cdTitle">-</div><div id="cdWhen">-</div></div>
+ <div class="card" id="ad"><div class="lab">All day</div><div id="adList"><span class="none">-</span></div></div>
+</div>
+<div class="card" id="tlCard"><div id="tl"><div id="lanes"></div><div id="nowL" hidden></div><div id="done" hidden>Nothing else today</div></div></div>
+<div id="nxt"></div>
+</div>
+<script>
+(function(){
+"use strict";
+var H0=7,H1=22,CK="hariTodayCache",data=null,sample=true;
+function $(id){return document.getElementById(id);}
+function T(id,s){var e=$(id);if(e)e.textContent=s;}
+function theme(){try{document.documentElement.dataset.theme=localStorage.hariTheme==="dark"?"dark":"light";}catch(e){document.documentElement.dataset.theme="light";}}
+theme();window.addEventListener("storage",theme);
+function p2(n){return(n<10?"0":"")+n;}
+function hm(d){return isFinite(d)?p2(d.getHours())+":"+p2(d.getMinutes()):"-";}
+function col(c){return typeof c==="string"&&/^#[0-9a-f]{3,8}$/i.test(c)?c:null;}
+function today(){var n=new Date();return n.getFullYear()+"-"+p2(n.getMonth()+1)+"-"+p2(n.getDate());}
+
+function mkSample(){
+ var n=new Date(),Y=n.getFullYear(),M=n.getMonth(),D=n.getDate();
+ function e(id,t,h1,m1,h2,m2,loc,c){return{id:id,title:t,start:new Date(Y,M,D,h1,m1).toISOString(),end:new Date(Y,M,D,h2,m2).toISOString(),allDay:false,location:loc,color:c};}
+ return{ok:true,date:today(),events:[
+  {id:"s0",title:"Sample all-day event",start:new Date(Y,M,D).toISOString(),end:new Date(Y,M,D+1).toISOString(),allDay:true},
+  e("s1","Team sync",9,30,10,0,"Room A"),e("s2","Focus block",10,30,12,30,"","#4fa37a"),
+  e("s3","Lunch",12,30,13,15),e("s4","Design review",14,0,15,0,"Room B","#b3593a"),
+  e("s5","Planning",14,30,15,30),e("s6","Demo prep",15,30,16,30),e("s7","Wrap-up",17,0,17,30)]};
+}
+function norm(j){
+ if(!j||j.ok===false||!Array.isArray(j.events))return null;
+ var out=[];
+ j.events.forEach(function(x){
+  if(!x)return;var s=new Date(x.start),e=new Date(x.end);
+  if(!isFinite(s)||!isFinite(e))return;
+  out.push({id:String(x.id||""),title:String(x.title||"Untitled"),s:s,e:e,all:!!x.allDay,loc:x.location?String(x.location):"",color:col(x.color)});
+ });
+ out.sort(function(a,b){return a.s-b.s||a.e-b.e;});
+ return out;
+}
+function dur(ms){
+ var m=Math.max(0,Math.ceil(ms/60000)),h=Math.floor(m/60);
+ return h>=1?h+"h "+p2(m%60)+"m":m+"m";
+}
+
+function render(){
+ var now=new Date(),evs=norm(data)||[];
+ T("d",now.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"}));
+ $("smp").hidden=!sample;
+ var all=evs.filter(function(x){return x.all;}),tim=evs.filter(function(x){return !x.all;});
+ var cur=null,nxt=null;
+ tim.forEach(function(x){if(x.s<=now&&now<x.e&&!cur)cur=x;if(x.s>now&&!nxt)nxt=x;});
+ var cd=$("cd");cd.className="card sheet";
+ var focus=cur||nxt;
+ function when(x){return hm(x.s)+" - "+hm(x.e)+(x.loc?"  |  "+x.loc:"");}
+ if(cur){cd.classList.add("now");T("cdLab","Now: "+cur.title);T("cdTime",dur(cur.e-now)+" left");T("cdTitle",cur.title);T("cdWhen",when(cur));}
+ else if(nxt){var ms=nxt.s-now;if(ms<=600000)cd.classList.add("flash");
+  T("cdLab","Next event");T("cdTime","in "+dur(ms));T("cdTitle",nxt.title);T("cdWhen",when(nxt));}
+ else{T("cdLab",tim.length?"Done for today":"Today");T("cdTime","Free");T("cdTitle","Nothing else today");T("cdWhen","");}
+ var ad=$("adList");ad.textContent="";
+ if(!all.length){var z=document.createElement("span");z.className="none";z.textContent="None";ad.appendChild(z);}
+ all.slice(0,3).forEach(function(x){var c=document.createElement("div");c.className="chip";c.textContent=x.title;if(x.color)c.style.borderLeftColor=x.color;ad.appendChild(c);});
+ var tl=$("tl"),ln=$("lanes");ln.textContent="";
+ tl.querySelectorAll(".tk").forEach(function(n){n.remove();});
+ var span=(H1-H0)*60;
+ for(var h=H0;h<=H1;h++){var k=document.createElement("div");k.className="tk";k.style.left=((h-H0)/(H1-H0)*100)+"%";
+  if(h<H1){var sp=document.createElement("span");sp.textContent=p2(h);k.appendChild(sp);}tl.insertBefore(k,ln);}
+ var base=new Date(now.getFullYear(),now.getMonth(),now.getDate(),H0).getTime();
+ var lanesEnd=[],pos=[];
+ tim.forEach(function(x){
+  var a=(x.s-base)/60000,b=(x.e-base)/60000;
+  if(b<=0||a>=span)return;
+  a=Math.max(0,a);b=Math.min(span,Math.max(b,a+15));
+  var li=0;while(li<4&&lanesEnd[li]!==undefined&&lanesEnd[li]>a)li++;
+  lanesEnd[li]=b;pos.push({x:x,a:a,b:b,l:li});
+ });
+ var nl=Math.max(4,Math.min(5,lanesEnd.length));
+ pos.forEach(function(p){
+  var d=document.createElement("div"),x=p.x;d.className="ev"+(x.e<=now?" past":"")+(x===cur?" cur":"");
+  d.style.left=(p.a/span*100)+"%";d.style.width="calc("+((p.b-p.a)/span*100)+"% - 2px)";
+  d.style.top=(p.l/nl*100)+"%";d.style.height="calc("+(100/nl)+"% - 4px)";
+  if(x.color){d.style.borderLeftColor=x.color;d.style.background="color-mix(in srgb,"+x.color+" 24%,var(--sf))";}
+  var b=document.createElement("b");b.textContent=x.title;var i=document.createElement("i");i.textContent=hm(x.s)+" - "+hm(x.e);
+  d.title=x.title;d.append(b,i);ln.appendChild(d);
+ });
+ var nowL=$("nowL"),f=(now-base)/60000/span;
+ if(f>=0&&f<=1){nowL.hidden=false;nowL.style.left=(f*100)+"%";}else nowL.hidden=true;
+ $("done").hidden=!!focus;
+ var box=$("nxt");box.textContent="";
+ var rest=tim.filter(function(x){return x.e>now&&x!==focus;}).slice(0,3);
+ if(!rest.length&&focus){var c=document.createElement("div");c.className="card";var z2=document.createElement("div");z2.className="none";z2.textContent=focus?"Nothing after that":"Nothing else today";c.appendChild(z2);box.appendChild(c);}
+ rest.forEach(function(x){var c=document.createElement("div");c.className="card";
+  var t=document.createElement("div");t.className="t";t.textContent=hm(x.s);var n=document.createElement("div");n.className="n";n.textContent=x.title;
+  c.append(t,n);box.appendChild(c);});
+}
+
+function paint(){try{render();}catch(e){T("cdTitle","-");}}
+try{var c0=JSON.parse(localStorage.getItem(CK)||"null");
+ if(c0&&c0.date===today()&&norm(c0)){data=c0;sample=false;}}catch(e){}
+if(!data)data=mkSample();
+paint();
+function load(){
+ var ctl=window.AbortController?new AbortController():null,done=false;
+ var tm=setTimeout(function(){if(ctl)ctl.abort();fin(null);},2000);
+ function fin(j){if(done)return;done=true;clearTimeout(tm);
+  if(j&&norm(j)){data=j;sample=false;try{localStorage.setItem(CK,JSON.stringify(j));}catch(e){}}
+  else if(sample){data=mkSample();}
+  paint();}
+ try{fetch("../api/calendar/today",{cache:"no-store",signal:ctl?ctl.signal:undefined}).then(function(r){return r.ok?r.json():null;}).then(fin,function(){fin(null);});}
+ catch(e){fin(null);}
+}
+load();
+setInterval(paint,10000);
+})();
+</script></body></html>
