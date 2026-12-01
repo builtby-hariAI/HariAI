@@ -184,14 +184,15 @@ public struct SetupProfile: Equatable, Sendable {
 
 public enum SetupPreset {
     /// "Hari's setup": Mac mini is the hub, the PC is a connected device (still a full citizen: Game Mode, PC Manager,
-    /// local AI once enabled). Sync everything incl. personality. Claude CLI on (PC: home brain first, Claude CLI fallback).
+    /// local AI once enabled). Sync everything incl. personality. Claude CLI (logged-in `claude -p`, never an API key) enabled and first on both devices; order: claude-cli, then the hub (home), then local only if enabled.
+    /// No preset or default turns on always-on listening: voice uses the mic only when the user starts it.
     /// Local models stay off until enabled. Beta channel. No identity: hub identity is filled at pairing.
     public static func hari(deviceKind: String = "pc") -> SetupProfile {
         var p = SetupProfile.defaults()
         p.device.kind = SetupDeviceKind(rawValue: deviceKind)
         p.role = deviceKind == "mac" ? .hub : .connected
         p.sync = SetupProfile.Sync(all: true)
-        p.brain = deviceKind == "mac" ? SetupProfile.Brain(primary: .claudeCLI) : SetupProfile.Brain(primary: .home, fallback: .claudeCLI)
+        p.brain = deviceKind == "mac" ? SetupProfile.Brain(primary: .claudeCLI) : SetupProfile.Brain(primary: .claudeCLI, fallback: .home)
         p.updates = SetupProfile.Updates(channel: .beta, daily: true)
         return p
     }

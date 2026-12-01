@@ -38,8 +38,11 @@ final class SetupTests: XCTestCase {
         eq(SetupProfile.defaults().json, root["defaults"], "defaults")
         // The two named presets behave as documented.
         XCTAssertEqual(SetupPreset.hari(deviceKind: "mac").role, .hub)
-        XCTAssertEqual(SetupPreset.hari().brain.primary, .home)
-        XCTAssertEqual(SetupPreset.hari().brain.fallback, .claudeCLI)
+        XCTAssertEqual(SetupPreset.hari().brain.primary, .claudeCLI)
+        XCTAssertEqual(SetupPreset.hari().brain.fallback, .home)
+        XCTAssertEqual(SetupPreset.hari(deviceKind: "mac").brain.primary, .claudeCLI)
+        XCTAssertEqual(SetupPreset.hari().brain.keyRef, nil)
+        XCTAssertEqual(SetupPreset.friend().brain.primary, .local)
         XCTAssertEqual(SetupPreset.friend().role, .hub)
         XCTAssertTrue(SetupPreset.friend().brain.localModelEnabled)
     }

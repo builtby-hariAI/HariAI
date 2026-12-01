@@ -383,8 +383,8 @@
         "personality": true
        },
        "brain": {
-        "primary": "home",
-        "fallback": "claude-cli",
+        "primary": "claude-cli",
+        "fallback": "home",
         "localModelEnabled": false,
         "localModel": null,
         "keyRef": null
@@ -559,8 +559,8 @@
         "personality": true
        },
        "brain": {
-        "primary": "home",
-        "fallback": "claude-cli",
+        "primary": "claude-cli",
+        "fallback": "home",
         "localModelEnabled": false,
         "localModel": null,
         "keyRef": null
@@ -8659,8 +8659,8 @@
         "personality": true
        },
        "brain": {
-        "primary": "home",
-        "fallback": "claude-cli",
+        "primary": "claude-cli",
+        "fallback": "home",
         "localModelEnabled": false,
         "localModel": null,
         "keyRef": null
