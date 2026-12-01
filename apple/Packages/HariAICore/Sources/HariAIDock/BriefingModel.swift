@@ -198,7 +198,7 @@ public struct BriefingComposer: Sendable {
     }
 
     // MARK: spoken formatting
-    private func clock(_ d: Date) -> String {
+    func clock(_ d: Date) -> String {
         let c = calendar.dateComponents([.hour, .minute], from: d)
         let h = c.hour ?? 0, m = c.minute ?? 0
         let h12 = h % 12 == 0 ? 12 : h % 12

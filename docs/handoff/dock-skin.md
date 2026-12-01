@@ -105,3 +105,12 @@ Hub wiring: `DockScreenHub(control:sources:monitor:desk:)`; feed PC readings to 
 - Hold the key and say "what time is it": listening, thinking, speaking in order. Tap while speaking stops it. Tap while idle then tap again sends.
 - Kill the `claude` login: the next ask shows "Switched to Home"; kill both: on-device answers.
 - Turn the PC off: its row shows "PC offline" after 60 s with dimmed last numbers or dashes, never 0. Turn stats sharing off on the PC: "Stats sharing off".
+
+## Briefing screen (blind)
+Written on Windows without a compiler. File to compile: `apple/Packages/HariAICore/Sources/HariAIDockUI/BriefingScreen.swift`
+(`BriefingScreen(frame:)`, draws a `BriefingFrame` from `BriefingFrameBuilder.build(_:kind:now:)`; route is a TODO comment, not wired).
+Caps, counts and "+N more" text are in `BriefingFrame.swift` (tested on Windows). What the Mac must check:
+1. It compiles (the `@ViewBuilder` helper `cardView(at:)` with `let` inside, `DockTheme` font and weight calls).
+2. Route it, feed `BriefingFrameBuilder().build(input, now:)`, and screenshot at 1280x720: title plus four cards, nothing clipped, no scrolling.
+3. With an empty `BriefingInput`: weather and calendar say "Not connected", market shows a dash, no blank card.
+4. Catch-up (`kind: .catchUp`): `keepRecapUntilKeyPress` is true, so the router keeps the screen up until a key press.
