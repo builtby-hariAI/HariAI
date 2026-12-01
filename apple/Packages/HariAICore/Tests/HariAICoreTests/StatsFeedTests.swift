@@ -5,10 +5,10 @@ import XCTest
 final class FailingStatsSession: StatsSession, @unchecked Sendable {
     private let lock = NSLock()
     private var _closed = false
-    var isClosed: Bool { lock.lock(); defer { lock.unlock() }; return _closed }
+    var isClosed: Bool { lock.withLock { _closed } }
     func send(_ v: JSONValue) async throws { throw SyncError.closed }
     func recv() async throws -> JSONValue { throw SyncError.closed }
-    func close() async { lock.lock(); _closed = true; lock.unlock() }
+    func close() async { lock.withLock { _closed = true } }
 }
 
 final class FakeStatsSession: StatsSession, @unchecked Sendable {
@@ -24,14 +24,14 @@ final class FakeStatsSession: StatsSession, @unchecked Sendable {
         cont = c
         iter = stream.makeAsyncIterator()
     }
-    var sent: [JSONValue] { lock.lock(); defer { lock.unlock() }; return sentLog }
-    var isClosed: Bool { lock.lock(); defer { lock.unlock() }; return closed }
-    func send(_ v: JSONValue) async throws { lock.lock(); sentLog.append(v); lock.unlock() }
+    var sent: [JSONValue] { lock.withLock { sentLog } }
+    var isClosed: Bool { lock.withLock { closed } }
+    func send(_ v: JSONValue) async throws { lock.withLock { sentLog.append(v) } }
     func recv() async throws -> JSONValue {
         guard let v = await iter.next() else { throw SyncError.closed }
         return v
     }
-    func close() async { lock.lock(); closed = true; lock.unlock(); cont.finish() }
+    func close() async { lock.withLock { closed = true }; cont.finish() }
     func push(_ v: JSONValue) { cont.yield(v) }
     func hangUp() { cont.finish() }
 }
@@ -39,8 +39,8 @@ final class FakeStatsSession: StatsSession, @unchecked Sendable {
 final class StatsTestClock: @unchecked Sendable {
     private let lock = NSLock()
     private var t = Date(timeIntervalSince1970: 1_764_500_000)
-    var now: Date { lock.lock(); defer { lock.unlock() }; return t }
-    func advance(_ s: TimeInterval) { lock.lock(); t = t.addingTimeInterval(s); lock.unlock() }
+    var now: Date { lock.withLock { t } }
+    func advance(_ s: TimeInterval) { lock.withLock { t = t.addingTimeInterval(s) } }
 }
 
 private struct VectorFile {

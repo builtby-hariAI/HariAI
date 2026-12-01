@@ -168,17 +168,17 @@ final class FakeVoice: DockVoiceControlling, @unchecked Sendable {
     private let lock = NSLock()
     private var _phase: VoicePhase = .idle
     private(set) var calls: [String] = []
-    var phase: VoicePhase { get async { lock.lock(); defer { lock.unlock() }; return _phase } }
-    func set(_ p: VoicePhase) { lock.lock(); _phase = p; lock.unlock() }
-    func pressDown() async { lock.lock(); calls.append("down"); _phase = .listening; lock.unlock() }
-    func pressUp() async { lock.lock(); calls.append("up"); _phase = .thinking; lock.unlock() }
-    func cancel() async { lock.lock(); calls.append("cancel"); _phase = .idle; lock.unlock() }
+    var phase: VoicePhase { get async { lock.withLock { _phase } } }
+    func set(_ p: VoicePhase) { lock.withLock { _phase = p } }
+    func pressDown() async { lock.withLock { calls.append("down"); _phase = .listening } }
+    func pressUp() async { lock.withLock { calls.append("up"); _phase = .thinking } }
+    func cancel() async { lock.withLock { calls.append("cancel"); _phase = .idle } }
 }
 
 final class Box<T>: @unchecked Sendable {
     private let lock = NSLock(); private var v: T
     init(_ v: T) { self.v = v }
-    var value: T { get { lock.lock(); defer { lock.unlock() }; return v } set { lock.lock(); v = newValue; lock.unlock() } }
+    var value: T { get { lock.withLock { v } } set { lock.withLock { v = newValue } } }
 }
 
 final class DockInputTests: XCTestCase {

@@ -14,10 +14,10 @@ final class ScriptedBrain: Brain, @unchecked Sendable {
     let outcome: Outcome
     private let lock = NSLock()
     private var _asks = 0
-    var asks: Int { lock.lock(); defer { lock.unlock() }; return _asks }
+    var asks: Int { lock.withLock { _asks } }
     init(_ id: String, _ kind: BrainKind, _ o: Outcome) { self.id = id; self.kind = kind; self.outcome = o }
     func stream(_ request: BrainRequest) -> AsyncThrowingStream<String, Error> {
-        lock.lock(); _asks += 1; lock.unlock()
+        lock.withLock { _asks += 1 }
         let o = outcome
         return AsyncThrowingStream { c in
             switch o { case .tokens(let t): t.forEach { c.yield($0) }; c.finish(); case .fail(let e): c.finish(throwing: e) }
@@ -172,9 +172,10 @@ final class DockControllerTests: XCTestCase {
         let hub = VoiceEventHub(); dock.attach(to: hub)
         let screens = Box<[DockScreen]>([])
         dock.setFrameHandler { f in if screens.value.last != f.screen { screens.value.append(f.screen) } }
+        let now = self.now
         let speaker = RecordingSpeaker()
-        let voice = VoiceSession(transcriber: ScriptedTranscriber("what time is it"), speaker: speaker, events: hub, ask: dock.ask)
-        let input = DockInputController(voice: voice, screen: { dock.frame.screen }, send: dock.send, clock: { self.now.value })
+        let voice = VoiceSession(transcriber: ScriptedTranscriber("what time is it"), speaker: speaker, events: hub, ask: { try await dock.ask($0) })
+        let input = DockInputController(voice: voice, screen: { dock.frame.screen }, send: { dock.send($0) }, clock: { now.value })
         await input.handle(.hotkeyDown)
         XCTAssertEqual(dock.frame.screen, .listening)
         await input.handle(.hotkeyUp)
@@ -199,8 +200,8 @@ final class ScriptedTranscriber: SpeechTranscribing, @unchecked Sendable {
 
 final class RecordingSpeaker: SpeechSpeaking, @unchecked Sendable {
     private let lock = NSLock(); private var s: [String] = []
-    var spoken: [String] { lock.lock(); defer { lock.unlock() }; return s }
-    func speak(_ text: String, onLevel: @escaping @Sendable (Float) -> Void) async { lock.lock(); s.append(text); lock.unlock() }
+    var spoken: [String] { lock.withLock { s } }
+    func speak(_ text: String, onLevel: @escaping @Sendable (Float) -> Void) async { lock.withLock { s.append(text) } }
     func stop() {}
     func availableVoices() -> [VoiceChoice] { [] }
 }

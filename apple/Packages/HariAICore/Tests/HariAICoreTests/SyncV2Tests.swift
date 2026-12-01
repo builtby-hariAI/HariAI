@@ -21,8 +21,8 @@ private final class V2Net: @unchecked Sendable {
 private final class V2Box<T: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var value: T?
-    func set(_ v: T) { lock.lock(); value = v; lock.unlock() }
-    func get() -> T? { lock.lock(); defer { lock.unlock() }; return value }
+    func set(_ v: T) { lock.withLock { value = v } }
+    func get() -> T? { lock.withLock { value } }
     func wait(seconds: Double = 5) async -> T? {
         var waited = 0.0
         while get() == nil && waited < seconds { try? await Task.sleep(nanoseconds: 20_000_000); waited += 0.02 }
@@ -34,8 +34,8 @@ private final class V2Box<T: Sendable>: @unchecked Sendable {
 private final class Recorder: @unchecked Sendable {
     private let lock = NSLock()
     private var frames: [JSONValue] = []
-    var all: [JSONValue] { lock.lock(); defer { lock.unlock() }; return frames }
-    func start() { lock.lock(); frames = []; lock.unlock(); WireTap.shared.observer = { [self] v in lock.lock(); frames.append(v); lock.unlock() } }
+    var all: [JSONValue] { lock.withLock { frames } }
+    func start() { lock.withLock { frames = [] }; WireTap.shared.observer = { [self] v in lock.withLock { frames.append(v) } } }
     func stop() -> [JSONValue] { WireTap.shared.observer = nil; return all }
 }
 
@@ -46,15 +46,18 @@ private final class ScriptedConnection: FramedConnection, @unchecked Sendable {
     private var script: [(frame: Data, after: Int)]
     private var sentCount = 0
     init(_ frames: [(JSONValue, Int)]) { script = frames.map { ((try? $0.0.serialized()) ?? Data(), $0.1) } }
-    func send(_ frame: Data) async throws { lock.lock(); sentCount += 1; lock.unlock() }
+    func send(_ frame: Data) async throws { lock.withLock { sentCount += 1 } }
     func recv(timeout: TimeInterval) async throws -> Data {
-        lock.lock(); defer { lock.unlock() }
-        guard let next = script.first, next.after <= sentCount else { throw SyncError.closed }
-        script.removeFirst()
-        return next.frame
+        let frame: Data? = lock.withLock {
+            guard let next = script.first, next.after <= sentCount else { return nil }
+            script.removeFirst()
+            return next.frame
+        }
+        guard let frame else { throw SyncError.closed }
+        return frame
     }
     func close() {}
-    var hasPendingFrames: Bool { lock.lock(); defer { lock.unlock() }; return script.first.map { $0.after <= sentCount } ?? false }
+    var hasPendingFrames: Bool { lock.withLock { script.first.map { $0.after <= sentCount } } ?? false }
 }
 
 private struct V2Device {
@@ -67,7 +70,7 @@ private struct V2Device {
     let trasher: FakeTrasher
 }
 
-private let memLine = { (t: String, d: String) in "- \(t) (source: owner, date: \(d))\n" }
+private func memLine(_ t: String, _ d: String) -> String { "- \(t) (source: owner, date: \(d))\n" }
 private func keysOf(_ v: JSONValue) -> String { (v.object ?? [:]).keys.sorted().joined(separator: ",") }
 private func b64(_ d: Data) -> JSONValue { .string(d.base64EncodedString()) }
 
@@ -213,7 +216,8 @@ final class SyncV2Tests: XCTestCase {
         // (1) a reveal that is not the committed share
         try await r.service.openPairing(onCode: { _ in }, enterCode: { _ in "000000" })
         var (a, b) = MemoryConnection.pair()
-        Task { await r.service.handleIncoming(b) }
+        let incoming = b
+        Task { await r.service.handleIncoming(incoming) }
         try await a.sendJSON(.object(["t": .string("pair-commit"), "v": .number(2), "c": b64(Data(repeating: 7, count: 32))]))
         let cr = try await a.recvJSON(timeout: 5)
         XCTAssertEqual(cr["t"]?.string, "pair-commit-r")

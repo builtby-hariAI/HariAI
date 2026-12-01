@@ -8,8 +8,8 @@ final class VoiceReliabilityTests: XCTestCase {
         private let lock = NSLock()
         private var _list: [String] = []
         private var _problems: [VoiceProblem] = []
-        var list: [String] { lock.lock(); defer { lock.unlock() }; return _list }
-        var problems: [VoiceProblem] { lock.lock(); defer { lock.unlock() }; return _problems }
+        var list: [String] { lock.withLock { _list } }
+        var problems: [VoiceProblem] { lock.withLock { _problems } }
         func add(_ e: VoiceEvent) {
             lock.lock(); defer { lock.unlock() }
             if case .notice(let t) = e { _list.append(t) }
@@ -23,15 +23,15 @@ final class VoiceReliabilityTests: XCTestCase {
         private var calls = 0
         private var _open = false
         private var _cancels = 0
-        var micOpen: Bool { lock.lock(); defer { lock.unlock() }; return _open }
-        var cancels: Int { lock.lock(); defer { lock.unlock() }; return _cancels }
+        var micOpen: Bool { lock.withLock { _open } }
+        var cancels: Int { lock.withLock { _cancels } }
         func start(onPartial: @escaping @Sendable (String) -> Void, onLevel: @escaping @Sendable (Float) -> Void) async throws {
-            lock.lock(); calls += 1; let n = calls; lock.unlock()
+            let n = lock.withLock { calls += 1; return calls }
             if n == 1 { try? await Task.sleep(nanoseconds: 200_000_000) }
-            lock.lock(); _open = true; lock.unlock()
+            lock.withLock { _open = true }
         }
-        func finish() async -> String { lock.lock(); _open = false; lock.unlock(); return "hello" }
-        func cancel() async { lock.lock(); _open = false; _cancels += 1; lock.unlock() }
+        func finish() async -> String { lock.withLock { _open = false }; return "hello" }
+        func cancel() async { lock.withLock { _open = false; _cancels += 1 } }
     }
 
     func hubWithNotices() -> (VoiceEventHub, Notices) {

@@ -15,19 +15,19 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
     init(_ handler: @escaping Handler) { self.handler = handler }
 
     func stream(_ request: URLRequest) async throws -> HTTPLineStream {
-        lock.lock(); requests.append(request); lock.unlock()
+        lock.withLock { requests.append(request) }
         return try await handler(request)
     }
 
     func data(_ request: URLRequest) async throws -> (status: Int, body: Data) {
-        lock.lock(); requests.append(request); lock.unlock()
+        lock.withLock { requests.append(request) }
         let r = try await handler(request)
         var s = ""
         for try await l in r.lines { s += l }
         return (r.status, Data(s.utf8))
     }
 
-    var paths: [String] { lock.lock(); defer { lock.unlock() }; return requests.compactMap { $0.url?.path } }
+    var paths: [String] { lock.withLock { requests.compactMap { $0.url?.path } } }
 }
 
 func lines(_ status: Int, _ ls: [String]) -> HTTPLineStream {
@@ -60,7 +60,7 @@ final class FakeBrain: Brain, @unchecked Sendable {
 
     init(id: String, kind: BrainKind = .local, outcomes: [Outcome]) { self.id = id; self.kind = kind; self._outcomes = outcomes }
 
-    var probeResult: Bool { get { lock.lock(); defer { lock.unlock() }; return _probe } set { lock.lock(); _probe = newValue; lock.unlock() } }
+    var probeResult: Bool { get { lock.withLock { _probe } } set { lock.withLock { _probe = newValue } } }
 
     func stream(_ request: BrainRequest) -> AsyncThrowingStream<String, Error> {
         lock.lock()

@@ -229,23 +229,23 @@ final class FakeTranscriber: SpeechTranscribing, @unchecked Sendable {
     private let lock = NSLock()
     private var _open = false
     /// True while the (fake) microphone is open.
-    var micOpen: Bool { lock.lock(); defer { lock.unlock() }; return _open }
+    var micOpen: Bool { lock.withLock { _open } }
     init(final: String) { self.final = final }
     func start(onPartial: @escaping @Sendable (String) -> Void, onLevel: @escaping @Sendable (Float) -> Void) async throws {
         starts += 1
         if startDelayMs > 0 { try? await Task.sleep(nanoseconds: startDelayMs * 1_000_000) }
         if let e = failWith { throw e }
-        lock.lock(); _open = true; lock.unlock()
+        lock.withLock { _open = true }
     }
-    func finish() async -> String { lock.lock(); _open = false; lock.unlock(); return final }
-    func cancel() async { cancels += 1; lock.lock(); _open = false; lock.unlock() }
+    func finish() async -> String { lock.withLock { _open = false }; return final }
+    func cancel() async { cancels += 1; lock.withLock { _open = false } }
 }
 
 final class FakeSpeaker: SpeechSpeaking, @unchecked Sendable {
     private let lock = NSLock()
     private var _spoken: [String] = []
-    var spoken: [String] { lock.lock(); defer { lock.unlock() }; return _spoken }
-    func speak(_ text: String, onLevel: @escaping @Sendable (Float) -> Void) async { lock.lock(); _spoken.append(text); lock.unlock() }
+    var spoken: [String] { lock.withLock { _spoken } }
+    func speak(_ text: String, onLevel: @escaping @Sendable (Float) -> Void) async { lock.withLock { _spoken.append(text) } }
     func stop() {}
     func availableVoices() -> [VoiceChoice] { [] }
 }
