@@ -195,9 +195,9 @@ test('friend build: no Hari setup card, no Hari style button, nothing on screen 
   const en = JSON.parse(read('locales', 'en.json'));
   const named = Object.entries(en).filter(([k, v]) => /Hari's|Mac mini/.test(v) && !/^(about\.|app\.builtBy)/.test(k)).map(([k]) => k).sort();
   assert.deepEqual(named, ['assistant.preset', 'assistant.preset.done', 'assistant.preset.hint', 'setup.ui.hari.body', 'setup.ui.hari.title']);
-  // the main process reports the flavour: friend by default (the committed build-flavor.json), hari by the baked file or the env switch
+  // the main process reports the flavour: friend by default (the committed build-flavor.json), hari by the saved first-run flavour or the env switch
   const shell = read('electron', 'shell.js');
-  assert.ok(shell.includes("flavor: (env.HARIAI_PRESET === 'hari' || bakedFlavor() === 'hari') ? 'hari' : 'friend'"));
+  assert.ok(shell.includes("flavor: (env.HARIAI_PRESET === 'hari' || profileStore.flavor() === 'hari') ? 'hari' : 'friend'"));
   assert.equal(JSON.parse(read('build-flavor.json')).preset, 'friend');
   // the greeting uses the person's own name, never a built-in one
   const { greeting } = await import(pathToFileURL(path.join(root, 'ui', 'homestate.js')).href);
@@ -228,4 +228,43 @@ test('app icon: one .ico with every Windows size, see-through corners, wired int
   const hook = require('../../scripts/after-pack.js');
   assert.equal(typeof hook, 'function'); assert.equal(typeof hook.setExeIcon, 'function');
   assert.ok(read('electron', 'main.js').includes('chrome.trayIconPath()'));
+});
+
+// ---- review fixes: focus rings, held mic, theme before paint, wizard never waits, dialog trap
+test('programmatic focus on headings draws no ring; the focus still moves', () => {
+  assert.match(read('ui', 'setup-wizard', 'wizard.css'), /\.sw-h:focus, \.sw-h:focus-visible \{ outline: none; \}/);
+  assert.match(read('ui', 'app.css'), /\[tabindex="-1"\]:focus-visible \{ outline: none; \}/);
+  assert.ok(read('ui', 'setup-wizard', 'wizard.js').includes('hd.focus()'));
+  assert.ok(read('ui', 'app.js').includes('hd.focus({ preventScroll: true })'));
+});
+
+test('hold-to-talk lets go (and stops the mic) on blur, lost capture, window blur and a hidden window', () => {
+  for (const f of ['chat.js', 'orb.js']) {
+    const src = read('ui', f);
+    assert.ok(src.includes("addEventListener('lostpointercapture'"), f);
+    assert.ok(src.includes("window.addEventListener('blur'"), f);
+    assert.ok(src.includes("addEventListener('visibilitychange'"), f);
+    assert.ok(/\.addEventListener\('blur', letGo\)/.test(src), f);
+  }
+  assert.ok(read('ui', 'chat.js').includes('orb.cancel()'));
+});
+
+test('the saved theme reaches the page before its first paint (nativeTheme follows the setting)', () => {
+  assert.equal(chrome.themeSource('dark'), 'dark');
+  assert.equal(chrome.themeSource('light'), 'light');
+  for (const v of ['system', undefined, 'x', null]) assert.equal(chrome.themeSource(v), 'system');
+  const main = read('electron', 'main.js');
+  assert.ok(main.indexOf('applyNativeTheme(hub._settings.get().theme)') < main.indexOf('win = new BrowserWindow'));
+  assert.ok(main.includes("applyNativeTheme(payload.theme)"));
+});
+
+test('the setup wizard never waits for the flavour answer', () => {
+  const wiz = read('ui', 'setup-wizard', 'wizard.js');
+  assert.ok(!wiz.includes('await flavorReady'));
+  assert.ok(wiz.includes("flavor = 'hari'; if (!dead && lastRendered) render(false)"));
+});
+
+test('the confirm dialog traps Tab and closes on Escape', () => {
+  const d = read('ui', 'dialog.js');
+  assert.ok(d.includes("e.key !== 'Tab'") && d.includes("e.key === 'Escape'") && d.includes('before.focus()'));
 });

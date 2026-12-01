@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createProfileStore, bakedFlavor } = require('../setupprofile');
+const { createProfileStore, bakedFlavor, persistedFlavor } = require('../setupprofile');
 
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-flavor-')); }
 function flavor(dir, v) { const f = path.join(dir, 'build-flavor.json'); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); return f; }
@@ -47,4 +47,22 @@ test('the wizard can change the preset after a flavoured first run', () => {
   s.apply('hari');
   assert.equal(s.source(), 'preset:hari');
   assert.equal(s.needsSetup(), false);
+});
+
+test('flavour is saved on first run and survives the shipped file changing (updates)', () => {
+  // fresh install, public build
+  let d = tmp();
+  assert.equal(createProfileStore({ dataDir: d, env: {}, flavorFile: flavor(d, { preset: 'friend' }) }).flavor(), 'friend');
+  // fresh install, Hari's build
+  d = tmp();
+  assert.equal(createProfileStore({ dataDir: d, env: {}, flavorFile: flavor(d, { preset: 'hari' }) }).flavor(), 'hari');
+  // Hari's build auto-updates to the public installer: still hari, same first-run preset logic
+  const upd = flavor(d, { preset: 'friend' });
+  const again = createProfileStore({ dataDir: d, env: {}, flavorFile: upd });
+  assert.equal(again.flavor(), 'hari');
+  assert.equal(persistedFlavor(d, upd), 'hari');
+  // a broken shipped file is not saved
+  d = tmp();
+  assert.equal(persistedFlavor(d, path.join(d, 'none.json')), 'friend');
+  assert.equal(fs.existsSync(path.join(d, 'flavor.json')), false);
 });

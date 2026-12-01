@@ -66,3 +66,6 @@ kbd, .kbd { font: var(--fw-s) var(--fs-xs) var(--mono); border: 1px solid var(--
 .dialog p { margin: 0; color: var(--mu); }
 .dialog .hu-actions { justify-content: flex-end; margin-top: var(--s-2); }
 .dialog-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 60%, transparent); backdrop-filter: var(--material-blur); padding: var(--s-4); }
+/* Things the app focuses from code (a view's heading, a pane) are not controls: the focus moves for screen readers, no ring is drawn on them. */
+:is(h1,h2,h3,h4,main,section,div,p)[tabindex="-1"]:focus,
+:is(h1,h2,h3,h4,main,section,div,p)[tabindex="-1"]:focus-visible { outline: none; }

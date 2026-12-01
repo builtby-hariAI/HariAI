@@ -49,9 +49,11 @@ function start() {
   let tray = null;
   let updater = null;
   const systemDark = () => require('electron').nativeTheme.shouldUseDarkColors;
+  // The saved theme ('light' | 'dark' | 'system') is made known to the page before its first paint: Chromium's prefers-color-scheme follows it.
+  const applyNativeTheme = (theme) => { try { require('electron').nativeTheme.themeSource = chrome.themeSource(theme); } catch { /* keep the OS scheme */ } };
   const send = (ch, payload) => {
     if (!win || win.isDestroyed()) return;
-    if (ch === 'settings:changed' && payload) chrome.syncBackground(win, payload.theme, systemDark());   // the pre-paint colour follows the theme
+    if (ch === 'settings:changed' && payload) { applyNativeTheme(payload.theme); chrome.syncBackground(win, payload.theme, systemDark()); }   // the pre-paint colour follows the theme
     win.webContents.send(ch, payload);
   };
 
@@ -168,6 +170,7 @@ function start() {
 
     // No Windows title bar and no frame: the page draws the top bar (drag region + window buttons). See electron/chrome.js.
     // The window is filled with the page colour of the saved theme and shown only once painted: no dark or white flash.
+    applyNativeTheme(hub._settings.get().theme);
     win = new BrowserWindow({
       ...chrome.windowOptions({ theme: hub._settings.get().theme, systemDark: systemDark() }), show: false,
       webPreferences: {

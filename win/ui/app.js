@@ -56,6 +56,20 @@ function show(name, mounter) {
   document.body.classList.toggle('ap-calm', name === 'welcome');   // the welcome: only the brand and the window buttons stay in the bar
   main.scrollTop = 0;
   main.classList.remove('ap-in'); void main.offsetWidth; main.classList.add('ap-in');   // each screen eases in (off under reduced motion)
+  if (name !== 'chat') focusHeading(name);
+}
+// A new screen: focus moves to its main heading so a screen reader says where it is (no ring is drawn on a heading, see app.css).
+// Screens that draw after a moment get one more try on the next frame. Never takes focus from something the screen focused itself.
+function focusHeading(name) {
+  const go = () => {
+    if (current !== name || main.contains(document.activeElement)) return true;
+    const hd = main.querySelector('h1, h2');
+    if (!hd) return false;
+    if (!hd.hasAttribute('tabindex')) hd.setAttribute('tabindex', '-1');
+    hd.focus({ preventScroll: true });
+    return true;
+  };
+  if (!go()) requestAnimationFrame(go);
 }
 let pendingAsk = '';
 let wantAi = false;   // the person said yes to the AI wizard on the first-run cards; it opens after the setup wizard

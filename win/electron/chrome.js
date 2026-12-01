@@ -9,6 +9,9 @@
 // No Electron import here: everything takes the window as an argument, so it is unit-tested with a fake window.
 const path = require('node:path');
 
+/** nativeTheme.themeSource for a saved theme: only 'light' | 'dark' are forced, anything else follows Windows. */
+function themeSource(theme) { return theme === 'light' || theme === 'dark' ? theme : 'system'; }
+
 /** Page background per theme. MUST equal --bg in vendor/hari-app-kit/ui/theme/hari-signature.css (a test checks it). */
 const BG = Object.freeze({ light: '#eef1fb', dark: '#181c3c' });
 
@@ -82,4 +85,4 @@ function syncBackground(win, theme, systemDark) {
   return c;
 }
 
-module.exports = { BG, resolveTheme, backgroundFor, iconPath, trayIconPath, windowOptions, windowState, windowRoutes, watchWindow, syncBackground, WINDOW_EVENT };
+module.exports = { BG, themeSource, resolveTheme, backgroundFor, iconPath, trayIconPath, windowOptions, windowState, windowRoutes, watchWindow, syncBackground, WINDOW_EVENT };

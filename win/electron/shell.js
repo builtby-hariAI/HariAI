@@ -27,7 +27,7 @@ const getBrainSvc = lazyMod(() => require('../services/brain'));
 const PERSONA_FILE = 'personality.md'; const PERSONA_META = 'personality.meta.json'; // = persona.FILE / persona.META (store.js)
 const { createLearned } = require('./learned');
 const { createPairing } = require('./pairing');
-const { createProfileStore, bakedFlavor } = require('./setupprofile');
+const { createProfileStore } = require('./setupprofile');
 const { buildDeviceList } = require('./devicelist');
 const { createSetupHub } = require('./setuphub');
 const { createModelManager } = require('../ai/models/src');
@@ -295,7 +295,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   const api = {
     app: {
       // flavor: which installer this is. 'friend' (the public build) never shows Hari's own setup or his name on a screen; 'hari' is his private build.
-      info: async () => ({ version: appVersion, platform: process.platform, arch: process.arch, ramGb: Math.round(os.totalmem() / 1024 ** 3), flavor: (env.HARIAI_PRESET === 'hari' || bakedFlavor() === 'hari') ? 'hari' : 'friend' }),
+      info: async () => ({ version: appVersion, platform: process.platform, arch: process.arch, ramGb: Math.round(os.totalmem() / 1024 ** 3), flavor: (env.HARIAI_PRESET === 'hari' || profileStore.flavor() === 'hari') ? 'hari' : 'friend' }),
       openExternal(url) {
         const u = new URL(String(url));
         const okPath = (r) => u.pathname.toLowerCase() === `/${r}` || u.pathname.toLowerCase().startsWith(`/${r}/`);

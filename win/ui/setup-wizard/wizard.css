@@ -12,7 +12,7 @@
 .sw-hero { gap: var(--s-4); }
 .sw-page { display: flex; flex-direction: column; gap: var(--gap-lg); }
 .sw-h { font-size: var(--fs-xl); font-weight: var(--fw-s); letter-spacing: var(--track-tight); margin: 0; outline: none; }
-.sw-h:focus-visible { outline: var(--ring); outline-offset: var(--ring-off); }
+.sw-h:focus, .sw-h:focus-visible { outline: none; }   /* focus moves here for screen readers; it is a heading, not a control */
 .sw-card summary { cursor: pointer; font-weight: var(--fw-s); min-height: 24px; }
 .sw-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
 .sw-quick.sw-one { grid-template-columns: minmax(0, 1fr); }   /* the public build: one ready-made choice */

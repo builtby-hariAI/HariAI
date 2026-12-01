@@ -164,16 +164,26 @@ export function mountOrb(root, o = {}) {
     } catch (e) { stopAudio(); machine.replyDone(); }
   }
 
-  const onDown = (e) => { userActed = true; if (e.button === 0 || e.button === undefined) { try { btn.setPointerCapture(e.pointerId); } catch {} machine.press(); } };
-  const onUp = () => machine.release();
+  // `holding` = the person has the face down right now (pointer or Space/Enter). If that is taken away without a release
+  // (pointer cancelled or lost, focus moved, window blurred, screen hidden) the mic stops: it is only on while held.
+  let holding = false;
+  const onDown = (e) => { userActed = true; if (e.button === 0 || e.button === undefined) { try { btn.setPointerCapture(e.pointerId); } catch {} holding = true; machine.press(); } };
+  const onUp = () => { holding = false; machine.release(); };
+  const letGo = () => { if (holding) { holding = false; machine.escape(); } };
   const onKey = (e) => {
     if (e.key === 'Escape') { machine.escape(); return; }
-    if ((e.key === ' ' || e.key === 'Enter') && e.target === btn && !e.repeat) { e.preventDefault(); userActed = true; machine.press(); }
+    if ((e.key === ' ' || e.key === 'Enter') && e.target === btn && !e.repeat) { e.preventDefault(); userActed = true; holding = true; machine.press(); }
   };
-  const onKeyUp = (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target === btn) machine.release(); };
+  const onKeyUp = (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target === btn) { holding = false; machine.release(); } };
   btn.addEventListener('pointerdown', onDown);
   btn.addEventListener('pointerup', onUp);
-  btn.addEventListener('pointercancel', () => machine.escape());
+  btn.addEventListener('pointercancel', () => { holding = false; machine.escape(); });
+  btn.addEventListener('lostpointercapture', letGo);
+  btn.addEventListener('blur', letGo);
+  const onWinBlur = () => letGo();
+  const onHidden = () => { if (document.hidden) letGo(); };
+  window.addEventListener('blur', onWinBlur);
+  document.addEventListener('visibilitychange', onHidden);
   document.addEventListener('keydown', onKey);
   document.addEventListener('keyup', onKeyUp);
 
@@ -200,7 +210,7 @@ export function mountOrb(root, o = {}) {
     focus() { btn.focus(); },
     destroy() {
       destroyed = true; mic.stop(); stopAudio(); offs.forEach((f) => f());
-      document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWinBlur); document.removeEventListener('visibilitychange', onHidden); document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);
       root.replaceChildren();
     },
   };

@@ -70,6 +70,12 @@ export function mount(el, { api, onSetup, prefill: firstPrefill, chipSlot }) {
   ptt.addEventListener('pointercancel', () => { if (held) { held = false; ptt.classList.remove('on'); if (orb) orb.cancel(); } });
   ptt.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); down({ button: 0, preventDefault() {} }); } });
   ptt.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') up(); });
+  // The mic is on only while the person holds it: losing the button, the window or the screen lets go and stops the mic.
+  const letGo = () => { if (held) { held = false; ptt.classList.remove('on'); if (orb) orb.cancel(); } };
+  ptt.addEventListener('blur', letGo);
+  ptt.addEventListener('lostpointercapture', letGo);
+  window.addEventListener('blur', letGo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
 
   const scroll = () => { if (S.stick) log.scrollTop = log.scrollHeight; };
   const clearReplies = () => { for (const n of log.querySelectorAll('.ch-replies')) n.remove(); };

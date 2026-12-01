@@ -43,7 +43,9 @@ export function mount(el, { api, onDone, onSkip } = {}) {
   let dead = false;
   // Which installer this is. The public (friend) build never offers Hari's own ready-made setup; his private build does.
   let flavor = 'friend';
-  const flavorReady = Promise.resolve(api.app && api.app.info ? api.app.info() : null).then((i) => { if (i && i.flavor === 'hari') flavor = 'hari'; }).catch(() => {});
+  // Never wait for it: the wizard draws at once with the friend default and draws again if the answer says 'hari'.
+  Promise.resolve(api.app && api.app.info ? api.app.info() : null).then((i) => { if (i && i.flavor === 'hari' && flavor !== 'hari') { flavor = 'hari'; if (!dead && lastRendered) render(false); } }).catch(() => {});
+  let lastRendered = false;
   let commit = async () => {};
   let roleNext = null;       // first page: what Next does when one of the two big cards is picked
   let choicePick = null;     // first page: 'simple' | 'hari' | a role id, until Next
@@ -54,9 +56,9 @@ export function mount(el, { api, onDone, onSkip } = {}) {
 
   async function render(focusHeading = true) {
     if (dead) return;
-    await flavorReady;
     const v = await call(S.view);
-    if (!v) return;
+    if (!v || dead) return;
+    lastRendered = true;
     // The refresh timer only runs while a pairing is waiting for digits.
     seenPairing = v.pairing.status;
     const waiting = v.screen === 'pair' && !v.done && (v.pairing.status === 'waiting-code' || v.pairing.status === 'pairing');
