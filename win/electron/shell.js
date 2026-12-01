@@ -135,6 +135,16 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   const log = (m) => { logLines.push(`${new Date().toISOString()} ${scrub(m)}`); if (logLines.length > 200) logLines.shift(); };
   const claudeFound = () => (findClaude ? findClaude() : false);
 
+  // Instant intent layer (ai/instant). Rebuilt whenever the engine is rebuilt; any failure means "not handled" so the brain still answers.
+  let instant = null; let instantFor = null;
+  async function instantAnswer(text) {
+    try {
+      const eng = getEngine();
+      if (instantFor !== eng) { instant = require('../ai/instant').createInstant({ toolbox: eng.toolbox, log: eng.log, openUrl }); instantFor = eng; }
+      return await instant.answer(text);
+    } catch (e) { log(`instant skipped: ${e.message}`); return null; }
+  }
+
   function getEngine() {
     const s = settings.get();
     const key = [s.brain, s.claudeMode, s.claudeModel, s.aiModelId, s.name, s.idleMinutes, vault.has(), sealer.active, s.assistantName, s.roast, s.tone].join('|');
@@ -367,6 +377,14 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         let answer = '';
         let releaseBusy = () => {};
         try {
+          // Instant answers (time, math, timers, open app, stats...) run BEFORE any brain and never call a model. A miss falls through unchanged.
+          const quick = await instantAnswer(clean);
+          if (quick) {
+            emit({ type: 'token', text: quick.text }); emit({ type: 'done', text: quick.text, rounds: 0, via: 'instant' });
+            answer = quick.text;
+            history.push({ role: 'user', content: clean }, { role: 'assistant', content: answer }); history = history.slice(-MAX_HISTORY); saveHistory();
+            return answer;
+          }
           const s = settings.get();
           // Connected PC (Hari's setup): hub first, then Claude CLI, then local only if enabled. Game Mode holds only the local AI.
           if (profile().role === 'connected' && profileStore.brainOrder()[0] === 'hub') {
