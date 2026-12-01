@@ -17,8 +17,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "HariAICore",
-                dependencies: [.product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.windows, .linux, .android]))],
+                dependencies: [.product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.windows, .linux, .android])),
+                               .target(name: "HariAIObjCSupport", condition: .when(platforms: [.macOS, .iOS]))],
                 path: "Sources/HariAICore"),
+        // Apple only: catches Objective-C exceptions (AVAudioEngine raises them for a bad microphone) so voice fails softly.
+        .target(name: "HariAIObjCSupport", path: "Sources/HariAIObjCSupport"),
         .target(name: "HariAIDock", dependencies: ["HariAICore"], path: "Sources/HariAIDock"),
         // Every file in here is wrapped in #if canImport(SwiftUI), so it is an empty module off Apple platforms.
         .target(name: "HariAIDockUI", dependencies: ["HariAIDock", "HariAICore"], path: "Sources/HariAIDockUI"),

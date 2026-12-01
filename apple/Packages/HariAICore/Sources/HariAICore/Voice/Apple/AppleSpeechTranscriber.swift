@@ -3,6 +3,9 @@
 import Foundation
 import AVFoundation
 import Speech
+#if canImport(HariAIObjCSupport)
+import HariAIObjCSupport
+#endif
 
 public enum VoicePermissionError: Error, Equatable, Sendable {
     case microphoneDenied, speechDenied, noRecogniser
@@ -91,12 +94,18 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
             throw VoiceStartError.noMicrophone
         }
         meter.reset()
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+        // A headset plugged in or pulled out mid-press can still make installTap raise. Catch it and fail softly.
+        let tap: AVAudioNodeTapBlock = { [weak self] buffer, _ in
             newRun.append(buffer)
             guard let self, let ch = buffer.floatChannelData else { return }
             let samples = Array(UnsafeBufferPointer(start: ch[0], count: Int(buffer.frameLength)))
             self.lock.lock(); let level = self.meter.process(samples); self.lock.unlock()
             onLevel(level)
+        }
+        if let reason = HariAICatchException({ input.installTap(onBus: 0, bufferSize: 4096, format: format, block: tap) }) {
+            NSLog("HariAI voice: microphone tap failed: %@", reason)
+            newRun.cancel(); releaseLegacy()
+            throw VoiceStartError.noMicrophone
         }
         do { engine.prepare(); try engine.start() } catch { input.removeTap(onBus: 0); newRun.cancel(); releaseLegacy(); throw error }
         lock.lock(); self.engine = engine; self.run = newRun; lock.unlock()
@@ -284,16 +293,25 @@ final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
         Task { await analyzer.cancelAndFinishNow() }
     }
 }
-/// Resumes a continuation exactly once, whichever caller gets there first.
-private final class OneShot: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cont: CheckedContinuation<Bool, Never>?
-    init(_ c: CheckedContinuation<Bool, Never>) { cont = c }
-    func resume(_ v: Bool) {
-        lock.lock(); let c = cont; cont = nil; lock.unlock()
-        c?.resume(returning: v)
-    }
+/// Resumes a continuation exactly once, whichever caller gets there first.
+
+private final class OneShot: @unchecked Sendable {
+
+    private let lock = NSLock()
+
+    private var cont: CheckedContinuation<Bool, Never>?
+
+    init(_ c: CheckedContinuation<Bool, Never>) { cont = c }
+
+    func resume(_ v: Bool) {
+
+        lock.lock(); let c = cont; cont = nil; lock.unlock()
+
+        c?.resume(returning: v)
+
+    }
+
 }
 #endif
 #endif
-
+
