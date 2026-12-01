@@ -28,12 +28,26 @@ public struct DockRootView: View {
         .preferredColorScheme(.dark)
     }
 
+    private static func fallbackRoute(_ s: DockScreen) -> DockRoute {
+        switch s {
+        case .idle: return .idle
+        case .listening, .thinking, .speaking: return .voice
+        case .night: return .night
+        case .alert: return .alert
+        }
+    }
+
     @ViewBuilder private func content(_ f: DockFrame) -> some View {
-        switch f.screen {
+        // One route per view. Without a hub the route follows the controller's screen (the old behaviour).
+        switch store.hub == nil ? Self.fallbackRoute(f.screen) : store.route {
         case .idle: DockIdleView(frame: f, store: store)
-        case .listening, .thinking, .speaking: DockActiveView(frame: f, store: store)
+        case .voice: DockActiveView(frame: f, store: store)
         case .night: DockNightView(frame: f)
         case .alert: DockAlertView(frame: f)
+        case .off: Color.clear
+        case .home: if let h = store.screens.home { HomeHubScreen(frame: h) } else { DockNightView(frame: f) }
+        case .monitor: if let m = store.screens.monitor { MonitorScreen(frame: m) } else { DockNightView(frame: f) }
+        case .desk: if let d = store.screens.desk { TradingDeskScreen(frame: d) } else { DockNightView(frame: f) }
         }
     }
 }

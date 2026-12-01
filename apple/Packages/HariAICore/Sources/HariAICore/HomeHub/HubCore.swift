@@ -22,6 +22,9 @@ public struct HubGameModeState: Sendable, Equatable {
 
 public enum HubControlError: Error, Sendable, Equatable { case unknownTarget, unreachable, unsupported, refused }
 
+/// Answer of the host's dock handler (`/api/control/dock/...`). The Core adds auth, peer check, rate limit and audit.
+public enum HubDockReply: Sendable, Equatable { case ok(JSONValue), badRequest, notFound }
+
 /// The hub app implements this. The Core never touches the system itself.
 public protocol HubHost: Sendable {
     /// False when HariAI is closing. A closed app answers nothing at all.
@@ -38,6 +41,9 @@ public protocol HubHost: Sendable {
     func gameModeState(target: String) async throws -> HubGameModeState
     func setGameMode(target: String, active: Bool) async throws
     func openApp(target: String, app: String) async throws
+    /// Dock settings and screen: `GET dock/state`, `POST dock/screen`, `POST dock/settings`. `route` is the part after `dock/`.
+    /// Default: unsupported (501). The dock module implements it (DockControl in HariAIDock).
+    func dockControl(method: String, route: String, body: JSONValue) async throws -> HubDockReply
     /// One line per `stats`, `game_mode` and `open_app` call (home-brain.md, same as the Node hub): the app appends it to
     /// actions.log. `action` is `system_stats`, `game_mode` or `open_app`; `target` is the target id, `on`/`off`, or the
     /// app name; `result` is `ok`, `error` or `denied`. Prompts and chat are never logged.
@@ -53,6 +59,7 @@ extension HubHost {
     public func gameModeState(target: String) async throws -> HubGameModeState { throw HubControlError.unsupported }
     public func setGameMode(target: String, active: Bool) async throws { throw HubControlError.unsupported }
     public func openApp(target: String, app: String) async throws { throw HubControlError.unsupported }
+    public func dockControl(method: String, route: String, body: JSONValue) async throws -> HubDockReply { throw HubControlError.unsupported }
 }
 
 /// The brain behind the hub. In the app this is `RouterHubModel` (the router: Claude via `claude -p`, local model if enabled).
@@ -392,6 +399,36 @@ public actor HubCore {
 
     private static func auditResult(_ e: Error) -> String { (e as? HubControlError) == .refused ? "denied" : "error" }
 
+    /// Dock routes sit behind the same gate as every other control route (paired token, peer match, 30/min), and each is audited.
+    private func dockRoute(_ req: HubRequest, route: String, body: JSONValue, dev: HubDevice) async -> HubResponse {
+        let known: [String: String] = ["GET state": "dock_state", "POST screen": "dock_screen", "POST settings": "dock_settings"]
+        guard let action = known["\(req.method) \(route)"] else { return .error(404, .notFound) }
+        do {
+            let reply = try await host.dockControl(method: req.method, route: route, body: body)
+            switch reply {
+            case .ok(let v):
+                await host.audit(action: action, target: route, result: "ok", deviceID: dev.id)
+                return .json(200, v)
+            case .badRequest:
+                await host.audit(action: action, target: route, result: "error", deviceID: dev.id)
+                return .error(400, .badRequest)
+            case .notFound:
+                return .error(404, .notFound)
+            }
+        } catch let e as HubControlError {
+            await host.audit(action: action, target: route, result: Self.auditResult(e), deviceID: dev.id)
+            switch e {
+            case .unknownTarget: return .error(404, .unknownTarget)
+            case .unreachable: return .error(502, .targetUnreachable)
+            case .unsupported: return .error(501, .unsupported)
+            case .refused: return .error(403, .refused)
+            }
+        } catch {
+            await host.audit(action: action, target: route, result: "error", deviceID: dev.id)
+            return .error(500, .serverError)
+        }
+    }
+
     private func control(_ req: HubRequest, _ dev: HubDevice) async -> HubResponse {
         let lim = controlLimiter.take(dev.id, nowMs: clock())
         if !lim.ok { return .error(429, .rateLimited, headers: ["retry-after": String((lim.retryAfterMs + 999) / 1000)]) }
@@ -401,6 +438,7 @@ public actor HubCore {
             switch Self.parseBody(req) { case .success(let v): body = v; case .failure(let e): return .error(e == .tooLarge ? 413 : 400, e) }
         } else { body = .object([:]) }
 
+        if route.hasPrefix("dock/") { return await dockRoute(req, route: String(route.dropFirst(5)), body: body, dev: dev) }
         do {
             switch (req.method, route) {
             case ("GET", "targets"):
