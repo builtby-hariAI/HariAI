@@ -46,7 +46,7 @@ struct RootView: View {
         HStack {
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.assistantName).font(.title2.weight(.bold))
-                Text("Built by Hari").font(.caption2).foregroundColor(Signature.muted)
+                Text(ProductCredit.text).font(.caption2).foregroundColor(Signature.muted)
             }
             Spacer()
             #if !os(macOS)

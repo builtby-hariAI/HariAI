@@ -9,7 +9,7 @@ struct IOSRootView: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        RootContent(nav: services.nav, lock: services.lock)
+        RootContent(nav: services.nav, lock: services.lock, settings: services.settings)
             .onChange(of: phase) { p in
                 switch p {
                 case .active:
@@ -37,6 +37,7 @@ struct IOSRootView: View {
 private struct RootContent: View {
     @ObservedObject var nav: NavigationState
     @ObservedObject var lock: AppLockModel
+    @ObservedObject var settings: SettingsViewModel
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private func layout(_ width: CGFloat) -> LayoutMode {
@@ -49,13 +50,13 @@ private struct RootContent: View {
             let mode = layout(geo.size.width)
             ZStack {
                 Group {
-                    if mode == .split { SplitShell(nav: nav) } else { TabShell(nav: nav) }
+                    if mode == .split { SplitShell(nav: nav, title: settings.assistantName) } else { TabShell(nav: nav) }
                 }
                 // Locked: nothing underneath may be read by VoiceOver, tapped, or typed into.
                 .accessibilityHidden(lock.shieldVisible)
                 .allowsHitTesting(!lock.shieldVisible)
                 .blur(radius: lock.shieldVisible ? 20 : 0)
-                if lock.shieldVisible { LockCover(lock: lock) }
+                if lock.shieldVisible { LockCover(lock: lock, name: settings.assistantName) }
             }
             .onAppear { nav.layout = mode }
             .onChange(of: mode) { nav.layout = $0 }
@@ -96,12 +97,13 @@ private struct TabShell: View {
 
 private struct SplitShell: View {
     @ObservedObject var nav: NavigationState
+    let title: String
     var body: some View {
         NavigationSplitView {
             List(nav.sections, selection: Binding(get: { Optional(nav.selection) }, set: { if let s = $0 { nav.selection = s } })) { s in
                 Label(s.title, systemImage: s.symbol).tag(s)
             }
-            .navigationTitle("HariAI")
+            .navigationTitle(title)
             .scrollContentBackground(.hidden)
             .background(SoftGridBackground())
         } detail: {
@@ -113,12 +115,13 @@ private struct SplitShell: View {
 /// Covers the app when it is locked and in the app switcher, so nothing private shows.
 private struct LockCover: View {
     @ObservedObject var lock: AppLockModel
+    let name: String
     var body: some View {
         ZStack {
             SoftGridBackground()
             VStack(spacing: 14) {
                 Image(systemName: "lock.fill").font(.largeTitle).foregroundColor(Signature.accent)
-                Text("HariAI is locked").font(.title3.weight(.semibold))
+                Text("\(name) is locked").font(.title3.weight(.semibold))
                 if lock.isLocked {
                     Button("Unlock") { Task { await lock.unlock() } }
                         .buttonStyle(PrimaryButtonStyle())

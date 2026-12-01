@@ -18,15 +18,15 @@ final class SettingsViewModelTests: XCTestCase {
 
     func testNameIsCleanedOnCommit() {
         let (vm, store, _, counter) = make()
-        XCTAssertEqual(vm.nameDraft, "HariAI")
+        XCTAssertEqual(vm.nameDraft, "Primus")
         vm.nameDraft = "  Jarvis the Magnificent Assistant of Everything  "
-        XCTAssertEqual(store.assistantName, "HariAI", "typing alone changes nothing")
+        XCTAssertEqual(store.assistantName, "Primus", "typing alone changes nothing")
         vm.commitName()
         XCTAssertEqual(store.assistantName.count, 24)
         XCTAssertEqual(vm.nameDraft, store.assistantName)
         vm.nameDraft = "   "
         vm.commitName()
-        XCTAssertEqual(store.assistantName, "HariAI")
+        XCTAssertEqual(store.assistantName, "Primus")
         XCTAssertEqual(counter.n, 2)
     }
 

@@ -13,7 +13,7 @@ struct SettingsScreen: View {
     var body: some View {
         IOSScreen(title: "Settings") {
             IOSCard(title: "Assistant name") {
-                TextField("HariAI", text: $vm.nameDraft)
+                TextField(SettingsValues.defaultAssistantName, text: $vm.nameDraft)
                     .textInputAutocapitalization(.words)
                     .onSubmit { vm.commitName() }
                 Button("Save name") { vm.commitName() }.buttonStyle(QuietButtonStyle())
@@ -52,7 +52,7 @@ struct SettingsScreen: View {
                 if let m = vm.lockMessage { Text(m).font(.caption).foregroundColor(Signature.muted) }
                 if let w = lock.warning { Text(w).font(.caption).foregroundColor(IOSPalette.dn) }
             }
-            Text("Built by Hari").font(.caption2).foregroundColor(Signature.muted)
+            Text(ProductCredit.text).font(.caption2).foregroundColor(Signature.muted)
         }
     }
 }
