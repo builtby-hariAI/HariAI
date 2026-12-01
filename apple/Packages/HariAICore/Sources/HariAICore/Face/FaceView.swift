@@ -13,6 +13,8 @@ public struct HariFace: View {
     public var style: FaceStyle
     public var brain: FaceBrain
     public var level: Double
+    /// Dock night mode: the face is not shown, so stop drawing.
+    public var night: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -20,19 +22,32 @@ public struct HariFace: View {
     @State private var driver = FaceAnimator()
     @State private var occluded = false
     @State private var origin = Date()
+    @State private var displayAsleep = false
+    @State private var settling = true
+    @State private var settleTask: Task<Void, Never>?
 
-    public init(state: FaceState = .idle, style: FaceStyle = .minimal, brain: FaceBrain = .local, level: Double = 0) {
-        self.state = state; self.style = style; self.brain = brain; self.level = level
+    public init(state: FaceState = .idle, style: FaceStyle = .minimal, brain: FaceBrain = .local, level: Double = 0, night: Bool = false) {
+        self.state = state; self.style = style; self.brain = brain; self.level = level; self.night = night
     }
 
-    /// Pause when the window is hidden or the app is not active. With reduce motion nothing loops, so the display
-    /// link also pauses once the level has caught up.
-    private var paused: Bool {
-        occluded || scenePhase == .background || (reduceMotion && !driver.needsLoop)
+    /// All pacing decisions are made by FacePacer (tested); this view only reads the result.
+    private var pace: FacePace {
+        FacePacer(state: state, visible: scenePhase != .background, occluded: occluded, night: night || displayAsleep,
+                  reduceMotion: reduceMotion, levelMoving: driver.needsLoop, secondsSinceChange: settling ? 0 : .infinity).pace
     }
 
+    /// A state, style, brain or level change: draw at the active rate until FacePacer.settleSeconds have passed.
+    private func noteChange() {
+        settling = true
+        settleTask?.cancel()
+        settleTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(FacePacer.settleSeconds * 1_000_000_000))
+            if !Task.isCancelled { settling = false }
+        }
+    }
     public var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: paused)) { ctx in
+        let pace = self.pace
+        return TimelineView(.animation(minimumInterval: pace.isPaused ? nil : (pace.fps > 0 ? 1 / pace.fps : nil), paused: pace.isPaused)) { ctx in
             Canvas(rendersAsynchronously: false) { gc, size in
                 let t = ctx.date.timeIntervalSince(origin)
                 driver.update(state: state, style: style, brain: brain, level: level, reduceMotion: reduceMotion, at: t)
@@ -43,10 +58,16 @@ public struct HariFace: View {
         .accessibilityElement()
         .accessibilityLabel("Hari face")
         .accessibilityValue(state.rawValue)
+        .onChange(of: state) { _ in noteChange() }
+        .onChange(of: style) { _ in noteChange() }
+        .onChange(of: brain) { _ in noteChange() }
+        .onChange(of: level) { _ in if !settling { noteChange() } }
         #if os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { _ in
             occluded = !NSApp.windows.contains { $0.occlusionState.contains(.visible) }
         }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidSleepNotification)) { _ in displayAsleep = true }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidWakeNotification)) { _ in displayAsleep = false }
         #endif
     }
 
@@ -176,3 +197,7 @@ public struct HariFace: View {
     }
 }
 #endif
+
+
+
+
