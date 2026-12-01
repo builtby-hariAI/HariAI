@@ -15,7 +15,7 @@ if (!FLAVORS[flavor]) { console.error('usage: node scripts/dist-flavor.js friend
 
 const root = path.resolve(__dirname, '..');
 const file = path.join(root, 'build-flavor.json');
-const write = (p) => fs.writeFileSync(file, JSON.stringify({ preset: p }) + '\n');
+const write = (p) => fs.writeFileSync(file, '{ "preset": "' + p + '" }\n');
 const run = (cmd, args) => spawnSync(cmd, args, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
 
 let code = 1;

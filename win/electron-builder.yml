@@ -19,6 +19,7 @@ files:
   - legal/**/*
   - vendor/**/*
   - package.json
+  - build-flavor.json
   - "!ai/**/node_modules/**"
   - "!services/**/node_modules/**"
   - "!phone/**/node_modules/**"
