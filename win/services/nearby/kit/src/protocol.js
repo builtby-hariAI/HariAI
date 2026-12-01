@@ -23,8 +23,8 @@ function parseInfo(o) {
   const alias = str(o.alias, 64);
   const fingerprint = str(o.fingerprint, 128);
   if (!alias || !fingerprint) return null;
-  const port = o.port == null ? null : Number(o.port);
-  if (port != null && !(Number.isInteger(port) && port > 0 && port < 65536)) return null;
+  const port = o.port == null ? null : o.port;
+  if (port != null && !(typeof port === 'number' && Number.isInteger(port) && port > 0 && port < 65536)) return null; // a real integer only: no booleans, arrays or numeric strings
   return {
     alias, fingerprint, port,
     version: str(o.version, 16) || '2.0',

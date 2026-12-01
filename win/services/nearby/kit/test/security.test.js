@@ -151,3 +151,28 @@ test('sender never follows protocol:"http": an announced http peer is parsed as 
     assert.equal(connections, 0, 'no connection may be attempted');
   } finally { srv.close(); }
 });
+
+test('PIN guessing: 5 wrong PINs in total rotate the PIN and lock pairing (even the right PIN gets 429)', async () => {
+  const t = await setup({}); // random PIN
+  try {
+    const first = t.n.pin;
+    const wrong = first === '000000' ? '000001' : '000000';
+    for (let i = 0; i < 5; i++) assert.equal((await prep(t.peer, A, `?pin=${wrong}`)).status, i < 5 ? 401 : 429);
+    assert.notEqual(t.n.pin, first, 'the PIN was rotated');
+    assert.equal((await prep(t.peer, A, `?pin=${t.n.pin}`)).status, 429, 'locked for 60 s');
+    assert.equal((await prep(t.peer, B, `?pin=${first}`)).status, 429, 'another device is locked out too');
+  } finally { t.done(); }
+});
+
+test('sender checks the receiver identity BEFORE sending anything (PIN, file names)', async () => {
+  const tls = require('node:tls');
+  let appBytes = 0;
+  const srv = tls.createServer({ cert: B.cert, key: B.key, requestCert: true, rejectUnauthorized: false }, (s) => { s.on('data', (d) => { appBytes += d.length; }); s.on('error', () => {}); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const peer = { address: '127.0.0.1', port: srv.address().port, protocol: 'https', fingerprint: A.fingerprint }; // expects A, gets B
+    await assert.rejects(request(peer, 'POST', `${P.API}/prepare-upload?pin=123456`, { body: { info: info(A), files: files() }, identity: A, timeout: 2000 }), (e) => e.code === 'fingerprint_mismatch');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(appBytes, 0, 'no request bytes reached an unverified peer');
+  } finally { srv.close(); }
+});

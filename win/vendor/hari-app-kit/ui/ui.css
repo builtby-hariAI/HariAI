@@ -13,7 +13,7 @@
 
 /* Buttons match .btn / .btn2 from the theme. */
 .hu-btn { background: var(--a); color: var(--on); border: 0; border-radius: var(--br); padding: 8px 14px; min-height: 36px; font: 600 13px var(--font); cursor: pointer; box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--a) 60%, transparent); }
-.hu-btn.hu-ghost { background: transparent; color: var(--tx); border: 1px solid var(--bd); box-shadow: none; }
+.hu-btn.hu-ghost { background: transparent; color: var(--tx); border: 1px solid var(--bd-strong); box-shadow: none; }
 .hu-btn[disabled] { opacity: .5; cursor: not-allowed; }
 .hu-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .hu-actions.hu-end { justify-content: flex-end; }
@@ -21,20 +21,20 @@
 
 .hu-field { display: block; margin: 10px 0; }
 .hu-field > span { display: block; font-weight: 600; margin-bottom: 4px; }
-.hu-root input[type=text], .hu-root select, .hu-root textarea { font: inherit; color: var(--tx); background: var(--sf2); border: 1px solid var(--bd-strong, var(--bd)); border-radius: var(--br); padding: 8px 10px; width: 100%; }
+.hu-root input[type=text], .hu-root select, .hu-root textarea { font: inherit; color: var(--tx); background: var(--sf2); border: 1px solid var(--bd-strong); border-radius: var(--br); padding: 8px 10px; width: 100%; }
 .hu-root textarea { font-family: var(--mono); font-size: 12.5px; min-height: 220px; resize: vertical; }
 
 .hu-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--bd); }
 .hu-row:first-child { border-top: 0; }
 .hu-row-text { min-width: 0; }
-.hu-switch { flex: none; width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--bd-strong, var(--bd)); background: var(--sf2); position: relative; cursor: pointer; padding: 0; }
+.hu-switch { flex: none; width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--bd-strong); background: var(--sf2); position: relative; cursor: pointer; padding: 0; }
 .hu-switch .hu-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--mu); transition: transform .15s; }
 .hu-switch[aria-checked=true] { background: var(--a); border-color: var(--a); box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--a) 50%, transparent); }
 .hu-switch[aria-checked=true] .hu-knob { transform: translateX(20px); background: var(--on); }
 
 .hu-choice { border: 0; padding: 0; margin: 12px 0; min-width: 0; }
 .hu-choice legend { padding: 0; margin-bottom: 6px; }
-.hu-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--bd); border-radius: var(--br); cursor: pointer; background: var(--sf); }
+.hu-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--bd-strong); border-radius: var(--br); cursor: pointer; background: var(--sf); }
 .hu-opt:has(input:checked) { border-color: color-mix(in srgb, var(--a) 55%, var(--bd)); background: color-mix(in srgb, var(--a) 14%, var(--sf)); }
 .hu-opt:has(input:focus-visible) { outline: 2px solid var(--a); outline-offset: 2px; }
 .hu-opt input { margin-top: 4px; accent-color: var(--a); }
@@ -63,9 +63,17 @@
 @media (max-width: 640px) {
   .hu-root { padding: 12px; }
   .hu-settings { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .hu-tabs { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+  .hu-tabs { flex-direction: row; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: var(--bd-strong) transparent; }
+  .hu-tabwrap { position: relative; }
+  .hu-tabwrap::after { content: ""; position: absolute; top: 0; right: 0; bottom: 4px; width: 32px; pointer-events: none; background: linear-gradient(90deg, transparent, var(--bg)); transition: opacity .15s; }
+  .hu-tabwrap.hu-end::after { opacity: 0; }
   .hu-tab { white-space: nowrap; }
   .hu-row { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .hu-knob { transition: none; } }
 .hu-badge[hidden], .hu-root [hidden] { display: none !important; }
+
+/* Friendly error with a details toggle */
+.hu-err { margin: 8px 0; }
+.hu-err summary { cursor: pointer; color: var(--mu); font-size: 12px; margin-top: 4px; }
+.hu-err pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; padding: 8px; background: var(--sf2); border-radius: var(--br); font: 12px var(--mono); color: var(--tx); }

@@ -131,3 +131,23 @@ test('a transient read failure is retried, and if it persists it is an IoError: 
   fs.fail('readFile', 'EBUSY', 999);
   await assert.rejects(readJson(F, { fs, platform: 'win32', retries: 2, sleep: async () => {} }), (e) => e.code === 'E_IO' && e.fsCode === 'EBUSY');
 });
+
+test('files are created owner-only (0o600); a rewrite keeps the existing mode; an explicit mode wins', async () => {
+  const mem = new MemFs(); const modes = [];
+  const orig = mem.open.bind(mem); mem.open = (p, flags, m) => { if (String(p).endsWith('.tmp')) modes.push(m); return orig(p, flags, m); };
+  await atomicWrite(F, 'one', { fs: mem });
+  assert.equal(modes.at(-1), 0o600, 'default is owner-only, not 0o666');
+  await atomicWrite(F, 'two', { fs: mem, mode: 0o640 });
+  assert.equal(modes.at(-1), 0o640);
+});
+
+test('real fs (POSIX): new file is 0600 and a restrictive mode survives a rewrite', { skip: process.platform === 'win32' }, async () => {
+  const dir = fsNode.mkdtempSync(path.join(os.tmpdir(), 'persist-mode-'));
+  const f = path.join(dir, 'm.txt');
+  await atomicWrite(f, 'a');
+  assert.equal(fsNode.statSync(f).mode & 0o777, 0o600);
+  fsNode.chmodSync(f, 0o400);
+  await atomicWrite(f, 'b');
+  assert.equal(fsNode.statSync(f).mode & 0o777, 0o400);
+  fsNode.rmSync(dir, { recursive: true, force: true });
+});

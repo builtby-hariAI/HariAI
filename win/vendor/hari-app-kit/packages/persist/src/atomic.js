@@ -30,7 +30,13 @@ async function atomicWrite(file, data, opts = {}) {
   await fs.mkdir(dir, { recursive: true });
   let renamed = false;
   try {
-    const h = await withRetry(() => fs.open(tmp, 'w', opts.mode ?? 0o666), o);
+    // Owner-only by default (0o600). Rewriting an existing file keeps ITS mode (a new inode must not widen it).
+    // Windows ignores POSIX modes: there the parent folder's ACL decides, so keep app data under a user-only folder
+    // (for example %LOCALAPPDATA%\<App>) and do not point this at shared locations.
+    let mode = opts.mode;
+    if (mode === undefined) { try { const m = (await fs.stat(file)).mode; mode = Number.isInteger(m) && (m & 0o777) !== 0 ? m & 0o777 : 0o600; } catch { mode = 0o600; } }
+    const h = await withRetry(() => fs.open(tmp, 'w', mode), o);
+    if (o.platform !== 'win32' && typeof fs.chmod === 'function') await fs.chmod(tmp, mode).catch(() => {}); // not narrowed away by umask
     try { await h.writeFile(buf); await h.sync(); } finally { await h.close(); }
     if (opts.backup !== false && (await exists(fs, file))) {
       await withRetry(() => fs.copyFile(file, bak), o); // copy, not rename: the live file is never absent

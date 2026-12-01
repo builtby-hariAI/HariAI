@@ -54,7 +54,7 @@ async function getStatus(opts = {}) {
 // Send files to one of the user's own devices. `target` = device name or tailnet IP.
 async function taildropSend(paths, target, opts = {}) {
   if (!/^[A-Za-z0-9._-]+$/.test(target)) throw new Error('bad_target');
-  await run(['file', 'cp', ...paths, `${target}:`], { ...opts, timeout: opts.timeout || 600000 });
+  await run(['file', 'cp', '--', ...paths, `${target}:`], { ...opts, timeout: opts.timeout || 600000 });
 }
 
 // Move waiting Taildrop files into `stagingDir` (never overwrites: conflicts are renamed).

@@ -9,7 +9,14 @@ const path = require('node:path');
 // Windows reserves a device name when the part BEFORE THE FIRST DOT (trailing spaces ignored) is one of these,
 // whatever follows: "nul.x.txt", "CON .txt", "com1.tar.gz" and "COM\u00b9" all hit the device.
 const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])$/i;
-const MAX_NAME = 180; // Unicode code points
+const MAX_NAME = 180; // UTF-16 code units (NTFS counts those; never more than 180 code points either)
+const units = (str) => str.length;
+// Cut to at most `max` UTF-16 units without splitting a surrogate pair.
+function cut(str, max) {
+  let out = '';
+  for (const ch of str) { if (out.length + ch.length > max) break; out += ch; }
+  return out;
+}
 
 function isReservedName(name) {
   return RESERVED.test(String(name).split('.')[0].replace(/[ ]+$/, ''));
@@ -18,20 +25,22 @@ function isReservedName(name) {
 function sanitizeFileName(input, fallback = 'file') {
   let n = String(input == null ? '' : input).normalize('NFC');
   n = n.split(/[\\/]/).filter((p) => p && p !== '.' && p !== '..').pop() || ''; // basename only
+  n = n.replace(/[​-‏‪-‮⁠-⁤⁦-⁩﻿]/g, ''); // zero-width and bidi controls: "invoice<RLO>gpj.exe" must not display as a .jpg
   n = n.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_');
   n = n.replace(/^[\s.]+/, '').replace(/[\s.]+$/, '');
   if (!n) return fallback;
   const dot = n.lastIndexOf('.');
   let stem = dot > 0 ? n.slice(0, dot) : n;
   let ext = dot > 0 ? n.slice(dot) : '';
-  if ([...ext].length > 16) { stem = n; ext = ''; }
+  if (units(ext) > 16) { stem = n; ext = ''; }
   // bound by code points (never cut a surrogate pair), then drop trailing dots/spaces Windows would strip
-  const room = MAX_NAME - [...ext].length;
-  if ([...stem].length > room) stem = [...stem].slice(0, room).join('');
+  if (isReservedName(stem + ext)) stem = '_' + stem; // decided before the cut, so the result is stable (idempotent)
+  const room = MAX_NAME - units(ext);
+  if (units(stem) > room) stem = cut(stem, room);
   stem = stem.replace(/[\s.]+$/, '');
   if (!stem) return fallback;
   let out = stem + ext;
-  if (isReservedName(out)) out = `_${out}`;
+  if (isReservedName(out)) out = `_${out}`; // only reachable if the cut exposed a device name
   return out;
 }
 

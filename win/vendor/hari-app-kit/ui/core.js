@@ -81,3 +81,19 @@ export function themePicker(value, onChange) {
     { value: 'system', label: t('theme.system') }
   ], value, onChange);
 }
+
+/**
+ * friendlyError(err, t) -> element. Never shows raw error text: a plain sentence plus a "Details" toggle
+ * holding the technical text. Maps common failure codes to plain words (keys error.* in locales).
+ */
+export function friendlyError(err, tr = t) {
+  const raw = String((err && (err.code ? err.code + ': ' : '') + (err.message || err)) || err || '');
+  let key = 'error.generic';
+  if (/ECONNREFUSED|ENOAPP|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|offline|network/i.test(raw)) key = 'error.offline';
+  else if (/ETIMEDOUT|timeout/i.test(raw)) key = 'error.timeout';
+  else if (/EACCES|EPERM|denied|unauthori[sz]ed|forbidden/i.test(raw)) key = 'error.denied';
+  else if (/game_mode|busy/i.test(raw)) key = 'error.busy';
+  return h('div', { class: 'hu-err', role: 'alert' },
+    h('p', { class: 'hu-bad', style: 'margin:0' }, tr(key)),
+    h('details', {}, h('summary', {}, tr('error.details')), h('pre', {}, raw)));
+}

@@ -37,7 +37,7 @@ test('start: checks on launch, daily interval, quiet defaults, stable channel', 
   const c = updates.start({ publicKey: KEY, settings: fakeSettings(), link: fakeLink(), userData: tmp(), autoUpdater: au, env: {}, createUpdater: (o) => { opt = o; return real(o); } });
   await c.started;
   assert.equal(opt.owner, 'builtby-hariAI'); assert.equal(opt.repo, 'HariAI'); assert.equal(opt.intervalMs, 86400000);
-  assert.equal(au.checks, 1); assert.equal(au.channel, 'latest'); assert.equal(au.autoInstallOnAppQuit, true);
+  assert.equal(au.checks, 1); assert.equal(au.channel, 'latest'); assert.equal(au.autoInstallOnAppQuit, false, 'kit 0.3.0: install-on-quit stays off until a download is verified');
   c.stop();
 });
 
@@ -73,13 +73,14 @@ test('Beta opt-in switches channel; a saved opt-in applies at launch', async () 
   assert.equal(au2.channel, 'beta');
 });
 
-test('update-ready reaches the UI state (kit badge contract); HARIAI_NO_UPDATE_CHECK makes no check', async () => {
+test('unverified update-downloaded is refused (kit 0.3.0 verified-only); HARIAI_NO_UPDATE_CHECK makes no check', async () => {
   const au = fakeAu(); const seen = [];
   const c = updates.start({ publicKey: KEY, settings: fakeSettings(), link: fakeLink(), userData: tmp(), autoUpdater: au, env: { HARIAI_NO_UPDATE_CHECK: '1' }, onState: (s) => seen.push(s) });
   await c.started;
   assert.equal(au.checks, 0); assert.equal(await c.checkNow(), false);
   au.emit('update-downloaded', { version: '0.1.1' });
-  assert.deepEqual([seen.at(-1).state, seen.at(-1).version], ['ready', '0.1.1']);
+  // kit 0.3.0 verified-only: a download nobody verified is refused, never shown as ready
+  assert.equal(seen.at(-1).state, 'error'); assert.equal(au.autoInstallOnAppQuit, false);
   c.stop();
 });
 

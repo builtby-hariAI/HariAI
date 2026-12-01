@@ -1,15 +1,10 @@
 {
   "kit": "hari-app-kit",
-  "commit": "8f96a1e02be441e4f1232694bba0fa4435312696",
-  "tag": null,
-  "branch": "feat/kit-rc2",
+  "commit": "65cfd4d",
+  "tag": "v0.3.0",
+  "branch": "main",
   "dirty": false,
-  "packages": [
-    "updater",
-    "setup",
-    "persist"
-  ],
+  "packages": ["updater", "setup", "persist", "ui (flat copy in ui/)", "face (face-core.js, face.js)"],
   "spec": false,
   "vendored": "2026-11-30"
 }
-

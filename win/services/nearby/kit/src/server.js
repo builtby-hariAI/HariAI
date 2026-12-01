@@ -15,6 +15,7 @@ const P = require('./protocol');
 const { uniquePath, sanitizeFileName } = require('./safe-name');
 const { fingerprintOfDer, normFp } = require('./cert');
 const { markReceived } = require('./motw');
+const client = require('./client');
 
 const MB = 1024 * 1024;
 const normIp = (a) => String(a || '').replace(/^::ffff:/, '');
@@ -28,16 +29,34 @@ function createReceiver(opts) {
   const {
     getInfo, identity, downloadsDir, pin = null,
     maxFileSize = 4096 * MB, maxTotalSize = 16384 * MB, maxFiles = 500,
-    promptTimeoutMs = 60000, sessionIdleMs = 5 * 60000,
+    bodyTimeoutMs = 30000, promptTimeoutMs = 60000, sessionIdleMs = 5 * 60000,
     onIncoming, onProgress = () => {}, onReceived = () => {}, onPeerSeen = () => {}, onEvent = () => {},
     isTrusted = () => false, // (fingerprint) => true for the owner's own paired devices: they may skip the PIN
     maxSessions = 4, markFile = markReceived,
+    rotatePin = null, // () => void: called when too many wrong PINs were typed (the owner's app picks a new PIN)
+    notifyCancel = null, // (target) => Promise; default POSTs LocalSend v2 /cancel to the sender (best effort)
     useHttp = false, allowInsecureHttp = false, // plain HTTP exists for tests only and must be opted into twice
   } = opts;
   if (useHttp && allowInsecureHttp !== true) throw new Error('plain_http_refused');
   const servers = [];
+  let running = false; // true only while every listener is up; after close() the receiver answers 503 and never prompts
+  const sockets = new Set(); // every open connection, so close() can cut them all
   const sessions = new Map(); // sessionId -> session; at most one per peer
   const pinFails = new Map(); // ip -> { n, until }
+  // PIN guessing is limited across ALL sources, not only per address (an attacker can rotate addresses): after
+  // PIN_FAIL_LIMIT wrong PINs in total the PIN is rotated and pairing is locked for PIN_LOCK_MS.
+  const PIN_FAIL_LIMIT = 5; const PIN_LOCK_MS = 60000;
+  let globalFails = 0; let lockedUntil = 0;
+  let ownPin = typeof pin === 'string' ? pin : null; // a fixed PIN given as a string is held (and rotated) here
+  const currentPin = () => (typeof pin === 'function' ? pin() : ownPin);
+  function pinFailed() {
+    globalFails += 1;
+    if (globalFails >= PIN_FAIL_LIMIT) {
+      globalFails = 0; lockedUntil = Date.now() + PIN_LOCK_MS; pinFails.clear();
+      if (typeof rotatePin === 'function') { try { rotatePin(); } catch { /* the lock still holds */ } } else if (ownPin !== null) ownPin = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+      onEvent({ type: 'pin-locked', seconds: PIN_LOCK_MS / 1000 });
+    }
+  }
 
   const resolveDir = () => path.resolve(typeof downloadsDir === 'function' ? downloadsDir() : downloadsDir);
 
@@ -47,10 +66,28 @@ function createReceiver(opts) {
     res.end(data);
   }
 
+  // Send the answer first, then close. The rest of an over-long body is read and thrown away for a short time
+  // (bounded in bytes and seconds): destroying a socket that still has unread data makes the peer see a reset and
+  // lose the answer. After the cap the socket is cut.
+  function replyAndClose(res, req, code, body) {
+    res.setHeader('connection', 'close');
+    let drained = 0;
+    const cut = setTimeout(() => { try { req.socket.destroy(); } catch { /* gone */ } }, 3000);
+    cut.unref();
+    req.on('data', (c) => { drained += c.length; if (drained > 8 * MB) { try { req.socket.destroy(); } catch { /* gone */ } } });
+    req.on('close', () => clearTimeout(cut));
+    req.resume();
+    return reply(res, code, body);
+  }
+
   function readJson(req, limit = 4 * MB) {
     return new Promise((resolve, reject) => {
       const chunks = []; let n = 0;
-      req.on('data', (c) => { n += c.length; if (n > limit) { reject(new Error('too_big')); req.destroy(); } else chunks.push(c); });
+      const idle = setTimeout(() => { reject(new Error('body_timeout')); req.destroy(); }, bodyTimeoutMs); // a slow-loris body cannot hold a slot forever
+      idle.unref();
+      req.on('close', () => clearTimeout(idle));
+      // At the limit the body is no longer stored; the caller answers 413 and then closes the connection (so the reply is delivered).
+      req.on('data', (c) => { n += c.length; if (n > limit) { chunks.length = 0; reject(Object.assign(new Error('too_big'), { tooBig: true })); } else if (n <= limit) chunks.push(c); });
       req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { reject(e); } });
       req.on('error', reject);
     });
@@ -93,19 +130,24 @@ function createReceiver(opts) {
     const peerFp = requirePeer(req, res);
     if (peerFp === undefined) return;
     const trusted = !!(peerFp && isTrusted(peerFp));
-    if (pin && !trusted) {
+    const curPin = currentPin();
+    if (curPin && !trusted) {
+      if (Date.now() < lockedUntil) return reply(res, 429, { message: 'Pairing is locked, try again later' });
       const fail = pinFails.get(ip);
       if (fail && fail.n >= 5 && Date.now() < fail.until) return reply(res, 429, { message: 'Too many requests' });
       const given = url.searchParams.get('pin');
-      if (given == null || !safeEq(given, pin)) {
+      if (given == null || !safeEq(given, curPin)) {
         const f = pinFails.get(ip) && Date.now() < pinFails.get(ip).until ? pinFails.get(ip) : { n: 0 };
-        f.n += 1; f.until = Date.now() + 60000; pinFails.set(ip, f);
+        f.n += 1; f.until = Date.now() + 60000;
+        if (pinFails.size >= 1000 && !pinFails.has(ip)) { const now = Date.now(); for (const [k, v] of pinFails) if (v.until <= now) pinFails.delete(k); if (pinFails.size >= 1000) pinFails.delete(pinFails.keys().next().value); }
+        pinFails.set(ip, f);
+        if (given != null) pinFailed();
         return reply(res, 401, { message: given == null ? 'PIN required' : 'Invalid PIN' });
       }
       pinFails.delete(ip);
     }
     let body;
-    try { body = await readJson(req); } catch { return reply(res, 400, { message: 'Invalid body' }); }
+    try { body = await readJson(req); } catch (e) { return e && e.tooBig ? replyAndClose(res, req, 413, { message: 'Body too large' }) : reply(res, 400, { message: 'Invalid body' }); }
     const parsed = P.parsePrepareUpload(body, { maxFiles });
     if (!parsed) return reply(res, 400, { message: 'Invalid body' });
     // the claimed identity must be the presented certificate (no alias or fingerprint spoofing)
@@ -123,6 +165,7 @@ function createReceiver(opts) {
     res.on('close', () => { if (s.pending && !res.writableFinished) { s.aborted = true; dropSession(s, 'offer-abandoned'); } });
 
     let verdict = false;
+    if (!running) { dropSession(s); return reply(res, 503, { message: 'Receiver is not running' }); }
     if (typeof onIncoming === 'function') {
       const offer = {
         sessionId: s.id,
@@ -139,6 +182,7 @@ function createReceiver(opts) {
     }
     s.pending = false;
     if (s.aborted || s.closed) return;
+    if (!running) { dropSession(s); return reply(res, 503, { message: 'Receiver is not running' }); }
     let accepted = verdict === true ? [...s.files.keys()] : Array.isArray(verdict) ? verdict.filter((id) => s.files.has(id)) : [];
     if (accepted.length === 0) { dropSession(s, 'declined'); return reply(res, 403, { message: 'Rejected' }); }
     const tokens = {};
@@ -177,6 +221,7 @@ function createReceiver(opts) {
         cb(null, chunk);
       },
     });
+    f.req = req;
     f.out = fs.createWriteStream(f.part, { flags: 'wx', mode: 0o600 });
     try {
       await pipeline(req, meter, f.out);
@@ -204,14 +249,30 @@ function createReceiver(opts) {
     }
   }
 
+  // Content-Length must be a single header made of digits only, within the cap for the endpoint (else 400).
+  // A request with no Content-Length (chunked) is allowed: the body readers and the size meter enforce their own caps.
+  function badContentLength(req, p) {
+    const raw = req.rawHeaders;
+    let count = 0; let value = null;
+    for (let i = 0; i < raw.length; i += 2) if (raw[i].toLowerCase() === 'content-length') { count++; value = raw[i + 1]; }
+    if (count === 0) return false;
+    if (count > 1 || !/^[0-9]{1,15}$/.test(value)) return true;
+    const cap = p === `${P.API}/upload` ? maxFileSize : 4 * MB;
+    return Number(value) > cap;
+  }
+
   async function route(req, res) {
+    if (!running) return reply(res, 503, { message: 'Receiver is not running' });
     const ip = normIp(req.socket.remoteAddress);
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
+    if (badContentLength(req, p)) { res.setHeader('connection', 'close'); return reply(res, 400, { message: 'Invalid Content-Length' }); }
     try {
       if (req.method === 'GET' && p === `${P.API}/info`) { const { port, protocol, announce, ...i } = getInfo(); return reply(res, 200, i); }
       if (req.method === 'POST' && p === `${P.API}/register`) {
-        const info = P.parseInfo(await readJson(req, MB));
+        let rawInfo;
+        try { rawInfo = await readJson(req, MB); } catch (e) { return e && e.tooBig ? replyAndClose(res, req, 413, { message: 'Body too large' }) : reply(res, 400, { message: 'Invalid body' }); }
+        const info = P.parseInfo(rawInfo);
         if (!info) return reply(res, 400, { message: 'Invalid body' });
         const rfp = useHttp ? null : peerFingerprint(req);
         // only list a peer that proves the fingerprint it claims (certificate presented and equal)
@@ -240,22 +301,45 @@ function createReceiver(opts) {
     if (!addresses.length) throw new Error('no_bind_address');
     if (addresses.some((a) => a === '0.0.0.0' || a === '::')) throw new Error('wildcard_bind_refused');
     let bound = port;
+    try {
     for (const addr of addresses) {
       const srv = useHttp ? http.createServer(route) : https.createServer({ key: identity.key, cert: identity.cert, minVersion: 'TLSv1.2', requestCert: true, rejectUnauthorized: false }, route);
       srv.requestTimeout = 0; srv.headersTimeout = 30000;
       await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(bound, addr, resolve); });
       if (bound === 0) bound = srv.address().port; // reuse the same port on the other addresses
+      if (!srv.listening) throw new Error('not_listening');
+      srv.on('connection', (sock) => { sockets.add(sock); sock.once('close', () => sockets.delete(sock)); });
       servers.push(srv);
     }
+    } catch (e) { close(); throw e; } // a clash on any address: nothing stays half-listening
+    running = true; // only now: every address is confirmed listening
     return bound;
   }
 
   function close() {
+    running = false;
     for (const s of [...sessions.values()]) dropSession(s, 'closed');
     for (const s of servers.splice(0)) { s.closeAllConnections && s.closeAllConnections(); s.close(); }
+    for (const k of [...sockets]) { try { k.destroy(); } catch { /* gone */ } }
+    sockets.clear();
   }
 
-  return { listen, close, get session() { return [...sessions.values()].pop() || null; }, get sessionCount() { return sessions.size; } };
+  // Receiver-side cancel of a running incoming transfer: aborts the upload (the sender's request is answered 409 or cut),
+  // deletes every partial file, drops the session and tells the sender (LocalSend v2 POST /cancel). Returns true if it existed.
+  function cancel(sessionId) {
+    const s = sessions.get(sessionId);
+    if (!s) return false;
+    const target = { address: s.ip, port: s.sender && s.sender.port, protocol: 'https', fingerprint: s.fp || (s.sender && s.sender.fingerprint), sessionId };
+    for (const f of s.files.values()) { if (f.req) { try { f.req.destroy(); } catch { /* gone */ } } }
+    dropSession(s, 'cancelled-by-receiver'); // destroys write streams, removes .part files, forgets the session
+    if (target.port) {
+      const send = notifyCancel || ((t) => client.request({ address: t.address, port: t.port, protocol: 'https', fingerprint: t.fingerprint }, 'POST', `${P.API}/cancel?sessionId=${encodeURIComponent(t.sessionId)}`, { timeout: 3000, identity }));
+      try { Promise.resolve(send(target)).catch(() => {}); } catch { /* best effort */ }
+    }
+    return true;
+  }
+
+  return { listen, close, cancel, get session() { return [...sessions.values()].pop() || null; }, get running() { return running; }, get sessionCount() { return sessions.size; } };
 }
 
 module.exports = { createReceiver };

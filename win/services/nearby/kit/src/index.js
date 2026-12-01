@@ -18,8 +18,34 @@ const iface = require('./interfaces');
 const ts = require('./tailscale');
 const { sanitizeFileName, uniquePath } = require('./safe-name');
 const { markReceived } = require('./motw');
+const net = require('node:net');
 
 const defaultDownloads = () => path.join(os.homedir(), 'Downloads', 'Nearby');
+
+// "host", "host:port", "1.2.3.4:5", "[fe80::1]:5" or bare "fe80::1". Returns { host, port|null } or null; never throws.
+// Rejects empty input, ":", an empty host or port, ports outside 1-65535 and unexpected characters.
+function parseAddress(text) {
+  const s = String(text == null ? '' : text).trim();
+  if (!s || s.length > 255) return null;
+  let host; let portText = null;
+  const br = /^\[([0-9A-Fa-f:.]+)\](?::([0-9]+))?$/.exec(s);
+  if (br) { host = br[1]; portText = br[2] === undefined ? null : br[2]; }
+  else if ((s.match(/:/g) || []).length > 1) host = s; // bare IPv6, no port
+  else {
+    const i = s.indexOf(':');
+    host = i < 0 ? s : s.slice(0, i);
+    if (i >= 0) { portText = s.slice(i + 1); if (portText === '') return null; }
+  }
+  if (!host) return null;
+  if (host.includes(':')) { if (!net.isIPv6(host)) return null; } else if (!/^[A-Za-z0-9._-]+$/.test(host)) return null;
+  let port = null;
+  if (portText !== null) {
+    if (!/^[0-9]{1,5}$/.test(portText)) return null;
+    port = Number(portText);
+    if (port < 1 || port > 65535) return null;
+  }
+  return { host, port };
+}
 
 function createNearby(options = {}) {
   const o = {
@@ -84,9 +110,10 @@ function createNearby(options = {}) {
       ? o.bindAddresses.map((a) => ({ name: 'custom', address: a, kind: iface.classify(a) || 'private' }))
       : iface.listBindTargets({ publicNames, includeLoopback: o.includeLoopback });
     receiver = createReceiver({
-      getInfo: ownInfo, identity, downloadsDir: dir, pin, isTrusted, markFile: o.markFile, allowInsecureHttp: o.allowInsecureHttp, maxFileSize: o.maxFileSize, maxTotalSize: o.maxTotalSize, maxFiles: o.maxFiles,
-      promptTimeoutMs: o.promptTimeoutMs, sessionIdleMs: o.sessionIdleMs, useHttp: o.useHttp,
-      onIncoming: o.onIncoming, onProgress: (p) => { if (o.onProgress) o.onProgress(p); ev.emit('progress', p); },
+      getInfo: ownInfo, identity, downloadsDir: dir, pin: () => pin, rotatePin: () => { if (pin !== null) pin = newPin(); }, isTrusted, markFile: o.markFile, allowInsecureHttp: o.allowInsecureHttp, maxFileSize: o.maxFileSize, maxTotalSize: o.maxTotalSize, maxFiles: o.maxFiles,
+      notifyCancel: o.notifyCancel, bodyTimeoutMs: o.bodyTimeoutMs, promptTimeoutMs: o.promptTimeoutMs, sessionIdleMs: o.sessionIdleMs, useHttp: o.useHttp,
+      onIncoming: (offer) => (started && typeof o.onIncoming === 'function' ? o.onIncoming(offer) : false), // never prompt unless fully running
+      onProgress: (p) => { if (o.onProgress) o.onProgress(p); ev.emit('progress', p); },
       onReceived: (r) => { if (o.onReceived) o.onReceived(r); ev.emit('received', r); },
       onPeerSeen: addPeer, onEvent: emitEvent,
     });
@@ -97,11 +124,13 @@ function createNearby(options = {}) {
       throw Object.assign(new Error(e.code === 'EADDRINUSE' ? 'port_in_use' : e.message), { cause: e });
     }
     started = true;
-    if (o.multicast) {
-      discovery = createDiscovery({ getInfo: ownInfo, identity, targets, multicastAddress: o.multicastAddress, multicastPort: o.multicastPort, onPeer: addPeer, onError: (e) => ev.emit('warning', e) });
-      await discovery.start();
-      discovery.announce();
-    }
+    try {
+      if (o.multicast) {
+        discovery = createDiscovery({ getInfo: ownInfo, identity, targets, multicastAddress: o.multicastAddress, multicastPort: o.multicastPort, onPeer: addPeer, onError: (e) => ev.emit('warning', e) });
+        await discovery.start();
+        discovery.announce();
+      }
+    } catch (e) { stop(); throw e; } // a failed start leaves nothing listening and nothing prompting
     if (o.tailscale) refreshTailscale().catch(() => {});
     if (o.taildropPollMs > 0) { pollTimer = setInterval(() => checkTaildrop().catch(() => {}), o.taildropPollMs); pollTimer.unref(); }
     return status();
@@ -110,6 +139,9 @@ function createNearby(options = {}) {
   function status() {
     return { running: started, port, fingerprint: identity.fingerprint, addresses: targets.map((t) => ({ name: t.name, address: t.address, kind: t.kind })), downloadsDir: dir() };
   }
+
+  // Cancel a running incoming transfer by its sessionId (from onIncoming / progress events). Returns true if it was active.
+  function cancel(sessionId) { return receiver ? receiver.cancel(String(sessionId)) : false; }
 
   function stop() {
     started = false;
@@ -128,10 +160,10 @@ function createNearby(options = {}) {
 
   // "Type an address": "192.168.1.20", "192.168.1.20:53317", "my-phone.tailnet.ts.net".
   async function addPeerByAddress(text) {
-    const m = /^\s*([A-Za-z0-9._-]+)(?::(\d{1,5}))?\s*$/.exec(String(text));
-    if (!m) throw new Error('bad_address');
-    const ports = m[2] ? [Number(m[2])] : [P.DEFAULT_PORT];
-    const found = await probe(m[1], ports, ownInfo(), identity);
+    const a = parseAddress(text);
+    if (!a) throw new Error('bad_address');
+    const ports = a.port ? [a.port] : [P.DEFAULT_PORT];
+    const found = await probe(a.host, ports, ownInfo(), identity);
     if (!found) throw new Error('not_found');
     addPeer(found);
     return listPeers().find((p) => p.address === found.address && p.port === found.port) || found;
@@ -216,7 +248,7 @@ function createNearby(options = {}) {
   }
 
   return {
-    start, stop, status, listPeers, refreshPeers, addPeerByAddress, send, checkTaildrop, acceptTaildrop, discardTaildrop,
+    start, stop, cancel, status, listPeers, refreshPeers, addPeerByAddress, send, checkTaildrop, acceptTaildrop, discardTaildrop,
     pendingTaildrop: () => (taildropPending ? [...taildropPending] : []),
     get fingerprint() { return identity.fingerprint; },
     get pin() { return pin; }, // show this to the owner; unknown devices must type it
@@ -226,4 +258,4 @@ function createNearby(options = {}) {
   };
 }
 
-module.exports = { createNearby, defaultDownloads, protocol: P, sanitizeFileName };
+module.exports = { parseAddress, createNearby, defaultDownloads, protocol: P, sanitizeFileName };

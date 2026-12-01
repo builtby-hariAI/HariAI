@@ -81,7 +81,7 @@ test('orb: fixed name + aria-pressed (no double announcement); a locked orb stay
 
 test('phone and app pages carry the soft 26px grid under the haze; tokens follow the UX review', () => {
   const css = fs.readFileSync(path.join(ui, '..', 'vendor', 'hari-app-kit', 'ui', 'theme', 'hari-signature.css'), 'utf8');
-  assert.ok(/26px 26px/.test(css) && /var\(--a\) 6%/.test(css));
+  assert.ok(/26px 26px/.test(css) && /--grid-soft: 6%/.test(css));
   assert.ok(css.includes('--up:#0e7a4b') && css.includes('--dn:#c0362d'));
   assert.equal((css.match(/--bd-strong:#8e99c9/g) || []).length, 1);
   assert.ok((css.match(/--bd-strong:#6c75b0/g) || []).length >= 1);

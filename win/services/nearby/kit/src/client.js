@@ -42,7 +42,21 @@ function request(peer, method, pathAndQuery, { body, stream, headers = {}, signa
     });
     req.on('timeout', () => req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })));
     req.on('error', reject);
-    if (stream) { stream.on('error', (e) => req.destroy(e)); stream.pipe(req); } else req.end(data);
+    if (stream && typeof stream.pause === 'function') stream.pause(); // callers may already listen for 'data': hold the bytes until the identity is confirmed
+    const start = () => { if (stream) { stream.on('error', (e) => req.destroy(e)); stream.pipe(req); } else req.end(data); };
+    if (!peer.fingerprint || peer.verifyFingerprint === false) return start();
+    // Identity first: nothing (PIN, file names, body) is written until the certificate the peer presented in the TLS
+    // handshake matches the fingerprint we expect. The request headers are only flushed by the first write below.
+    req.once('socket', (sock) => {
+      const go = () => {
+        const cert = sock.getPeerCertificate && sock.getPeerCertificate(true);
+        const got = cert && cert.raw ? fingerprintOfDer(cert.raw) : null;
+        if (!got || normFp(got) !== normFp(peer.fingerprint)) return req.destroy(Object.assign(new Error('fingerprint_mismatch'), { code: 'fingerprint_mismatch' }));
+        start();
+      };
+      if (sock.connecting === false && sock.encrypted && !sock.secureConnecting && sock.getPeerCertificate && sock.getPeerCertificate().raw) go();
+      else sock.once('secureConnect', go);
+    });
   });
 }
 

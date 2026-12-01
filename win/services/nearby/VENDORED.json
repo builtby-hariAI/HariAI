@@ -1,20 +1,12 @@
 {
   "package": "@builtbyhari/nearby",
   "from": "hari-app-kit packages/nearby",
-  "kitBranch": "feat/kit-rc2",
-  "commit": "02f04d38e1042230d4138e910bd3c97f7c642b65",
+  "kitBranch": "main",
+  "commit": "65cfd4d",
   "committed": true,
   "vendored": "2026-11-30",
-  "files": "src/, test/, package.json, LICENSE (scripts/ and ui/ left out: HariAI has its own panel in win/ui/nearby.js)",
+  "files": "src/, test/*.js (fuzz/ left out), package.json, LICENSE (scripts/ and ui/ left out: HariAI has its own panel in win/ui/nearby.js)",
   "lineEndings": "normalised to LF",
-  "localFixes": [
-    "SECURITY-REVIEW-2 N6 (not yet committed in the kit, was uncommitted in kit-train2 at vendoring time): HTTPS only. client.js refuses a peer with protocol 'http' (plain_http_refused) and always uses https + client certificate; discovery.js probes https only; protocol.js parseInfo never returns 'http'; register() returns protocol 'https'.",
-    "Re-vendor from the kit once that fix is committed there and drop this list; the adapter test 'kit security fix: a peer record saying http is never followed' keeps guarding it."
-  ],
-  "alreadyInThisCommit": [
-    "mutual TLS: requestCert, 403 without a client certificate, claimed fingerprint must equal the presented certificate",
-    "random per-process PIN, skipped only for trusted fingerprints (HariAI trusts none)",
-    "one session per peer, 4 in total, Mark-of-the-Web (ZoneId=3) on every saved file",
-    "wildcard bind refused"
-  ]
+  "localFixes": [],
+  "tag": "v0.3.0"
 }

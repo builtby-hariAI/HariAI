@@ -186,3 +186,34 @@ test('binding: a signature for another app or another channel is refused (replay
   const u2 = createUpdater({ autoUpdater: au2, publicKey: rawPub, owner: 'o', repo: 'r', appId: 'com.example.app', currentVersion: '1.0.0', fetchManifest: async (url) => (url.endsWith('.sig') ? signManifest(m2, privPem) : m2) });
   u2.on('error', () => {}); await announce(au2, '1.1.0'); assert.equal(au2.downloads, 1);
 });
+
+test('pinned download: refuses when electron-updater cached a different update than the verified one', async () => {
+  const m = yml('1.1.0'); const t = make({ manifest: m, sig: signManifest(m, privPem) });
+  const OTHER = 'Zz' + SHA.slice(2);
+  t.au.updateInfoAndProvider = { info: { version: '1.2.0', files: [{ sha512: OTHER }] } }; // a later check replaced the cache
+  await announce(t.au, '1.1.0');
+  assert.equal(t.au.downloads, 0);
+  assert.equal(t.events.at(-1)[0], 'error'); assert.equal(t.events.at(-1)[1], 'UPDATE_MISMATCH');
+  // the matching cache is fine
+  const t2 = make({ manifest: m, sig: signManifest(m, privPem) });
+  t2.au.updateInfoAndProvider = { info: { version: '1.1.0', files: [{ sha512: SHA }] } };
+  await announce(t2.au, '1.1.0');
+  assert.equal(t2.au.downloads, 1);
+});
+
+test('pinned download: a second announcement while one is in flight is ignored; a mismatching download is never installed', async () => {
+  const m = yml('1.1.0'); const t = make({ manifest: m, sig: signManifest(m, privPem) });
+  await announce(t.au, '1.1.0');
+  await announce(t.au, '1.1.0'); // still busy (no update-downloaded yet)
+  assert.equal(t.au.downloads, 1);
+  assert.equal(t.au.autoInstallOnAppQuit, false, 'install-on-quit stays off until the download is confirmed');
+  t.au.emit('update-downloaded', { version: '1.3.0', files: [{ sha512: SHA }] });
+  assert.equal(t.au.autoInstallOnAppQuit, false);
+  assert.equal(t.events.at(-1)[1], 'UPDATE_MISMATCH');
+  // the genuine one is accepted
+  const t2 = make({ manifest: m, sig: signManifest(m, privPem) });
+  await announce(t2.au, '1.1.0');
+  const ready = []; t2.u.on('update-ready', (e) => ready.push(e.version));
+  t2.au.emit('update-downloaded', { version: '1.1.0', files: [{ sha512: SHA }] });
+  assert.deepEqual(ready, ['1.1.0']); assert.equal(t2.au.autoInstallOnAppQuit, true);
+});

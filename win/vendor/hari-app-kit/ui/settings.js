@@ -6,7 +6,7 @@ import { mountReport } from './report.js';
 import { getConfig } from './appconfig.js';
 import { tabsFor, showBuiltBy, normalize } from './state.js';
 
-const { h, applyTheme, themePicker, toggle, choice, liveRegion, say } = core;
+const { h, friendlyError, applyTheme, themePicker, toggle, choice, liveRegion, say } = core;
 
 /**
  * mount(el, {api}) -> {destroy, select(tabId)}
@@ -73,7 +73,7 @@ export function mount(el, { api }) {
           try {
             const r = await api.sync.pair();
             pairOut.append(h('p', { class: 'hu-label' }, t('privacy.sync.pairing')), h('p', { style: 'font:700 22px var(--mono);letter-spacing:.15em' }, r.code), h('p', { class: 'hu-hint' }, t('privacy.sync.pairHint')));
-          } catch (e) { pairOut.append(h('p', { class: 'hu-bad' }, t('privacy.sync.pairFail', { error: e.message }))); }
+          } catch (e) { pairOut.append(friendlyError(e, t)); }
         } }, t('privacy.sync.pair'));
         pairBtn.hidden = !S.deviceSync;
         p.append(toggle(t('privacy.sync'), !!S.deviceSync, (v) => { save({ deviceSync: v }); pairBtn.hidden = !v; if (!v) pairOut.textContent = ''; }, t('privacy.sync.hint')),
@@ -116,6 +116,10 @@ export function mount(el, { api }) {
       b.addEventListener('click', () => { tabIdx = i; render().then(() => root.querySelector('#tab-' + tid).focus()); });
       tabs.append(b);
     });
+    const tabWrap = h('div', { class: 'hu-tabwrap' }, tabs);
+    const fade = () => tabWrap.classList.toggle('hu-end', tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 4);
+    tabs.addEventListener('scroll', fade, { passive: true });
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fade);
     tabs.addEventListener('keydown', (e) => {
       const keys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
       if (e.key === 'Home' || e.key === 'End' || keys[e.key]) {
@@ -129,7 +133,7 @@ export function mount(el, { api }) {
     pane.append(h('h1', {}, t('settings.tab.' + id)));
     sections[id](pane);
     const footer = showBuiltBy(S, id) ? h('div', { class: 'hu-footer' }, t('app.builtBy')) : null;
-    root.append(h('div', { class: 'hu-settings' }, tabs, h('div', {}, pane, footer)), live);
+    root.append(h('div', { class: 'hu-settings' }, tabWrap, h('div', {}, pane, footer)), live);
   }
 
   Promise.all([api.settings.get(), api.app.info()]).then(([s, info]) => {

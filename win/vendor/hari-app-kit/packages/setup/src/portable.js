@@ -34,13 +34,22 @@ function exportSetup(profile, { self, pairKey } = {}) {
   return out;
 }
 
-// Fields that decide who this device talks to or sends data to. Compared with the device's current profile.
+// Default-deny: EVERY profile field except the device identity (set by the importer), the daily-check flag and the
+// profile version counts as sensitive. That covers who this device talks to (role, hub, transports, sync), the
+// update channel, encryption and log retention, the brain (primary, fallback, local model, keyRef), Game Mode and
+// PC Manager. Returns the names of the sections that differ from the device's current profile.
+const COSMETIC = new Set(['device', 'version']);
 function sensitiveChanges(cur, next) {
   const out = [];
-  if (cur.role !== next.role) out.push('role');
-  if (canonical(cur.hub || null) !== canonical(next.hub || null)) out.push('hub');
-  if (canonical(cur.transports) !== canonical(next.transports)) out.push('transports');
-  if (canonical(cur.sync) !== canonical(next.sync)) out.push('sync');
+  for (const k of new Set([...Object.keys(cur), ...Object.keys(next)])) {
+    if (COSMETIC.has(k)) continue;
+    if (k === 'updates') {
+      const c = cur.updates || {}; const n = next.updates || {};
+      if (c.channel !== n.channel) out.push('updates.channel');
+      const { daily: _d1, channel: _c1, ...cr } = c; const { daily: _d2, channel: _c2, ...nr } = n;
+      if (canonical(cr) !== canonical(nr)) out.push('updates');
+    } else if (canonical(cur[k] === undefined ? null : cur[k]) !== canonical(next[k] === undefined ? null : next[k])) out.push(k);
+  }
   return out;
 }
 
@@ -87,9 +96,12 @@ function importSetup(bundle, { device, role, pairKey, requireHmac = false, curre
 
   const v = validate(p);
   if (!v.ok) throw new ImportError('invalid_profile', 'imported setup does not fit this device', v.errors);
+  // An unsigned bundle is judged against the device's REAL profile: with no `current` it would be compared with factory
+  // defaults and could silently reset a connected device. So `current` is required unless the bundle is signed.
+  if (!signed && (!current || typeof current !== 'object')) throw new ImportError('current_required', 'the current profile of this device is required to import an unsigned setup');
   const changes = sensitiveChanges(current || P.defaults(), p);
   if (changes.length) {
-    if (!signed) throw new ImportError('signature_required', 'an unsigned setup may only change cosmetic settings; it would change: ' + changes.join(', '), changes);
+    if (!signed) throw new ImportError('signature_required', 'an unsigned setup cannot change anything but cosmetic settings; it would change: ' + changes.join(', '), changes);
     if (typeof confirm !== 'function' || confirm(changes) !== true) throw new ImportError('confirm_required', 'the user must confirm: ' + changes.join(', '), changes);
   }
   return { profile: p, warnings: v.warnings, changes };

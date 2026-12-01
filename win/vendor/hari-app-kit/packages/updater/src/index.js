@@ -81,6 +81,10 @@ function createUpdater(options = {}) {
   let deferredCheck = false;
   let recheck = false;         // a channel switch arrived while a check was running
   let pendingAnnounced = null; // signed update announced while paused: download on resume
+  let verified = null;         // the ONE update info that passed the signature check: {version, shas}. Only this is downloaded.
+  let busy = false;            // an update is being verified or downloaded: further announcements are ignored
+  const shaSet = (info) => [...new Set([...(info && Array.isArray(info.files) ? info.files.map((f) => f && f.sha512) : []), info && info.sha512].filter((h) => typeof h === 'string' && h))].sort();
+  const sameAsVerified = (info) => !!verified && !!info && info.version === verified.version && JSON.stringify(shaSet(info)) === JSON.stringify(verified.shas);
   let state = 'idle';          // shared with the UI: idle|checking|none|downloading|ready|paused|error
   let stateVersion = null;
   const changeFns = new Set();
@@ -110,13 +114,15 @@ function createUpdater(options = {}) {
 
   au.logger = log;
   au.autoDownload = insecure; // signed mode: download only after the manifest signature is verified
-  au.autoInstallOnAppQuit = true; // installs when the app closes, so the new version is there on next launch
+  au.autoInstallOnAppQuit = insecure; // signed mode: switched on only once the downloaded file is confirmed to be the verified one
   au.allowDowngrade = false;
   applyChannel();
 
   au.on('checking-for-update', () => { setState('checking'); emitter.emit('checking'); });
   au.on('update-available', async (i) => {
     if (!insecure) {
+      if (busy) { log.warn('update announcement ignored: another update is already being verified or downloaded'); return; }
+      busy = true; verified = null;
       const cur = options.currentVersion || (au.currentVersion && (au.currentVersion.version || String(au.currentVersion))) || null;
       const r = await sig.verifyAnnouncedUpdate({ info: i, publicKey: trustedKeys, currentVersion: cur, owner: options.owner, repo: options.repo, appId: options.appId, beta, fetch: options.fetchManifest });
       if (r.ok) rememberKey(r.nextKey);
@@ -124,8 +130,10 @@ function createUpdater(options = {}) {
         const e = Object.assign(new Error('Update refused: ' + r.reason), { code: 'UPDATE_SIGNATURE' });
         log.error('update refused', i && i.version, r.reason);
         emitter.emit('error', e);
+        busy = false;
         return; // nothing is downloaded or installed
       }
+      verified = { version: i.version, shas: shaSet(i) };
     }
     log.info('update available', i && i.version);
     setState('downloading', i && i.version);
@@ -137,6 +145,17 @@ function createUpdater(options = {}) {
   au.on('update-not-available', () => { setState('none'); emitter.emit('up-to-date'); });
   au.on('error', (e) => emitter.emit('error', e));
   au.on('update-downloaded', (i) => {
+    if (!insecure) {
+      // What arrived must be exactly what was verified (version and checksum list), else it is refused and never installed.
+      if (!sameAsVerified(i)) {
+        au.autoInstallOnAppQuit = false; busy = false; verified = null;
+        const e = Object.assign(new Error('Update refused: the downloaded update is not the one that was verified'), { code: 'UPDATE_MISMATCH' });
+        log.error('downloaded update differs from the verified one', i && i.version);
+        setState('error'); emitter.emit('error', e);
+        return;
+      }
+      au.autoInstallOnAppQuit = true; busy = false;
+    }
     readyVersion = (i && i.version) || null;
     setState('ready', readyVersion);
     log.info('update downloaded', readyVersion);
@@ -145,7 +164,15 @@ function createUpdater(options = {}) {
 
   async function downloadVerified() {
     pendingAnnounced = null;
-    try { await au.downloadUpdate(); } catch (e) { log.error('download failed', e); emitter.emit('error', e); }
+    try {
+      // electron-updater downloads whatever its LAST check cached. If a later check replaced it, that is not what we verified.
+      const cached = au.updateInfoAndProvider && au.updateInfoAndProvider.info;
+      if (verified && cached && !sameAsVerified(cached)) {
+        busy = false; verified = null;
+        throw Object.assign(new Error('Update refused: the pending update changed after it was verified'), { code: 'UPDATE_MISMATCH' });
+      }
+      await au.downloadUpdate();
+    } catch (e) { busy = false; log.error('download failed', e); emitter.emit('error', e); }
   }
 
   /** Check now (no-op while paused or already checking). Resolves to true if a check ran. */

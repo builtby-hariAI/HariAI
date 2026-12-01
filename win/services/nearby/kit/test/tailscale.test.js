@@ -27,7 +27,7 @@ test('parseStatus keeps own online peers only', () => {
 test('taildropSend builds `file cp` args and rejects odd targets', async () => {
   const calls = [];
   await ts.taildropSend(['C:\\a.txt'], 'mac', { exec: async (f, a) => { calls.push(a); return ''; }, candidates: ['tailscale'] });
-  assert.deepEqual(calls[0], ['file', 'cp', 'C:\\a.txt', 'mac:']);
+  assert.deepEqual(calls[0], ['file', 'cp', '--', 'C:\\a.txt', 'mac:']);
   await assert.rejects(ts.taildropSend(['a'], 'mac; rm -rf', { exec: async () => '', candidates: ['t'] }), /bad_target/);
 });
 

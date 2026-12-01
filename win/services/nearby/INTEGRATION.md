@@ -30,4 +30,4 @@ New files only (nothing existing was edited): `win/services/nearby/` (vendored k
 - No "always trust this device": every offer asks and unknown devices need the PIN, as Hari decided.
 - Taildrop (Tailscale file send) is on when `tailscale` is installed; incoming Taildrop polling is off (`taildropPollMs` 0).
 - `win/vendor/hari-app-kit/KIT-VERSION.json` lists only `updater`; `services/nearby/VENDORED.json` records the nearby commit separately so the two do not fight.
-- When the kit commits the HTTPS-only fix (SECURITY-REVIEW-2 N6), re-vendor `kit/` from that commit and remove `localFixes` from `VENDORED.json`.
+- Re-vendored from kit v0.3.0 (65cfd4d), which includes the HTTPS-only fix; no local edits remain.

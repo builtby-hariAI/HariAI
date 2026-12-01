@@ -69,3 +69,10 @@ test('uniquePath is atomic: parallel callers get different names, nothing is ove
     for (const p of got) assert.ok(fs.existsSync(p), 'name is reserved on disk');
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+test('bidi and zero-width controls are removed (no right-to-left extension spoofing)', () => {
+  const { sanitizeFileName } = require('../src/safe-name');
+  const out = sanitizeFileName('invoice\u202Egpj.exe');
+  assert.equal(out, 'invoicegpj.exe');
+  assert.ok(!/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(sanitizeFileName('a\u200bb\ufeff.txt')));
+});

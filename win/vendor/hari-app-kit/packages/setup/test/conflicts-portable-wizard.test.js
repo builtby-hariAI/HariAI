@@ -98,16 +98,36 @@ test('HMAC with pairing key: good, wrong key, missing', () => {
 test('unsigned import cannot change hub/role/transports/sync (attacker hub), only cosmetic settings', () => {
   const evil = S.exportSetup(pcConnected()); // unsigned bundle pointing at some hub
   for (const opts of [{}, { role: 'connected' }, { confirm: YES }]) {
-    assert.throws(() => S.importSetup(evil, { device: { id: 'q' }, ...opts }), (e) => e.code === 'signature_required' && e.errors.includes('hub'), JSON.stringify(Object.keys(opts)));
+    assert.throws(() => S.importSetup(evil, { device: { id: 'q' }, current: S.defaults(), ...opts }), (e) => e.code === 'signature_required' && e.errors.includes('hub'), JSON.stringify(Object.keys(opts)));
   }
   // transports-only change is also sensitive
   const t = S.defaults(); t.transports = { tailscale: true, lan: true };
   assert.throws(() => S.importSetup(S.exportSetup(t), { device: { id: 'q' }, current: S.defaults() }), (e) => e.code === 'signature_required' && e.errors.includes('transports'));
   // cosmetic-only: same role/hub/transports/sync as the device already has -> allowed unsigned, no confirm
   const cur = S.defaults(); cur.device.id = 'q';
-  const cosmetic = S.defaults(); cosmetic.gameMode.behavior = 'light'; cosmetic.privacy.logDays = 7;
+  const cosmetic = S.defaults(); cosmetic.updates.daily = false; cosmetic.device.name = 'Renamed';
   const r = S.importSetup(S.exportSetup(cosmetic), { device: { id: 'q' }, current: cur });
-  assert.equal(r.profile.gameMode.behavior, 'light'); assert.deepEqual(r.changes, []);
+  assert.equal(r.profile.updates.daily, false); assert.deepEqual(r.changes, []);
+});
+test('unsigned import cannot change channel, encryption, log days, brain, keyRef, game mode or PC Manager; current is required', () => {
+  const cur = S.defaults(); cur.device.id = 'q';
+  const edits = {
+    'updates.channel': (p) => { p.updates.channel = 'beta'; },
+    privacy: (p) => { p.privacy.encryption = false; },
+    brain: (p) => { p.brain.keyRef = 'other-key'; },
+    gameMode: (p) => { p.gameMode.behavior = 'light'; },
+    pcManager: (p) => { p.pcManager.enabled = false; },
+  };
+  for (const [name, edit] of Object.entries(edits)) {
+    const p = S.defaults(); edit(p);
+    assert.throws(() => S.importSetup(S.exportSetup(p), { device: { id: 'q' }, current: cur }), (e) => e.code === 'signature_required' && e.errors.includes(name), name);
+  }
+  assert.throws(() => S.importSetup(S.exportSetup(S.defaults()), { device: { id: 'q' } }), (e) => e.code === 'current_required');
+  // signed + confirmed: allowed, and the confirm sees the section names
+  const p = S.defaults(); p.updates.channel = 'beta'; p.brain.keyRef = 'k2';
+  let shown = null;
+  S.importSetup(S.exportSetup(p, { pairKey: KEY }), { device: { id: 'q' }, pairKey: KEY, current: cur, confirm: (c) => { shown = c; return true; } });
+  assert.ok(shown.includes('updates.channel') && shown.includes('brain'));
 });
 test('signed import that changes the hub needs a confirm; declining refuses it', () => {
   const b = S.exportSetup(pcConnected(), { pairKey: KEY });
@@ -121,7 +141,7 @@ test('old-version bundles migrate on import', () => {
   const old = { format: 'hari-setup', formatVersion: 1, profileVersion: 1, profile: { role: 'solo', sync: false, brain: 'claude', sourceRole: 'standalone' } };
   const { canonical } = require('../src/portable');
   const sealed = { ...old, sha256: crypto.createHash('sha256').update(canonical(old)).digest('hex') };
-  const { profile } = S.importSetup(sealed, { device: { id: 'n' } });
+  const { profile } = S.importSetup(sealed, { device: { id: 'n' }, pairKey: undefined, current: Object.assign(S.defaults(), { brain: Object.assign(S.defaults().brain, { primary: 'claude-cli' }) }) });
   assert.equal(profile.version, 2); assert.equal(profile.role, 'standalone'); assert.equal(profile.brain.primary, 'claude-cli');
 });
 
