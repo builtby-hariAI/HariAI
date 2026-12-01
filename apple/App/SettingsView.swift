@@ -209,7 +209,7 @@ struct SettingsView: View {
     }
 
     /// An invisible copy of every control of the open topic, laid out at the panel's width, that reports each
-    /// control's real height. It is not hit-testable, hidden from accessibility, and uses its own focus state.
+    /// control's real height. It is disabled, not hit-testable, hidden from accessibility, and uses its own focus state.
     private var measuringCopy: some View {
         let controls = SettingsLayout.controls(for: topic.id, platform: platform, peerCount: model.peers.count)
         return VStack(alignment: .leading, spacing: 0) {
@@ -224,6 +224,8 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxHeight: .infinity, alignment: .top)
         .opacity(0)
+        // Disabled takes the copy's buttons and fields out of the Tab order, so nothing invisible can be pressed.
+        .disabled(true)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onPreferenceChange(ControlHeightKey.self) { measured = $0 }
