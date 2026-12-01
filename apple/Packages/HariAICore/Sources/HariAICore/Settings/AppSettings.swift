@@ -99,6 +99,7 @@ public final class SettingsStore: ObservableObjectIfAvailable, @unchecked Sendab
         var v = values
         change(&v)
         v.assistantName = SettingsValues.cleanName(v.assistantName)
+        v.personaNotes = SettingsValidation.personaNotes(v.personaNotes)
         guard v != values else { return }
         values = v
         save()
