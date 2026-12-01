@@ -42,7 +42,7 @@ final class BriefingComposerTests: XCTestCase {
         XCTAssertTrue(t.contains("Right now it is 54 degrees."))
         XCTAssertTrue(t.contains("high is 61 degrees and the low is 49 degrees"))
         XCTAssertTrue(t.contains("chance of rain is 30 percent"))
-        XCTAssertTrue(t.contains("You have 3 events today. First up is Standup team at 9 30 AM."))
+        XCTAssertTrue(t.contains("You have 3 events today. First up is Standup team at 9:30 AM."))
         XCTAssertTrue(t.contains("Before the open, S and P futures are up 0.5 percent."))
         XCTAssertTrue(t.contains("Nasdaq futures are down 0.6 percent."))
         XCTAssertTrue(t.contains("The VIX is at 22.3."))
@@ -96,7 +96,7 @@ final class BriefingComposerTests: XCTestCase {
     }
 
     func testAfterCloseWording() {
-        let late = at(2026, 12, 1, 16, 30)
+        let late = at(2026, 12, 1, 16, 30, tz: "America/New_York")
         let b = composer.compose(fixture(), kind: .catchUp, now: late)
         XCTAssertTrue(b.marketReadsAsClose)
         XCTAssertTrue(b.text.contains("At the close, S and P futures finished up 0.5 percent."))
@@ -104,7 +104,7 @@ final class BriefingComposerTests: XCTestCase {
         XCTAssertTrue(b.text.contains("The VIX closed at 22.3."))
         XCTAssertTrue(b.text.contains("Biggest movers today:"))
         XCTAssertFalse(b.text.contains("Before the open"))
-        let early = composer.compose(fixture(), kind: .catchUp, now: at(2026, 12, 1, 15, 59))
+        let early = composer.compose(fixture(), kind: .catchUp, now: at(2026, 12, 1, 15, 59, tz: "America/New_York"))
         XCTAssertFalse(early.marketReadsAsClose)
         XCTAssertTrue(early.text.contains("Before the open"))
     }
@@ -143,6 +143,38 @@ final class BriefingComposerTests: XCTestCase {
         XCTAssertTrue(t.contains("No rain is expected."))
         XCTAssertTrue(t.contains("S and P futures are down 2.0 percent."))
         XCTAssertTrue(t.contains("Pay rent 50 percent and more"))
+    }
+
+    func testNasdaqFirstIsCapitalised() {
+        var i = fixture(); i.es = nil
+        let t = composer.compose(i, now: now).text
+        XCTAssertTrue(t.contains("Before the open, Nasdaq futures are down 0.6 percent."))
+        XCTAssertFalse(t.contains("nasdaq"))
+    }
+
+    func testSpokenTimes() {
+        func first(_ h: Int, _ m: Int) -> String {
+            var i = BriefingInput(); i.events = [BriefingEvent(title: "Call", start: at(2026, 12, 1, h, m))]
+            return composer.compose(i, now: now).text
+        }
+        XCTAssertTrue(first(9, 30).contains("Call at 9:30 AM."))
+        XCTAssertTrue(first(9, 5).contains("at 9:05 AM."))
+        XCTAssertTrue(first(9, 0).contains("at 9 AM."))
+        XCTAssertTrue(first(12, 0).contains("at noon."))
+        XCTAssertTrue(first(15, 45).contains("at 3:45 PM."))
+    }
+
+    func testApostrophesKept() {
+        XCTAssertEqual(BriefingComposer.speakable("It's Hari's, don't *stop*"), "It's Hari's, don't stop")
+        XCTAssertEqual(BriefingComposer.speakable("'quoted' word"), "quoted word")
+    }
+
+    func testCloseUsesEasternTimeInOtherZones() {
+        let chi = BriefingComposer(calendar: cal("America/Chicago"))
+        let atClose = chi.compose(fixture(), now: at(2026, 12, 1, 15, 0, tz: "America/Chicago"))
+        XCTAssertTrue(atClose.marketReadsAsClose)
+        XCTAssertTrue(atClose.text.contains("At the close, S and P futures"))
+        XCTAssertFalse(chi.compose(fixture(), now: at(2026, 12, 1, 14, 59, tz: "America/Chicago")).marketReadsAsClose)
     }
 
     func testFlatAndRounding() {

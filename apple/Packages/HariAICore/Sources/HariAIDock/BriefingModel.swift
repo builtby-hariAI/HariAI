@@ -57,7 +57,7 @@ public struct Briefing: Equatable, Sendable {
     public let kind: BriefingKind
     public let title: String                     // "Morning briefing" or "Catch-up" (display only)
     public let sections: [BriefingSection]
-    public let marketReadsAsClose: Bool          // true from 16:00 local
+    public let marketReadsAsClose: Bool          // true from 16:00 US Eastern
     public let recapStaysUntilKeyPress: Bool     // flag for the view: catch-up keeps the recap up until a key press
     public let intro: String
     public var text: String { ([intro] + sections.map(\.text)).filter { !$0.isEmpty }.joined(separator: "\n") }
@@ -73,7 +73,10 @@ public struct BriefingComposer: Sendable {
     public init(calendar: Calendar = .current) { self.calendar = calendar }
 
     public func compose(_ input: BriefingInput, kind: BriefingKind = .morning, now: Date) -> Briefing {
-        let close = calendar.component(.hour, from: now) >= closeHour
+        // US market close is 16:00 in America/New_York, whatever the device's zone is.
+        var eastern = Calendar(identifier: .gregorian)
+        eastern.timeZone = TimeZone(identifier: "America/New_York") ?? calendar.timeZone
+        let close = eastern.component(.hour, from: now) >= closeHour
         let intro = kind == .catchUp ? "Here is your catch up." : "Good morning."
         func build(highlights: Bool) -> [BriefingSection] {
             [BriefingSection(id: .weatherCalendar, sentences: weatherCalendar(input)),
@@ -131,8 +134,8 @@ public struct BriefingComposer: Sendable {
             out.append("\(lead)\(name) \(verb) \(Self.move(c)).")
             first = false
         }
-        line(first ? "S and P futures" : "S and P futures", i.es)
-        line(first ? "nasdaq futures" : "Nasdaq futures", i.nq)
+        line("S and P futures", i.es)
+        line("Nasdaq futures", i.nq)
         if let v = i.vix?.price, v > 20 {
             out.append("The VIX \(close ? "closed" : "is") at \(Self.level(v)).\(v > 25 ? " That is high." : "")")
         }
@@ -200,7 +203,8 @@ public struct BriefingComposer: Sendable {
         let h = c.hour ?? 0, m = c.minute ?? 0
         let h12 = h % 12 == 0 ? 12 : h % 12
         let ap = h < 12 ? "AM" : "PM"
-        return m == 0 ? "\(h12) \(ap)" : "\(h12) \(m < 10 ? "oh \(m)" : "\(m)") \(ap)"
+        if h == 12 && m == 0 { return "noon" }
+        return m == 0 ? "\(h12) \(ap)" : "\(h12):\(m < 10 ? "0\(m)" : "\(m)") \(ap)"
     }
     static func degrees(_ v: Double) -> String {
         let r = Int(v.rounded()); return r < 0 ? "minus \(-r) degrees" : "\(r) degrees"
@@ -239,10 +243,11 @@ public struct BriefingComposer: Sendable {
             if u.value >= 0x1F000 || (0x2190...0x2BFF).contains(u.value) || (0xFE00...0xFE0F).contains(u.value) || u.value == 0x200D { continue }
             kept.append(u)
         }
-        let bad = CharacterSet(charactersIn: "-_#*`~^|<>[]{}()\\/@=\"'$;:!?\u{2013}\u{2014}\u{2022}")
+        let bad = CharacterSet(charactersIn: "-_#*`~^|<>[]{}()\\/@=\"$;:!?\u{2013}\u{2014}\u{2022}")
         var cleaned = String.UnicodeScalarView()
         for u in kept { cleaned.append(bad.contains(u) ? " " : u) }
-        var w = String(cleaned).split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let edge = CharacterSet(charactersIn: "'\u{2019}\u{2018}")   // keep it's, don't, Hari's; drop stray quote marks
+        var w = String(cleaned).split(whereSeparator: { $0.isWhitespace }).map { $0.trimmingCharacters(in: edge) }.filter { !$0.isEmpty }
         if w.count > maxWords { w = Array(w.prefix(maxWords)) }
         return w.joined(separator: " ")
     }
