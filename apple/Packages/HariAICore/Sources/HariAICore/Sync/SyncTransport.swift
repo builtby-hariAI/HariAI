@@ -141,7 +141,7 @@ public final class MemoryConnection: FramedConnection, @unchecked Sendable {
     }
 
     public func send(_ frame: Data) async throws {
-        lock.lock(); let err = closedError; lock.unlock()
+        let err = lock.withLock { closedError }
         if let err { throw err }
         peer?.deliver(frame)
     }
