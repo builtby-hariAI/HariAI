@@ -115,6 +115,22 @@ function createToolbox(o) {
       },
     },
     {
+      name: 'recall', description: 'Answer "what do you know about X": list the saved facts that mention a topic (only groups the user switched on).', mutating: false, annotations: { readOnly: true },
+      parameters: { type: 'object', required: ['topic'], properties: { topic: S({ minLength: 1, maxLength: 80 }) } },
+      target: (a) => a.topic,
+      run: async (a) => ({ result: { facts: memory.about(a.topic, { forPrompt: true }).slice(0, 20).map((e) => e.fact) } }),
+    },
+    {
+      name: 'forget', description: 'Forget a saved fact. Give the topic words ("forget my dog"), or leave topic empty for "forget that" (the fact just saved or talked about). Can be undone.', mutating: true, annotations: { changesFiles: true },
+      parameters: { type: 'object', properties: { topic: S({ maxLength: 120 }) } },
+      target: (a) => a.topic || 'that',
+      run: async (a) => {
+        const r = memory.forget(a.topic);
+        if (r.status !== 'forgotten') return { result: { status: r.status } };
+        return { result: { status: 'forgotten', facts: r.facts }, undo: r.undo };
+      },
+    },
+    {
       name: 'open_app', description: 'Open an application by name (for example "Spotify" or "notepad").', mutating: true, annotations: { opensApp: true },
       parameters: { type: 'object', required: ['name'], properties: { name: S({ minLength: 1, maxLength: 80 }) } },
       target: (a) => a.name,
@@ -263,6 +279,7 @@ function createToolbox(o) {
     },
     note_append: (u) => notes.undoAdd(u),
     memory_line: (u) => memory.undoAdd(u),
+    memory_forget: (u) => memory.undoForget(u),
     quit_app: (u) => platform.quitApp(u.name),
     game_mode: async (u) => { if (!gameMode) throw new Error('Game Mode is not available'); await gameMode.set(u.prev); },
   };
