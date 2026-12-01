@@ -6,6 +6,7 @@ const { Lifecycle, GameModeError } = require('./lifecycle');
 const { PushToTalk } = require('./ptt');
 const { WhisperRunner } = require('./stt');
 const { KokoroClient, osSpeak } = require('./tts');
+const { SpeechStream, pipeBrain } = require('./speech-stream');
 const models = require('./models');
 const { whisperAsset, defaultDirs } = require('./platform');
 
@@ -43,6 +44,9 @@ class VoiceEngine extends EventEmitter {
     this.kokoroError = null;
     this.replyArmed = false;
     this.abort = null;
+    this.stream = null;
+    this.player = o.player || null;
+    this._playing = null;
     this.life = new Lifecycle({
       idleMs: o.idleMs,
       setTimer: o.setTimer,
@@ -100,12 +104,13 @@ class VoiceEngine extends EventEmitter {
 
   // ---- push to talk ----
   async startListening() {
+    this.cancelSpeech(); // barge-in: sound stops first, synchronously, before anything is awaited
     if (this.life.gameMode) throw new GameModeError();
     await this.life.ensureLoaded(); // lazy start on first use
     this.ptt.start();
   }
   pushAudio(chunk) { this.ptt.push(chunk); }
-  cancelListening() { this.ptt.cancel(); this.abort?.abort(); }
+  cancelListening() { this.ptt.cancel(); this.abort?.abort(); this.cancelSpeech(); }
 
   /** Stop recording and transcribe. Resolves '' for an empty/too-short clip. Arms one spoken reply. */
   async stopListening() {
@@ -143,13 +148,54 @@ class VoiceEngine extends EventEmitter {
     });
   }
 
+  // ---- streamed speech (sentence by sentence while the brain is still writing) ----
+  /** Where audio goes. Default: emit 'speech-chunk' {wav} and wait for speechPlayed(); stop emits 'speech-stop'. */
+  setPlayer(p) { this.player = p; }
+  _defaultPlayer() {
+    return {
+      play: (wav, { signal }) => new Promise((resolve) => {
+        const done = () => { if (this._playing === done) this._playing = null; resolve(); };
+        this._playing = done;
+        signal.addEventListener('abort', done, { once: true });
+        this.emit('speech-chunk', { wav });
+      }),
+      stop: () => { const d = this._playing; this._playing = null; this.emit('speech-stop'); if (d) d(); },
+    };
+  }
+  /** The output finished playing the current chunk. */
+  speechPlayed() { const d = this._playing; if (d) d(); }
+
+  /**
+   * Start a streamed spoken reply. Feed it brain text (stream.feed) or use speakBrain(events). Only one at a time: a new one
+   * cancels the old. Refused unless the user spoke first (same rule as speak). Spoken replies stop in Game Mode.
+   * @returns {SpeechStream}
+   */
+  speakStream({ voice, speed = 1, userInitiated = false, onCancel, maxQueue, maxChars } = {}) {
+    if (this.life.gameMode) throw new GameModeError();
+    if (!this.replyArmed && !userInitiated) throw Object.assign(new Error('Spoken replies only follow spoken questions'), { code: 'NOT_ARMED' });
+    this.cancelSpeech();
+    const stream = new SpeechStream({
+      synth: async (text, { signal }) => { const r = await this.speak(text, { voice, speed, userInitiated: true }); if (signal.aborted) throw new Error('cancelled'); return r.wav; },
+      player: this.player || this._defaultPlayer(), onCancel, maxQueue, maxChars,
+    });
+    this.stream = stream;
+    const clear = () => { if (this.stream === stream) { this.stream = null; this.replyArmed = false; } };
+    stream.on('done', clear); stream.on('cancelled', () => { if (this.stream === stream) this.stream = null; });
+    stream.on('error', (e) => { if (e && e.code === 'GAME_MODE') return; this.emit('error', e); });
+    return stream;
+  }
+  /** Speak a streaming brain's events ({type:'token',text}...) as they arrive. */
+  speakBrain(events, opts) { const st = this.speakStream(opts); const handed = pipeBrain(st, events).catch((e) => { st.cancel(); this.emit('error', e); }); return { stream: st, handed }; }
+  /** Stop any speech right now (synchronous). */
+  cancelSpeech() { if (this.stream) { const s = this.stream; this.stream = null; s.cancel(); } }
+
   // ---- lifecycle ----
   async setGameMode(on) {
     this.life.gameMode = !!on;
-    if (on) { this.ptt.cancel(); this.abort?.abort(); this.replyArmed = false; }
+    if (on) { this.cancelSpeech(); this.ptt.cancel(); this.abort?.abort(); this.replyArmed = false; }
     await this.life.setGameMode(on);
   }
-  async shutdown() { this.ptt.cancel(); await this.life.unload('shutdown'); }
+  async shutdown() { this.cancelSpeech(); this.ptt.cancel(); await this.life.unload('shutdown'); }
 }
 
-module.exports = { VoiceEngine, GameModeError, Lifecycle, PushToTalk, WhisperRunner, KokoroClient, models };
+module.exports = { SpeechStream, VoiceEngine, GameModeError, Lifecycle, PushToTalk, WhisperRunner, KokoroClient, models };

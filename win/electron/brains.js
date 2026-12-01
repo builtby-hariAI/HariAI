@@ -30,13 +30,15 @@ function splitMessages(messages) {
  * Text only: HariAI's PC tools are not offered to this brain. Same brain interface as OllamaBrain.
  */
 class ClaudeCliBrain {
-  constructor({ spawn, bin = 'claude', model, cwd } = {}) { this.name = 'cloud'; this.spawn = spawn; this.bin = bin; this.model = model; this.cwd = cwd; }
+  /** mcpConfigPath: ONE extra strict MCP config file (default none = an empty strict config). allowedTools: names allowed without a prompt (default none). */
+  constructor({ spawn, bin = 'claude', model, cwd, mcpConfigPath, allowedTools } = {}) { this.name = 'cloud'; this.spawn = spawn; this.bin = bin; this.model = model; this.cwd = cwd; this.mcpConfigPath = mcpConfigPath || null; this.allowedTools = Array.isArray(allowedTools) ? allowedTools.filter(Boolean) : []; }
   async *chat({ messages, signal }) {
     const { prompt } = splitMessages(messages);
     // Isolated run: only project-level settings (our empty cwd has none) so the user's ~/.claude hooks, allow-list and MCP
     // config are not loaded; strict empty MCP config; no tools, no slash commands/skills. The system text is inside the stdin document.
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '', '--no-session-persistence',
-      '--setting-sources', 'project', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--disable-slash-commands', '--system-prompt', FIXED_SYSTEM];
+      '--setting-sources', 'project', '--strict-mcp-config', '--mcp-config', this.mcpConfigPath || '{"mcpServers":{}}', '--disable-slash-commands', '--system-prompt', FIXED_SYSTEM];
+    if (this.allowedTools.length) args.push('--allowedTools', this.allowedTools.join(','));
     if (this.model) args.push('--model', this.model);
     // shell:false and a dedicated EMPTY working folder: no stray .claude settings or hooks can be picked up; the prompt goes in on stdin only.
     const child = this.spawn(this.bin, args, { cwd: this.cwd, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });

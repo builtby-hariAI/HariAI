@@ -206,3 +206,16 @@ test('Claude CLI brain: huge system text stays off argv; device text is fenced a
   for await (const _ of fb.stream({ messages: [{ role: 'system', content: 's' }, { role: 'user', content: 'u' }] })); // eslint-disable-line no-unused-vars
   assert.equal(seen[0].untrusted, undefined); assert.equal(seen[1].untrusted, true);
 });
+
+test('Claude CLI brain: one extra strict MCP config and allowed tools can be passed; default stays empty', async () => {
+  let args;
+  const mk = (o) => new ClaudeCliBrain({ ...o, spawn: (_b, a) => { args = a; return fakeClaudeProc([JSON.stringify({ type: 'result', is_error: false })]); } });
+  for await (const _ of mk({ mcpConfigPath: 'C:/x/hari-mcp.json', allowedTools: ['mcp__hari__open_app'] }).chat({ messages: [{ role: 'user', content: 'hi' }] })); // eslint-disable-line no-unused-vars
+  assert.equal(args.filter((a) => a === '--mcp-config').length, 1);
+  assert.equal(args[args.indexOf('--mcp-config') + 1], 'C:/x/hari-mcp.json');
+  assert.ok(args.includes('--strict-mcp-config'));
+  assert.equal(args[args.indexOf('--allowedTools') + 1], 'mcp__hari__open_app');
+  for await (const _ of mk({}).chat({ messages: [{ role: 'user', content: 'hi' }] })); // eslint-disable-line no-unused-vars
+  assert.equal(args[args.indexOf('--mcp-config') + 1], '{"mcpServers":{}}');
+  assert.ok(!args.includes('--allowedTools'));
+});
