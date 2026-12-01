@@ -42,6 +42,8 @@ public struct PushToTalkMachine: Sendable {
     public private(set) var phase: VoicePhase = .idle
     public private(set) var isPaused = false
     public private(set) var turn = 0
+    /// How much of a reply is said out loud. The default keeps spoken answers short; pass `nil` to say it all.
+    public var spokenLimit: (sentences: Int, chars: Int)? = (3, 360)
     public init() {}
 
     public mutating func handle(_ event: PTTEvent) -> [PTTEffect] {
@@ -76,7 +78,8 @@ public struct PushToTalkMachine: Sendable {
 
         case .reply(let text, let t):
             guard phase == .thinking, t == turn else { return [] }
-            let spoken = SpokenText.prepare(text)
+            let spoken = spokenLimit.map { SpokenText.prepare(text, maxSentences: $0.sentences, maxChars: $0.chars) }
+                ?? SpokenText.prepare(text, maxSentences: .max, maxChars: .max)
             if isPaused || spoken.isEmpty { phase = .idle; return [] }
             phase = .speaking
             return [.speak(spoken)]

@@ -19,7 +19,9 @@ public actor VoiceSession {
     private var starting = false
 
     public init(transcriber: SpeechTranscribing, speaker: SpeechSpeaking, cues: CuePlaying = SilentCuePlayer(),
-                gate: SoundCueGate = SoundCueGate(), events: VoiceEventHub = VoiceEventHub(), ask: @escaping Ask) {
+                gate: SoundCueGate = SoundCueGate(), events: VoiceEventHub = VoiceEventHub(),
+                spokenLimit: (sentences: Int, chars: Int)? = (3, 360), ask: @escaping Ask) {
+        machine.spokenLimit = spokenLimit
         self.transcriber = transcriber; self.speaker = speaker; self.cues = cues
         self.gate = gate; self.events = events; self.ask = ask
     }
