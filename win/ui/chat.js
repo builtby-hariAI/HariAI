@@ -22,7 +22,9 @@ export function mount(el, { api, onSetup, prefill: firstPrefill }) {
   const powerBtn = h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => togglePower() });
   const newBtn = h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => newChat() }, t('chat.new'));
   const orbRoot = h('div', { class: 'hari-orb--compact' });
-  const bar = h('div', { class: 'ch-bar' }, h('label', { class: 'ch-pick', for: 'ch-model' }, h('span', { class: 'hu-muted' }, t('chat.model')), picker), pill, powerBtn, newBtn, orbRoot);
+  // "Continue from <device>": shown only when handoff is on and another paired device wrote the latest message. Text only, never speaks.
+  const contBtn = h('button', { class: 'hu-btn hu-ghost', type: 'button', hidden: true, onclick: () => continueFrom() });
+  const bar = h('div', { class: 'ch-bar' }, h('label', { class: 'ch-pick', for: 'ch-model' }, h('span', { class: 'hu-muted' }, t('chat.model')), picker), pill, powerBtn, newBtn, contBtn, orbRoot);
 
   // ---- log + composer
   const log = h('div', { class: 'ch-log', role: 'log', 'aria-label': t('chat.log'), tabindex: '0' });
@@ -98,6 +100,20 @@ export function mount(el, { api, onSetup, prefill: firstPrefill }) {
   // ---- chat
   function newChat() { if (S.busy) return; api.chat.clear(); empty(); input.focus(); }
   function stop() { if (S.id) api.chat.cancel(S.id); }
+  async function refreshContinue() {
+    if (!api.handoff) return;
+    try { const l = await api.handoff.continueList(); S.cont = l && l[0] || null; } catch { S.cont = null; }
+    contBtn.hidden = !S.cont;
+    if (S.cont) contBtn.textContent = t('chat.continue').replace('{device}', S.cont.deviceName);
+  }
+  async function continueFrom() {
+    if (!S.cont || S.busy) return;
+    const th = await api.handoff.thread(S.cont.threadId);
+    if (!th) return;
+    log.textContent = '';
+    for (const m of th.msgs) (m.role === 'user' ? userMsg : botMsg)(m.text);
+    S.stick = true; log.scrollTop = log.scrollHeight; S.cont = null; contBtn.hidden = true; input.focus();
+  }
   function finish() { S.busy = false; S.id = null; S.bubble = null; drawBusy(); picker.disabled = false; input.focus(); }
 
   const send = () => sendText(input.value.trim(), { spoken: false });
@@ -173,6 +189,8 @@ export function mount(el, { api, onSetup, prefill: firstPrefill }) {
     drawBusy();
     const past = await api.chat.history();
     if (past.length) { log.textContent = ''; for (const m of past) (m.role === 'user' ? userMsg : botMsg)(m.content); S.stick = true; log.scrollTop = log.scrollHeight; } else empty();
+    refreshContinue();
+    if (api.handoff && api.handoff.onChange) offs.push(api.handoff.onChange(refreshContinue));
     if (firstPrefill) { input.value = firstPrefill; input.dispatchEvent(new Event('input')); }
     input.focus();
   })();

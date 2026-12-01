@@ -193,6 +193,7 @@
   "chat.model.missing": "(not downloaded)",
   "chat.model.changed": "Model changed.",
   "chat.new": "New chat",
+  "chat.continue": "Continue from {device}",
   "chat.log": "Conversation",
   "chat.placeholder": "Type a message. Enter sends, Shift+Enter adds a line.",
   "chat.send": "Send",
