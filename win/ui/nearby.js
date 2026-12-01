@@ -51,12 +51,12 @@ export function mount(el, { api, onClose } = {}) {
     try { st = await N.setEnabled(on); say(live, tr(on ? 'nearby.on.announce' : 'nearby.off.announce')); } catch { say(live, tr('nearby.error.generic')); }
     sw.setChecked(!!(st && st.enabled)); render();
   });
-  const refreshBtn = h('button', { class: 'nb-btn2', type: 'button', onclick: () => refresh() }, '');
-  const closeBtn = onClose ? h('button', { class: 'nb-btn2', type: 'button', onclick: () => onClose() }, '') : null;
+  const refreshBtn = h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => refresh() }, '');
+  const closeBtn = onClose ? h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => onClose() }, '') : null;
   const head = h('header', { class: 'nb-head' },
     h('div', {}, h('h2', { id: 'nb-title', class: 'nb-title' }, ''), h('p', { class: 'nb-sub' }, '')),
     h('div', { class: 'nb-head-btns' }, refreshBtn, closeBtn));
-  root.append(head, h('div', { class: 'nb-card' }, sw), askBox, msg, body, live);
+  root.append(head, h('div', { class: 'hu-card nb-card' }, sw), askBox, msg, body, live);
   el.append(root);
 
   function labels() {
@@ -74,36 +74,36 @@ export function mount(el, { api, onClose } = {}) {
     const answer = (v, said) => { N.answer(a.id, v); if (said) say(live, tr(said)); };
     if (a.kind === 'incoming') {
       const unknown = !a.from.trusted;
-      return h('div', { class: 'nb-card nb-ask' + (unknown ? ' nb-ask-warn' : ''), role: 'alertdialog', 'aria-labelledby': `${a.id}-t`, 'data-ask': a.id },
-        unknown ? h('div', { class: 'nb-warn' }, tr('nearby.incoming.unknown')) : null,
+      return h('div', { class: 'hu-card nb-card nb-ask' + (unknown ? ' nb-ask-warn' : ''), role: 'alertdialog', 'aria-labelledby': `${a.id}-t`, 'data-ask': a.id },
+        unknown ? h('div', { class: 'pill warn' }, tr('nearby.incoming.unknown')) : null,
         h('h3', { class: 'nb-h', id: `${a.id}-t` }, tr('nearby.incoming.title', { name: a.from.name })),
         unknown ? h('p', { class: 'nb-muted' }, tr('nearby.incoming.unknown.hint')) : null,
         h('p', { class: 'nb-muted' }, tr('nearby.incoming.from', { name: a.from.name, kind: kindLabel(a.from.kind === 'mobile' ? 'phone' : a.from.kind), address: a.from.address || '-', id: a.from.idShort || '-' })),
         h('ul', { class: 'nb-files' }, a.files.slice(0, 20).map((f) => h('li', {}, h('span', {}, f.name), h('span', {}, sizeText(f.size))))),
         h('p', { class: 'nb-muted' }, tr('nearby.incoming.count', { n: a.files.length, size: sizeText(a.total) }) + '. ' + tr('nearby.incoming.saveto', { folder: a.saveTo })),
         h('div', { class: 'nb-row' },
-          h('button', { class: 'nb-btn', type: 'button', onclick: () => answer(true, 'nearby.answer.accepted') }, tr('nearby.incoming.accept')),
-          h('button', { class: 'nb-btn2', type: 'button', onclick: () => answer(false, 'nearby.answer.declined') }, tr('nearby.incoming.decline'))));
+          h('button', { class: 'hu-btn', type: 'button', onclick: () => answer(true, 'nearby.answer.accepted') }, tr('nearby.incoming.accept')),
+          h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => answer(false, 'nearby.answer.declined') }, tr('nearby.incoming.decline'))));
     }
     if (a.kind === 'send') {
-      return h('div', { class: 'nb-card nb-ask', role: 'alertdialog', 'aria-labelledby': `${a.id}-t`, 'data-ask': a.id },
+      return h('div', { class: 'hu-card nb-card nb-ask', role: 'alertdialog', 'aria-labelledby': `${a.id}-t`, 'data-ask': a.id },
         h('h3', { class: 'nb-h', id: `${a.id}-t` }, tr('nearby.confirm.title', { name: a.peer.name })),
         h('p', { class: 'nb-muted' }, tr('nearby.confirm.hint')),
         h('ul', { class: 'nb-files' }, a.files.slice(0, 20).map((f) => h('li', {}, h('span', {}, f.name), h('span', {}, sizeText(f.size))))),
         h('div', { class: 'nb-row' },
-          h('button', { class: 'nb-btn', type: 'button', onclick: () => answer(true) }, tr('nearby.confirm.yes')),
-          h('button', { class: 'nb-btn2', type: 'button', onclick: () => answer(false) }, tr('nearby.confirm.no'))));
+          h('button', { class: 'hu-btn', type: 'button', onclick: () => answer(true) }, tr('nearby.confirm.yes')),
+          h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => answer(false) }, tr('nearby.confirm.no'))));
     }
     // pin
-    const input = h('input', { class: 'nb-in', type: 'password', inputmode: 'numeric', autocomplete: 'off', 'aria-label': tr('nearby.pin.label'), maxlength: '12' });
+    const input = h('input', { class: 'input nb-in', type: 'password', inputmode: 'numeric', autocomplete: 'off', 'aria-label': tr('nearby.pin.label'), maxlength: '12' });
     const go = () => answer(input.value);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-    return h('div', { class: 'nb-card nb-ask', role: 'alertdialog', 'aria-labelledby': `${a.id}-t`, 'data-ask': a.id },
+    return h('div', { class: 'hu-card nb-card nb-ask', role: 'alertdialog', 'aria-labelledby': `${a.id}-t`, 'data-ask': a.id },
       h('h3', { class: 'nb-h', id: `${a.id}-t` }, tr('nearby.pin.title', { name: a.peer.name })),
       h('p', { class: 'nb-muted' }, a.retry ? tr('nearby.pin.retry') : tr('nearby.pin.hint', { name: a.peer.name })),
       h('div', { class: 'nb-row' }, input,
-        h('button', { class: 'nb-btn', type: 'button', onclick: go }, tr('nearby.pin.send')),
-        h('button', { class: 'nb-btn2', type: 'button', onclick: () => answer(null) }, tr('nearby.pin.cancel'))));
+        h('button', { class: 'hu-btn', type: 'button', onclick: go }, tr('nearby.pin.send')),
+        h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => answer(null) }, tr('nearby.pin.cancel'))));
   }
   function renderAsks() {
     const had = askBox.querySelector('[data-ask]');
@@ -124,25 +124,25 @@ export function mount(el, { api, onClose } = {}) {
     renderAsks();
     if (!st || !st.enabled || !st.running) {
       const err = st && st.error ? tr(st.error === 'no_private_network' ? 'nearby.error.no_private_network' : 'nearby.error.generic') : '';
-      body.replaceChildren(err ? h('div', { class: 'nb-card nb-error', role: 'alert' }, err) : null,
-        h('div', { class: 'nb-empty' }, h('b', {}, tr('nearby.off.title')), h('div', {}, tr('nearby.off.body'))));
+      body.replaceChildren(...[err ? h('div', { class: 'hu-card nb-card nb-error', role: 'alert' }, err) : null,
+        h('div', { class: 'nb-empty' }, h('b', {}, tr('nearby.off.title')), h('div', {}, tr('nearby.off.body')))].filter(Boolean));
       return;
     }
     const names = (list) => [...new Set(list.map((x) => x.name))].join(', ');
-    const statusCard = h('div', { class: 'nb-card' },
+    const statusCard = h('div', { class: 'hu-card nb-card' },
       h('h3', { class: 'nb-h' }, tr('nearby.status.title')),
       st.pin ? h('div', {}, h('div', { class: 'nb-muted' }, tr('nearby.status.pin')), h('div', { class: 'nb-pin', 'aria-label': st.pin.split('').join(' ') }, st.pin), h('p', { class: 'nb-muted' }, tr('nearby.status.pin.hint'))) : null,
       h('p', { class: 'nb-muted' }, tr('nearby.status.on', { names: names(st.addresses) })),
       st.skipped && st.skipped.length ? h('p', { class: 'nb-muted' }, tr('nearby.status.skipped', { names: names(st.skipped) })) : null,
       h('p', { class: 'nb-muted' }, tr('nearby.status.saveto', { folder: st.saveTo })));
 
-    const chooseBtn = h('button', { class: 'nb-btn2', type: 'button', onclick: choose }, tr('nearby.send.choose'));
-    const stagedCard = h('div', { class: 'nb-card' },
+    const chooseBtn = h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: choose }, tr('nearby.send.choose'));
+    const stagedCard = h('div', { class: 'hu-card nb-card' },
       h('h3', { class: 'nb-h' }, tr('nearby.send.title')),
       staged.length ? h('ul', { class: 'nb-files' }, staged.map((f) => h('li', {}, h('span', {}, f.name), h('span', {}, sizeText(f.size))))) : h('p', { class: 'nb-muted' }, tr('nearby.send.none')),
-      h('div', { class: 'nb-row' }, chooseBtn, staged.length ? h('button', { class: 'nb-btn2', type: 'button', onclick: () => { staged = []; render(); } }, tr('nearby.send.clear')) : null));
+      h('div', { class: 'nb-row' }, chooseBtn, staged.length ? h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => { staged = []; render(); } }, tr('nearby.send.clear')) : null));
 
-    const addIn = h('input', { class: 'nb-in', type: 'text', 'aria-label': tr('nearby.add.label'), placeholder: tr('nearby.add.placeholder'), autocomplete: 'off' });
+    const addIn = h('input', { class: 'input nb-in', type: 'text', 'aria-label': tr('nearby.add.label'), placeholder: tr('nearby.add.placeholder'), autocomplete: 'off' });
     const add = async () => {
       if (!addIn.value.trim()) return;
       try { await N.addAddress(addIn.value.trim()); addIn.value = ''; await reload(); } catch { msg.textContent = tr('nearby.add.fail'); }
@@ -151,19 +151,19 @@ export function mount(el, { api, onClose } = {}) {
 
     const prog = [...progress.values()].filter((p) => p.direction === 'send');
     bar = null;
-    const sendingCard = sending ? h('div', { class: 'nb-card' },
+    const sendingCard = sending ? h('div', { class: 'hu-card nb-card' },
       h('div', {}, tr('nearby.sending', { name: (prog[0] && prog[0].name) || (staged[0] && staged[0].name) || '', peer: sending.peer.name })),
       (bar = h('div', { class: 'nb-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, h('i', {}))),
-      h('button', { class: 'nb-btn2', type: 'button', onclick: () => sending.id && N.cancel(sending.id) }, tr('nearby.cancel'))) : null;
+      h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => sending.id && N.cancel(sending.id) }, tr('nearby.cancel'))) : null;
 
     const peers = st.peers || [];
     const recv = st.received || [];
-    body.replaceChildren(statusCard, stagedCard, sendingCard,
+    body.replaceChildren(...[statusCard, stagedCard, sendingCard,
       h('h3', { class: 'nb-h' }, tr('nearby.devices.title')),
       peers.length ? h('ul', { class: 'nb-devices' }, peers.map(deviceBtn)) : h('p', { class: 'nb-empty' }, tr('nearby.devices.empty')),
-      h('div', { class: 'nb-card' }, h('div', { class: 'nb-row' }, addIn, h('button', { class: 'nb-btn2', type: 'button', onclick: add }, tr('nearby.add.button')))),
+      h('div', { class: 'hu-card nb-card' }, h('div', { class: 'nb-row' }, addIn, h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: add }, tr('nearby.add.button')))),
       h('h3', { class: 'nb-h' }, tr('nearby.received.title')),
-      recv.length ? h('ul', { class: 'nb-files' }, recv.map((r) => h('li', {}, h('span', {}, r.files.join(', ')), h('span', {}, tr('nearby.received.from', { name: r.from }))))) : h('p', { class: 'nb-muted' }, tr('nearby.received.empty')));
+      recv.length ? h('ul', { class: 'nb-files' }, recv.map((r) => h('li', {}, h('span', {}, r.files.join(', ')), h('span', {}, tr('nearby.received.from', { name: r.from }))))) : h('p', { class: 'nb-muted' }, tr('nearby.received.empty'))].filter(Boolean));
   }
 
   async function choose() {

@@ -173,9 +173,9 @@ test('plain words and style: no jargon on the page, no innerHTML, tokens and Int
   for (const jargon of [/\bSAS\b/, /commit/i, /reveal/i, /\bHKDF\b/, /\bhandshake\b/i, /\bpeer\b/i, /\bnode\b/i, /\btoken\b/i, /\bendpoint\b/i]) assert.ok(!jargon.test(words), String(jargon));
   const css = fs.readFileSync(path.join(ui, 'home.css'), 'utf8').split('/* Settings > Devices')[1];
   assert.deepEqual(css.match(/#[0-9a-fA-F]{3,6}\b/g) || [], [], 'only the shared tokens, no hard-coded colours');
-  assert.ok(/var\(--sf\)/.test(css) && /var\(--bd\)/.test(css) && /var\(--a\)/.test(css));
+  assert.ok(/var\(--sf\)/.test(css) && /var\(--bd\)/.test(css) && /var\(--a-soft\)/.test(css));
   const sig = fs.readFileSync(path.join(ui, '..', 'vendor', 'hari-app-kit', 'ui', 'theme', 'hari-signature.css'), 'utf8');
-  assert.ok(/"Inter"/.test(sig) && /26px 26px/.test(sig), 'Inter and the soft 26px grid come from the Hari Signature theme');
+  assert.ok(/"Inter"/.test(sig) && /--grid-size:26px/.test(sig), 'Inter and the soft 26px grid come from the Hari Signature theme (tokens.css)');
   const html = fs.readFileSync(path.join(ui, 'app.html'), 'utf8');
   assert.ok(html.indexOf('hari-signature.css') > 0 && html.includes('setup-wizard/wizard.css'));
 });

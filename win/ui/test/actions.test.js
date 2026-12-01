@@ -24,10 +24,10 @@ test('actions.js imports only files that ship in win/ui, and has no inline HTML 
   assert.ok(!/innerHTML|insertAdjacentHTML|eval\(/.test(src));
 });
 
-test('actions.css is scoped to the panel, uses the shared theme tokens (no hard-coded colours) and has a reduced-motion rule', () => {
+test('actions.css is layout only: scoped to the panel, shared tokens (no hard-coded colours), no alias layer', () => {
   const css = fs.readFileSync(path.join(ui, 'actions.css'), 'utf8');
-  assert.ok(/prefers-reduced-motion/.test(css));
-  assert.ok(css.includes('var(--bg)') && css.includes('var(--a)'), 'points at the shared tokens');
+  assert.ok(!/--ac-/.test(css), 'no alias layer');
+  assert.ok(css.includes('var(--sf)') && css.includes('var(--a-soft)'), 'points at the shared tokens');
   assert.deepEqual(css.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{3,6}\b/g) || [], [], 'no hard-coded colours');
   for (const sel of css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map((r) => r.split('{')[0].trim()).filter((s) => s && !s.startsWith('@') && !s.startsWith('--'))) {
     for (const one of sel.split(',')) assert.ok(/\.ac-|:root/.test(one), `unscoped selector: ${one}`);

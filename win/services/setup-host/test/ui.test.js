@@ -54,11 +54,11 @@ test('wizard.js imports only shipped files, never injects HTML, and has no logic
   assert.ok(!/require\(|from '[^']*(vendor\/setup|setup-host)/.test(src), 'screens talk to api.setup only');
 });
 
-test('wizard.css is scoped to .sw-, uses theme tokens only, draws the soft grid and has reduced-motion rules', () => {
+test('wizard.css is layout only: scoped to .sw-, theme tokens only, no own haze or grid (the body draws them), no alias layer', () => {
   const css = fs.readFileSync(path.join(dir, 'wizard.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.ok(/prefers-reduced-motion/.test(css));
-  assert.ok(/linear-gradient\(color-mix/.test(css), 'soft grid');
-  assert.ok(css.includes('var(--bg)') && css.includes('var(--a)'));
+  assert.ok(!/26px|radial-gradient|linear-gradient/.test(css), 'background grid and haze come from the shared theme');
+  assert.ok(!/--sw-/.test(css), 'no alias layer');
+  assert.ok(css.includes('var(--tx)') && css.includes('var(--mu)'));
   assert.deepEqual(css.match(/#[0-9a-fA-F]{3,6}\b/g) || [], [], 'no hard-coded colours');
   for (const sel of css.split('}').map((r) => r.split('{')[0].trim()).filter((s) => s && !s.startsWith('@') && !s.startsWith('--'))) {
     for (const one of sel.split(',')) assert.ok(/\.sw-/.test(one), `unscoped selector: ${one}`);
@@ -105,12 +105,16 @@ test('screens: simple setup, click through to done, then export text', async () 
   const el = new El('div');
   const { host, api } = mkApp([]);
   let done = null;
-  const w = mount(el, { api, onDone: (r) => { done = r; } });
+  const w = mount(el, { api, onDone: (r) => { done = r; }, onSkip: () => {} });
   await settle();
-  assert.match(text(el), /Set up HariAI/);
+  assert.match(text(el), /Let's set up HariAI/);
   assert.match(text(el), /Step 1 of [0-9]/);
-  assert.ok(button(el, "Use Hari's setup") && button(el, 'Use the simple setup'));
-  await click(el, 'Use the simple setup');
+  assert.ok(radio(el, 'hari') && radio(el, 'simple'), 'two big option cards');
+  assert.ok(!button(el, 'Use the simple setup'), 'no separate button: picking a card and Next is enough');
+  assert.ok(button(el, 'Skip for now'), 'the first page can be skipped');
+  await radio(el, 'simple').fire('change'); await settle();
+  assert.equal(host.view().screen, 'role', 'picking a card only selects it');
+  await click(el, 'Next');
   assert.match(text(el), /Check your setup/);
   assert.match(text(el), /Main device/);
   await click(el, 'Finish setup');

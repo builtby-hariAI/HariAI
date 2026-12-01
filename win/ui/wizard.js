@@ -146,10 +146,10 @@ export function mount(el, { api, onDone }) {
     steps[STEPS[W.step]]();
     say(live, t('wizard.step.' + STEPS[W.step]));
   }
-  const nav = h('ol', { class: 'hu-dots', style: 'list-style:none;padding:0;margin:0 0 14px', 'aria-label': t('wizard.title') });
+  const nav = h('ol', { class: 'hu-dots hu-steps', 'aria-label': t('wizard.title') });
   function renderNav() {
     nav.textContent = '';
-    STEPS.forEach((s, i) => nav.append(h('li', { class: 'hu-pill', style: `opacity:${i <= W.step ? 1 : .45}`, 'aria-current': i === W.step ? 'step' : false }, `${i + 1}. ${t('wizard.step.' + s)}`)));
+    STEPS.forEach((s, i) => nav.append(h('li', { class: 'hu-pill' + (i <= W.step ? '' : ' hu-dim'), 'aria-current': i === W.step ? 'step' : false }, `${i + 1}. ${t('wizard.step.' + s)}`)));
   }
   nav.style.flexWrap = 'wrap';
   root.append(h('section', { class: 'hu-card hu-wrap' }, h('h1', {}, t('wizard.title')), nav, body), live);

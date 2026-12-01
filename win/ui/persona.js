@@ -16,7 +16,7 @@ export function mountPersona(pane, { api }) {
   async function draw(st, error) {
     try { st = st || await api.persona.status(); } catch (e) { box.replaceChildren(h('p', { class: 'hu-hint' }, e.message)); return; }
     box.textContent = '';
-    if (error) box.append(h('div', { class: 'hu-callout', role: 'alert' }, h('p', { style: 'margin:0' }, error)));
+    if (error) box.append(h('div', { class: 'hu-callout', role: 'alert' }, h('p', {}, error)));
     box.append(h('p', { class: 'hu-hint' }, st.sealed ? t('persona.private.sealed') : t('persona.private.plain')));
     if (st.hasProfile && !st.sections.length) {
       box.append(h('p', { class: 'hu-label' }, t('persona.have', { date: st.updated ? new Date(st.updated).toLocaleDateString() : '' })),
@@ -84,14 +84,14 @@ export function mountPersona(pane, { api }) {
     box.append(h('h3', { class: 'dv-h' }, t('persona.review')), h('p', { class: 'hu-hint' }, t('persona.review.hint')));
     for (const s of st.sections) {
       const card = h('section', { class: 'hu-card pe-sec', 'aria-labelledby': 'pe-' + s.id });
-      card.append(h('h4', { id: 'pe-' + s.id, style: 'margin:0 0 6px' }, s.title, ' ', h('span', { class: 'hu-pill' }, t('persona.status.' + s.status))));
+      card.append(h('h4', { id: 'pe-' + s.id, class: 'pe-h' }, s.title, ' ', h('span', { class: 'hu-pill' }, t('persona.status.' + s.status))));
       const body = h('pre', { class: 'pe-pre', tabindex: '0' }, s.final || s.draft);
       card.append(body);
       const act = (key, fn, ghost = true) => h('button', { class: 'hu-btn' + (ghost ? ' hu-ghost' : ''), type: 'button', 'aria-label': t(key) + ': ' + s.title, onclick: fn }, t(key));
       const decide = async (action, text) => { try { draw(await api.persona.decide(s.id, action, text)); } catch (e) { fail(e); } };
       card.append(h('div', { class: 'hu-actions' }, act('persona.approve', () => decide('approve'), false), act('persona.edit', () => {
         const ta = h('textarea', { rows: '6', 'aria-label': t('persona.edit') + ': ' + s.title }, s.final || s.draft);
-        card.replaceChildren(h('h4', { style: 'margin:0 0 6px' }, s.title), ta, h('div', { class: 'hu-actions' }, h('button', { class: 'hu-btn', type: 'button', onclick: () => decide('edit', ta.value) }, t('persona.edit.save')), h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => draw() }, t('common.cancel'))));
+        card.replaceChildren(h('h4', { class: 'pe-h' }, s.title), ta, h('div', { class: 'hu-actions' }, h('button', { class: 'hu-btn', type: 'button', onclick: () => decide('edit', ta.value) }, t('persona.edit.save')), h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => draw() }, t('common.cancel'))));
         ta.focus();
       }), act('persona.reject', () => decide('reject'))));
       box.append(card);
@@ -105,7 +105,7 @@ export function mountPersona(pane, { api }) {
       st.pending.length ? h('p', { class: 'hu-hint' }, t('persona.pending', { n: st.pending.length })) : null);
   }
 
-  pane.append(h('h2', { style: 'margin-top:22px' }, t('persona.title')), h('p', { class: 'hu-hint' }, t('persona.intro')), box, live);
+  pane.append(h('h2', {}, t('persona.title')), h('p', { class: 'hu-hint' }, t('persona.intro')), box, live);
   draw();
   return () => { if (offProgress) offProgress(); };
 }

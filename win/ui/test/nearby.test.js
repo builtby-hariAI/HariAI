@@ -28,15 +28,15 @@ test('nearby.js imports only files that ship in win/ui, and never injects HTML',
   assert.ok(!/innerHTML|insertAdjacentHTML|eval\(|document\.write/.test(src));
 });
 
-test('nearby.css is scoped to .nb-, uses theme tokens only, has the soft 26px grid and a reduced-motion rule', () => {
-  assert.ok(/prefers-reduced-motion/.test(css));
-  assert.ok(/26px 26px/.test(css) && /linear-gradient\(90deg/.test(css), 'soft grid');
-  assert.ok(css.includes('var(--bg)') && css.includes('var(--a)'));
+test('nearby.css is layout only: scoped to .nb-, tokens only, no own haze or grid (the body has them), no alias layer', () => {
+  assert.ok(!/26px|radial-gradient|linear-gradient/.test(css), 'background grid and haze come from the shared theme');
+  assert.ok(!/--nb-/.test(css), 'no alias layer');
+  assert.ok(css.includes('var(--a)') && css.includes('var(--sf)'));
   assert.deepEqual(css.match(/#[0-9a-fA-F]{3,6}\b/g) || [], [], 'no hard-coded colours');
   for (const sel of css.split('}').map((r) => r.split('{')[0].trim()).filter((s) => s && !s.startsWith('@') && !s.startsWith('--'))) {
     for (const one of sel.split(',')) assert.ok(/\.nb-/.test(one), `unscoped selector: ${one}`);
   }
-  for (const m of css.matchAll(/min-height:\s*(\d+)px/g)) assert.ok(Number(m[1]) >= 44 || /nb-msg/.test(m[0]), 'touch target');
+  assert.ok(!/min-height:\s*\d+px/.test(css), 'sizes come from the --h tokens');
 });
 
 test('the questions are shown and answered through the api, with a loud warning for unknown devices', () => {

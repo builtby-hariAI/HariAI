@@ -4,6 +4,7 @@ import { loadLocale, t } from './t.js';
 import { configure } from '../vendor/hari-app-kit/ui/appconfig.js';
 import * as updateBadge from '../vendor/hari-app-kit/ui/updatebadge.js';
 import { h, applyTheme } from './core.js';
+import { icon } from './icons.js';
 import * as chat from './chat.js';
 import { startView, afterFirstRun, afterSetup } from './startup.js';
 
@@ -18,21 +19,21 @@ const ensureConfigured = (settings) => configured || (configured = import('./app
 })));
 const views = {
   firstrun: async () => { await ensureConfigured(); return import('../vendor/hari-app-kit/ui/firstrun.js'); },
-  settings: async () => { await ensureConfigured(); return import('../vendor/hari-app-kit/ui/settings.js'); },
+  settings: async () => { await ensureConfigured(); return import('./settings.js'); },
   wizard: () => import('./wizard.js'),
   setup: () => import('./setup-wizard/wizard.js'),
   actions: () => import('./actions.js'),
   nearby: () => import('./nearby.js'),
-  licenses: () => import('./licenses.js'),
 };
 
 const api = window.hari;
 let view = null;
 let current = '';
 const main = h('main', { class: 'ap-main', id: 'main' });
-const nav = h('nav', { class: 'ap-nav', 'aria-label': t('app.nav') });
-const gm = h('span', { class: 'ap-gm', hidden: true, role: 'status' });
+const nav = h('nav', { class: 'tabs', 'aria-label': t('app.nav') });
+const gm = h('span', { class: 'pill warn', hidden: true, role: 'status' });
 const badgeBox = h('span', { class: 'ap-upd' });
+const chipSlot = h('span', { class: 'ap-slot' });   // chat puts the brain chip here while it is open
 
 let showSeq = 0;
 // Load a view's module (cached by the browser after the first time), then show it. A newer click wins over a slow load.
@@ -53,19 +54,16 @@ function show(name, mounter) {
 }
 let pendingAsk = '';
 let wantAi = false;   // the person said yes to the AI wizard on the first-run cards; it opens after the setup wizard
-const openChat = () => { const q = pendingAsk; pendingAsk = ''; return show('chat', () => chat.mount(main, { api, onSetup: openWizard, prefill: q })); };
+const openChat = () => { const q = pendingAsk; pendingAsk = ''; return show('chat', () => chat.mount(main, { api, onSetup: openWizard, prefill: q, chipSlot })); };
 const openActions = () => showLazy('actions', views.actions, (m) => m.mount(main, { api, onClose: openChat }));
 const openNearby = () => showLazy('nearby', views.nearby, (m) => m.mount(main, { api, onClose: openChat }));
-const openSettings = () => showLazy('settings', () => Promise.all([views.settings(), views.licenses()]), ([m, lic]) => {
-  const v = m.mount(main, { api });
-  const stop = lic.watchAbout(main, { api });   // adds "Licenses" under Settings > About
-  return { ...v, destroy: () => { stop(); if (v && v.destroy) v.destroy(); } };
-});
+const openSettings = () => showLazy('settings', views.settings, (m) => m.mount(main, { api }));
 // The setup wizard (role, main device, what syncs, brain, privacy, updates). First run: no setup profile saved yet. Later: Settings > Run setup again.
 // The screens only draw; the setup host in the main process holds every rule and saves the real profile.
 function openSetup({ again = false } = {}) {
   Promise.resolve(api.setup.reset ? api.setup.reset() : null).catch(() => {}).then(() => showLazy('setup', views.setup, (setupWizard) => {
-    const w = setupWizard.mount(main, { api, onDone: ({ ok }) => { if (!ok) return; const next = afterSetup({ openAi: wantAi }); wantAi = false; if (next === 'wizard') openWizard(); else openChat(); } });
+    const w = setupWizard.mount(main, { api, onDone: ({ ok }) => { if (!ok) return; const next = afterSetup({ openAi: wantAi }); wantAi = false; if (next === 'wizard') openWizard(); else openChat(); },
+      onSkip: () => { wantAi = false; if (again) openSettings(); else openChat(); } });
     if (again) main.prepend(h('div', { class: 'hu-actions sw-leave' }, h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: openSettings }, t('setup.leave'))));
     return w;
   }));
@@ -76,24 +74,28 @@ function openWizard() {
 
 async function pollGameMode() {
   if (document.hidden) return;
-  try { const s = await api.gamemode.status(); gm.hidden = !s.active; gm.textContent = s.active ? t('app.gamemode') : ''; } catch { /* PC Manager not here: nothing to show */ }
+  try { const s = await api.gamemode.status(); gm.hidden = !s.active; gm.replaceChildren(...(s.active ? [h('i', { class: 'dot' }), t('app.gamemode')] : [])); } catch { /* PC Manager not here: nothing to show */ }
 }
+
+const initial = (name) => (String(name || 'H').trim()[0] || 'H').toUpperCase();
 
 async function boot() {
   // The locale file and the settings do not depend on each other: load them together.
   const [, settings] = await Promise.all([loadLocale('hari://app/locales/en.json'), api.settings.get()]);
   applyTheme(settings.theme);
   document.title = settings.assistantName || 'HariAI';
-  const settingsTab = h('button', { class: 'ap-tab', type: 'button', 'data-v': 'settings', onclick: openSettings }, t('app.settings'));
-  nav.append(
-    h('button', { class: 'ap-tab', type: 'button', 'data-v': 'chat', onclick: openChat }, t('app.chat')),
-    h('button', { class: 'ap-tab', type: 'button', 'data-v': 'actions', onclick: openActions }, t('app.actions')),
-    h('button', { class: 'ap-tab', type: 'button', 'data-v': 'nearby', onclick: openNearby }, t('nearby.title')),
-    settingsTab);
+  const tab = (v, ic, label, onclick) => h('button', { class: 'tab', type: 'button', 'data-v': v, onclick }, icon(ic), label);
+  nav.append(tab('chat', 'chat', t('app.chat'), openChat), tab('actions', 'list', t('app.actions'), openActions), tab('nearby', 'share', t('nearby.title'), openNearby), tab('settings', 'gear', t('app.settings'), openSettings));
   // A Nearby question (incoming file, PIN, send confirm) is answered only in the Nearby panel: open it if it arrives while it is closed.
   if (api.nearby && api.nearby.onEvent) api.nearby.onEvent((e) => { if (e && e.type === 'ask' && current !== 'nearby') openNearby(); });
-  const brand = h('b', { class: 'ap-brand' }, settings.assistantName || 'HariAI');
-  const head = h('header', { class: 'ap-head' }, brand, nav, gm, badgeBox);
+  const brandName = h('span', { class: 'ap-brand' }, settings.assistantName || 'HariAI');
+  const mark = h('span', { class: 'mark', 'aria-hidden': 'true' }, initial(settings.assistantName));
+  const themeBtn = h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('app.theme'), onclick: async () => {
+    const s = await api.settings.get();
+    const dark = s.theme === 'dark' || (s.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+    await api.settings.set({ theme: dark ? 'light' : 'dark' });
+  } }, icon('moon'));
+  const head = h('header', { class: 'topbar ap-head' }, h('div', { class: 'brand' }, mark, brandName), nav, gm, chipSlot, badgeBox, themeBtn);
   document.getElementById('app').append(h('a', { class: 'hu-sr', href: '#main' }, t('app.skip')), head, main);
   updateBadge.mount(badgeBox, { api, onClick: openSettings });
   let setupNeeded = false;
@@ -107,15 +109,14 @@ async function boot() {
       if (go === 'setup') { wantAi = !!openAi; openSetup(); } else if (go === 'wizard') openWizard(); else openChat();
     } }));
   }
-  api.settings.onChange((s) => { applyTheme(s.theme); brand.textContent = s.assistantName || 'HariAI'; document.title = s.assistantName || 'HariAI'; });
+  api.settings.onChange((s) => { applyTheme(s.theme); brandName.textContent = s.assistantName || 'HariAI'; mark.textContent = initial(s.assistantName); document.title = s.assistantName || 'HariAI'; });
   // Watchers that must be listening from the start but are not needed for the first paint: loaded right after it.
   import('./memoryask.js').then((m) => m.mountMemoryAsk(api)).catch(() => {});
   import('./sendask.js').then((m) => m.mountSendAsk(api)).catch(() => {});
   import('./toolask.js').then((m) => m.mountToolAsk(api)).catch(() => {});
-  import('./learned.js').then((m) => m.watchCount(api, (n) => { settingsTab.textContent = n ? t('learned.tab', { n }) : t('app.settings'); })).catch(() => {});   // "Settings (2)" while facts wait in Memory
   // PC Manager's "Ask HariAI": open the window on the chat with the question in the box (never answered silently).
   api.events.onAsk(({ question }) => { if (!settings.firstRunDone) return; pendingAsk = String(question || ''); openChat(); });
-  api.events.onAutoUnloaded(() => { gm.hidden = false; gm.textContent = t('app.autounload'); setTimeout(pollGameMode, 4000); });
+  api.events.onAutoUnloaded(() => { gm.hidden = false; gm.replaceChildren(h('i', { class: 'dot' }), t('app.autounload')); setTimeout(pollGameMode, 4000); });
   pollGameMode();
   setInterval(pollGameMode, 15000);
   document.addEventListener('visibilitychange', pollGameMode);

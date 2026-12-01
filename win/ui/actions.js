@@ -57,18 +57,18 @@ export function mount(el, { api, onClose } = {}) {
     hint.textContent = tr('actions.dry.hint');
   }
 
-  const refreshBtn = h('button', { class: 'ac-btn2', type: 'button', onclick: () => refresh() }, '');
+  const refreshBtn = h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => refresh() }, '');
   const head = h('header', { class: 'ac-head' },
     h('div', {}, h('h2', { id: 'ac-title', class: 'ac-title' }, ''), h('p', { class: 'ac-sub' }, '')),
-    h('div', { class: 'ac-head-btns' }, refreshBtn, onClose ? h('button', { class: 'ac-btn2', type: 'button', onclick: () => onClose() }, '') : null));
-  root.append(head, h('div', { class: 'ac-card' }, dryRow, banner), body, live);
+    h('div', { class: 'ac-head-btns' }, refreshBtn, onClose ? h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => onClose() }, '') : null));
+  root.append(head, h('div', { class: 'hu-card ac-card' }, dryRow, banner), body, live);
   el.append(root);
 
   function labels() {
     head.querySelector('.ac-title').textContent = tr('actions.title');
     head.querySelector('.ac-sub').textContent = tr('actions.sub');
     refreshBtn.textContent = tr('actions.refresh');
-    const close = head.querySelectorAll('.ac-btn2')[1];
+    const close = head.querySelectorAll('.hu-ghost')[1];
     if (close) close.textContent = tr('actions.close');
     setDryLabel();
   }
@@ -77,12 +77,12 @@ export function mount(el, { api, onClose } = {}) {
     const bad = a.result !== 'ok';
     const status = a.dry_run ? tr('actions.status.dry') : a.result === 'denied' ? tr('actions.status.denied') : bad ? tr('actions.status.failed') : a.undone ? tr('actions.status.undone') : '';
     const btn = a.undoable
-      ? h('button', { class: 'ac-btn', type: 'button', 'aria-label': tr('actions.undo.for', { what: a.description }), onclick: (ev) => doUndo(a, ev.currentTarget) }, tr('actions.undo'))
+      ? h('button', { class: 'hu-btn', type: 'button', 'aria-label': tr('actions.undo.for', { what: a.description }), onclick: (ev) => doUndo(a, ev.currentTarget) }, tr('actions.undo'))
       : null;
     return h('li', { class: 'ac-row' + (bad ? ' ac-bad' : '') + (a.undone || a.dry_run ? ' ac-dim' : ''), 'data-id': a.id || false },
       h('div', { class: 'ac-main' },
         h('div', { class: 'ac-desc' }, a.description),
-        h('div', { class: 'ac-meta' }, h('time', { datetime: a.time }, ago(a.time)), status ? h('span', { class: 'ac-pill' }, status) : null)),
+        h('div', { class: 'ac-meta' }, h('time', { datetime: a.time }, ago(a.time)), status ? h('span', { class: 'pill' }, status) : null)),
       btn);
   }
 
@@ -98,7 +98,7 @@ export function mount(el, { api, onClose } = {}) {
     await refresh(true);
     // Keep keyboard focus in the panel: next row's Undo, else the status line.
     const fresh = [...list.querySelectorAll('.ac-row')];
-    const target = (fresh[at] && fresh[at].querySelector('.ac-btn')) || list.querySelector('.ac-btn') || live;
+    const target = (fresh[at] && fresh[at].querySelector('.hu-btn')) || list.querySelector('.hu-btn') || live;
     if (target === live) live.setAttribute('tabindex', '-1');
     target.focus();
   }

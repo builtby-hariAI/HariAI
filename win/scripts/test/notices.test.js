@@ -68,7 +68,7 @@ test('wiring: dist scripts run the gate first, the app ships legal/, About gets 
   assert.match(pkg.scripts['predist:win'], /third-party-notices/); assert.match(pkg.scripts['predist:win:dir'], /third-party-notices/);
   assert.match(fs.readFileSync(path.join(win, 'electron-builder.yml'), 'utf8'), /legal\/\*\*\/\*/);
   assert.match(fs.readFileSync(path.join(win, '.gitignore'), 'utf8'), /^legal\/$/m);
-  assert.match(fs.readFileSync(path.join(win, 'ui', 'app.js'), 'utf8'), /watchAbout\(/);
+  assert.match(fs.readFileSync(path.join(win, 'ui', 'settings.js'), 'utf8'), /mountLicenses\(/);
   const en = JSON.parse(fs.readFileSync(path.join(win, 'locales', 'en.json'), 'utf8'));
   for (const m of fs.readFileSync(path.join(win, 'ui', 'licenses.js'), 'utf8').matchAll(/'(licenses\.[a-z.]+)'/g)) assert.ok(m[1] in en, m[1]);
 });

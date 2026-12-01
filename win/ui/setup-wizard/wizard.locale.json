@@ -1,5 +1,5 @@
 {
-  "setup.ui.title": "Set up HariAI",
+  "setup.ui.title": "Let's set up HariAI",
   "setup.ui.sub": "A few quick choices. You can change all of them later in Settings.",
   "setup.ui.step": "Step {n} of {total}",
   "setup.ui.back": "Back",
@@ -12,11 +12,9 @@
 
   "setup.ui.simple.title": "This PC does everything",
   "setup.ui.simple.body": "The simple choice. Chat runs on this PC with a local model, nothing is shared with other devices.",
-  "setup.ui.simple.go": "Use the simple setup",
   "setup.ui.hari.title": "Hari's setup",
   "setup.ui.hari.body": "Connect this PC to Hari's Mac mini, the main device, and share everything except personality.",
-  "setup.ui.hari.go": "Use Hari's setup",
-  "setup.ui.role.title": "What is this device for?",
+  "setup.ui.role.title": "What is this PC for?",
   "setup.ui.role.legend": "Or choose how this device fits in",
   "setup.ui.role.hub": "This is my main device",
   "setup.ui.role.hub.body": "Other devices connect to this one. It keeps the shared memory and notes.",
@@ -214,5 +212,11 @@
   "setup.card.add_key": "Your AI key is not stored yet.",
   "setup.card.low_hardware": "This PC may be too small for a local model.",
   "setup.card.pick_model": "Pick a local model after setup.",
-  "setup.card.fix_setup_conflict": "Fix the setup conflict before relying on this setup."
+  "setup.card.fix_setup_conflict": "Fix the setup conflict before relying on this setup.",
+  "setup.ui.role.hint": "Pick the one that sounds right. Not sure? The first one is a safe choice.",
+  "setup.ui.quick.legend": "Quick setups",
+  "setup.ui.pill.simple": "Simplest",
+  "setup.ui.pill.preset": "Ready-made",
+  "setup.ui.private": "Everything stays on your own devices. No account needed.",
+  "setup.ui.skip": "Skip for now"
 }

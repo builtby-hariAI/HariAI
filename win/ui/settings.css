@@ -1,0 +1,23 @@
+/* Built by Hari - MIT License */
+/* Settings, paged: a left list in two groups and one page at a time. Tokens only. */
+.set { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--s-6); max-width: 920px; margin: 0 auto; padding: var(--s-5); align-items: start; }
+.set .nav { position: sticky; top: var(--s-5); }
+.set .nav .grp { font-size: var(--fs-xs); color: var(--mu); padding: var(--s-3) var(--s-3) var(--s-1); }
+.set .nav .grp:first-child { padding-top: 0; }
+.set .stack { min-width: 0; }
+.set .hu-card { gap: var(--s-3); }
+.me { display: flex; flex-direction: row; align-items: center; gap: var(--s-4); }
+.me .orb { width: 56px; height: 56px; flex: none; }
+.name-row { display: flex; gap: var(--s-2); }
+.hu-field > .name-row { display: flex; gap: var(--s-2); margin: 0; font-weight: var(--fw-r); }
+.name-row input { flex: 1; min-width: 0; }
+.tones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+.tones legend { grid-column: 1 / -1; }
+.tones .hu-opt { margin: 0; }
+@media (max-width: 760px) {
+  .set { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); padding: var(--s-3); }
+  .set .nav { position: static; flex-direction: row; overflow-x: auto; gap: var(--s-1); padding-bottom: var(--s-1); }
+  .set .nav .grp { display: none; }
+  .set .nav button { width: auto; flex: none; white-space: nowrap; }
+  .tones { grid-template-columns: minmax(0, 1fr); }
+}

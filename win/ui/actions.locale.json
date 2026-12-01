@@ -1,5 +1,5 @@
 {
-  "actions.title": "What Hari did",
+  "actions.title": "Activity",
   "actions.sub": "Your assistant's last 20 actions. Anything with an Undo button can be put back.",
   "actions.refresh": "Refresh",
   "actions.close": "Close",

@@ -105,7 +105,7 @@ export function mountDevices(pane, { api, openNearby, openSetup }) {
     if (dead) return;
     const st = pairSt; const stage = (st && st.stage) || 'idle';
     add.textContent = '';
-    add.append(h('h3', { class: 'dv-h', style: 'margin-top:0' }, t('pair.title')), h('p', { class: 'hu-hint' }, t('pair.intro')));
+    add.append(h('h3', { class: 'dv-h' }, t('pair.title')), h('p', { class: 'hu-hint' }, t('pair.intro')));
     const d = describe(st);
     if (d) add.append(h('p', { class: 'pr-status', role: 'status', 'aria-live': 'polite' }, t(d.key, d.vars)));
     if (st.code && ['show', 'confirm', 'checking'].includes(stage)) {
@@ -151,7 +151,7 @@ export function mountDevices(pane, { api, openNearby, openSetup }) {
     if (pairSt.stage === 'done' || (was !== 'idle' && pairSt.stage === 'idle')) draw();   // a new device: refresh the list
   };
   const off = api.pairing.onState(onState);
-  pane.append(h('h2', { style: 'margin-top:22px' }, t('devices.title')), h('p', { class: 'hu-hint' }, t('devices.intro')), list, add, live);
+  pane.append(h('h2', { class: 'hu-sr' }, t('devices.title')), list, add, live);   // the page title and line above already say this
   draw();
   api.pairing.state().then((s) => { if (s && s.stage && s.stage !== 'idle') onState(s); }, () => {});
   return () => { dead = true; if (off) off(); };

@@ -193,6 +193,10 @@ export function mountOrb(root, o = {}) {
     /** Global hold-to-talk: the key or tray went down (mic opens; also stops speech = barge-in) / came up (mic closes, sends). */
     holdStart() { userActed = true; if (machine.state === 'idle' || machine.state === 'speaking') machine.press(); },
     holdEnd() { if (machine.state === 'listening') { machine.release(Date.now() + 1000); } },
+    /** The same press and release as the face, for another on-screen control (the composer's "Hold to talk" button). */
+    press() { userActed = true; machine.press(); },
+    release() { machine.release(); },
+    cancel() { machine.escape(); },
     focus() { btn.focus(); },
     destroy() {
       destroyed = true; mic.stop(); stopAudio(); offs.forEach((f) => f());

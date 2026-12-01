@@ -14,7 +14,7 @@ export function mountMemory(pane, { api }) {
   const clearBox = h('div', { class: 'hu-callout hu-info', role: 'group', 'aria-labelledby': 'mb-clear-t', hidden: true });
   const clearBtn = h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: () => askClear() }, t('memory.clear'));
   const count = h('span', { class: 'hu-pill' });
-  root.append(h('h2', { id: 'mb-title', style: 'margin-top:22px' }, t('memory.title')), h('p', { class: 'hu-hint' }, t('memory.intro')));
+  root.append(h('h2', { id: 'mb-title', class: 'hu-sr' }, t('memory.title')));   // the page title and line above already say this
   pane.append(root);
   const learned = learnedUI.mount(root, { api, append: true });
   root.append(h('div', { class: 'mb-head' }, h('h3', { class: 'dv-h' }, t('memory.saved')), count), search, list, h('div', { class: 'hu-actions' }, clearBtn), clearBox, live);

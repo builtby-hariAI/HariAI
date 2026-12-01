@@ -81,10 +81,11 @@ test('orb: fixed name + aria-pressed (no double announcement); a locked orb stay
 
 test('phone and app pages carry the soft 26px grid under the haze; tokens follow the UX review', () => {
   const css = fs.readFileSync(path.join(ui, '..', 'vendor', 'hari-app-kit', 'ui', 'theme', 'hari-signature.css'), 'utf8');
-  assert.ok(/26px 26px/.test(css) && /--grid-soft: 6%/.test(css));
+  assert.ok(/--grid-size:26px/.test(css) && /--grid-soft:6%/.test(css));
   assert.ok(css.includes('--up:#0e7a4b') && css.includes('--dn:#c0362d'));
-  assert.equal((css.match(/--bd-strong:#8e99c9/g) || []).length, 1);
-  assert.ok((css.match(/--bd-strong:#6c75b0/g) || []).length >= 1);
+  assert.equal((css.match(/--bd-strong:#6f7aa8/g) || []).length, 1, 'darker control border (3:1), light');
+  assert.ok((css.match(/--bd-strong:#7b84bd/g) || []).length >= 1, 'darker control border, dark');
+  assert.equal((css.match(/#4b5daa/g) || []).length, 1, 'the haze colour is one token');
   const phone = fs.readFileSync(path.join(ui, '..', 'phone', 'index.html'), 'utf8');
   assert.ok(/26px 26px/.test(phone) && /var\(--a\) 6%/.test(phone));
 });
@@ -92,7 +93,7 @@ test('phone and app pages carry the soft 26px grid under the haze; tokens follow
 test('app.js keeps only chat static: every other screen is a dynamic import, and locale + settings load together', () => {
   const src = fs.readFileSync(path.join(ui, 'app.js'), 'utf8');
   const staticImports = [...src.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1]);
-  for (const lazy of ['wizard', 'actions', 'nearby', 'settings', 'firstrun', 'memoryask', 'sendask', 'learned', 'licenses', 'app.ai']) {
+  for (const lazy of ['wizard', 'actions', 'nearby', 'settings', 'firstrun', 'memoryask', 'sendask', 'app.ai']) {
     assert.ok(!staticImports.some((s) => s.includes(`/${lazy}.js`)), `${lazy} must be dynamically imported`);
     assert.ok(src.includes(`/${lazy}.js')`), `${lazy} is still reachable`);
   }
