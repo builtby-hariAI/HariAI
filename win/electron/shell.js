@@ -75,6 +75,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   let dryRun = false;
   let brainServer = null; let brainErr = ''; let hubControl = null;
   const asks = new Map(); // memory facts waiting for the user's yes/no
+  const toolAsks = new Map(); // changing tools Claude asked for, waiting for the user's yes/no
   const sendAsks = new Map(); // files waiting for the user's yes/no before they go to another device
   // Device sync is created only when the user starts pairing (opt-in). Tests inject syncFactory.
   let syncSvc = null;
@@ -145,11 +146,30 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     } catch (e) { log(`instant skipped: ${e.message}`); return null; }
   }
 
+  // S15: Claude's tools = this engine's toolbox (same registry, limits, journal and undo) behind a local MCP server. The engine is read lazily.
+  let claudeTools = null;
+  function claudeToolsHandle() {
+    return { forRequest: (o) => {
+      if (!claudeTools) claudeTools = require('../services/claude-tools').createClaudeTools({ toolbox: getEngine().toolbox, confirm: askTool, dir: path.join(dataDir, 'claude-cwd', '.mcp') });
+      return claudeTools.forRequest(o);
+    } };
+  }
+  /** Confirm card for a changing tool Claude wants to use. No answer in time means no. */
+  function askTool({ tool, args, remote }) {
+    const id = 't' + (++askSeq);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { toolAsks.delete(id); resolve(false); }, askTimeoutMs);
+      if (timer.unref) timer.unref();
+      toolAsks.set(id, (yes) => { clearTimeout(timer); toolAsks.delete(id); resolve(yes === true); });
+      send('tool:ask', { id, tool: String(tool).slice(0, 40), remote: !!remote, args: Object.entries(args || {}).slice(0, 6).map(([k, v]) => [String(k).slice(0, 30), String(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 200)]) });
+    });
+  }
+
   function getEngine() {
     const s = settings.get();
     const key = [s.brain, s.claudeMode, s.claudeModel, s.aiModelId, s.name, s.idleMinutes, vault.has(), sealer.active, s.assistantName, s.roast, s.tone].join('|');
     if (engine && key === engineKey) return engine;
-    const brain = makeBrain(s, { ollamaHost, fetch, spawn, claudeCwd: path.join(dataDir, 'claude-cwd'), key: s.brain === 'claude' && s.claudeMode === 'key' ? vault.get() : '' });
+    const brain = makeBrain(s, { ollamaHost, fetch, spawn, claudeTools: claudeToolsHandle(), claudeCwd: path.join(dataDir, 'claude-cwd'), key: s.brain === 'claude' && s.claudeMode === 'key' ? vault.get() : '' });
     engine = require('../ai/core/src/engine').createEngine({ // loaded on the first chat, not at startup
       dataDir, userName: s.name || undefined, model: s.aiModelId, host: ollamaHost, brain,
       gameMode: link, platform: typeof platform === 'function' ? platform() : platform,
@@ -190,7 +210,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     if (hubClient) return hubClient;
     const p = profile();
     const localBrain = p.brain.localModelEnabled && settings.get().aiModelId ? brainModel() : null;
-    const claudeBrain = findClaude && findClaude() ? claudeFallback(new ClaudeCliBrain({ spawn, bin: findClaude(), cwd: ensureEmptyCwd(path.join(dataDir, 'claude-cwd')) })) : null;
+    const claudeBrain = findClaude && findClaude() ? claudeFallback(new ClaudeCliBrain({ spawn, bin: findClaude(), cwd: ensureEmptyCwd(path.join(dataDir, 'claude-cwd')), tools: claudeToolsHandle() })) : null;
     const mk = hubClientFactory || createHubClient;
     hubClient = mk({ dataDir, secrets: fileSecrets(dataDir, { crypt }), profile, fetch, localBrain, claudeBrain, gameMode: () => link.isOn(), deviceName: (os.hostname() || 'PC').slice(0, 40) });
     return hubClient;
@@ -510,6 +530,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     send: {
       /** The window's answer to a "send these files?" card. Only an explicit true sends. */
       answer: async (id, yes) => { const f = sendAsks.get(String(id)); if (f) f(yes === true); },
+      answerTool: async (id, yes) => { const f = toolAsks.get(String(id)); if (f) f(yes === true); },
     },
 
     /** "Learned today": facts waiting for Keep / Edit / Forget. */
@@ -639,7 +660,8 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       for (const c of aborts.values()) c.abort();
       if (typeof nearby.shutdown === 'function') { try { await nearby.shutdown(); } catch { /* not running */ } }
       try { pairing.cancel(); if (syncSvc) await syncSvc.stop(); } catch { /* not started */ }
-      for (const f of [...sendAsks.values()]) f(false);
+      for (const f of [...sendAsks.values(), ...toolAsks.values()]) f(false);
+      if (claudeTools) { try { await claudeTools.stop(); } catch { /* not started */ } }
       for (const f of [...asks.values()]) f('later');   // unanswered questions wait in "Learned today" instead of vanishing
       if (typeof link.unwatch === 'function') link.unwatch();
       await stopBrain().catch(() => {});
