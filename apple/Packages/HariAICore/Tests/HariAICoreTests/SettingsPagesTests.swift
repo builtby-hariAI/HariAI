@@ -43,7 +43,7 @@ final class SettingsPagesTests: XCTestCase {
     }
 
     func testSplitsIntoPagesInOrder() {
-        let controls: [SettingsControl] = [.dryRun, .undoLast, .routeMode, .ollamaURL, .devicesEnabled]
+        let controls: [SettingsControl] = [.dryRun, .undoLast, .routeMode, .ollamaModel, .devicesEnabled]
         XCTAssertEqual(SettingsLayout.pages(controls, capacity: 2).map(\.count), [2, 2, 1])
         XCTAssertEqual(SettingsLayout.pages(controls, capacity: 5).count, 1)
     }
