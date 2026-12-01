@@ -41,7 +41,7 @@ public final class AppleSpeechSynthesizer: SpeechSpeaking, @unchecked Sendable {
 
     public func speak(_ text: String, onLevel: @escaping @Sendable (Float) -> Void) async {
         stop()
-        lock.lock(); generation += 1; let gen = generation; lock.unlock()
+        let gen: Int = lock.withLock { generation += 1; return generation }
         guard let r = try? rig.acquire() else { return }
         defer { rig.relinquish() }
 
@@ -59,13 +59,29 @@ public final class AppleSpeechSynthesizer: SpeechSpeaking, @unchecked Sendable {
         try? session.setActive(true)
         #endif
 
+        // The gate is registered BEFORE the utterance starts, so a stop() at any moment either aborts it here or finds
+        // it in finishCurrent. A stop() that already happened bumped the generation, so the gate is aborted at once.
+        let state = PlaybackState()
+        let stillCurrent: Bool = lock.withLock {
+            guard generation == gen else { return false }
+            finishCurrent = { state.abort() }
+            return true
+        }
+        if !stillCurrent { state.abort() }
+        // Safety net: if the finish callbacks never arrive, give up after the expected duration plus a margin.
+        let limit = PlaybackState.timeoutSeconds(forCharacters: text.count)
+        let watchdog = Task { [state] in
+            try? await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
+            state.abort()
+        }
+        defer { watchdog.cancel() }
+
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            let state = PlaybackState(done: done)
-            lock.lock(); finishCurrent = { state.abort() }; lock.unlock()
+            state.install(done)
             var meter = LevelMeter()
             r.synth.write(utterance) { [weak self] buffer in
                 guard let self, let pcm = buffer as? AVAudioPCMBuffer else { return }
-                self.lock.lock(); let current = self.generation == gen; self.lock.unlock()
+                let current = self.lock.withLock { self.generation == gen }
                 guard current else { return }
                 if pcm.frameLength == 0 { state.endOfSpeech(); return }
                 if r.connectedFormat != pcm.format {
@@ -86,11 +102,11 @@ public final class AppleSpeechSynthesizer: SpeechSpeaking, @unchecked Sendable {
                 r.player.scheduleBuffer(pcm, completionCallbackType: .dataPlayedBack) { _ in state.played() }
             }
         }
-        lock.lock(); finishCurrent = nil; lock.unlock()
+        lock.withLock { finishCurrent = nil }
     }
 
     public func stop() {
-        lock.lock(); generation += 1; let f = finishCurrent; finishCurrent = nil; lock.unlock()
+        let f: (() -> Void)? = lock.withLock { generation += 1; let f = finishCurrent; finishCurrent = nil; return f }
         if rig.isLoaded, let r = try? rig.acquire() {
             r.synth.stopSpeaking(at: .immediate)
             r.player.stop()
@@ -101,24 +117,36 @@ public final class AppleSpeechSynthesizer: SpeechSpeaking, @unchecked Sendable {
 }
 
 /// Counts buffers handed to the player and played, and resumes the waiter once speech has ended and all played.
-private final class PlaybackState: @unchecked Sendable {
+/// The waiter is installed after the gate exists, so abort() may arrive first: it is remembered and the waiter is
+/// resumed the moment it is installed. The continuation is resumed exactly once.
+final class PlaybackState: @unchecked Sendable {
     private let lock = NSLock()
     private var scheduledCount = 0, playedCount = 0
-    private var ended = false, resumed = false
-    private let done: CheckedContinuation<Void, Never>
-    init(done: CheckedContinuation<Void, Never>) { self.done = done }
+    private var ended = false, finished = false
+    private var done: CheckedContinuation<Void, Never>?
 
-    func scheduled() { lock.lock(); scheduledCount += 1; lock.unlock() }
-    func played() { lock.lock(); playedCount += 1; lock.unlock(); check() }
-    func endOfSpeech() { lock.lock(); ended = true; lock.unlock(); check() }
+    /// Expected speaking time (about 12 characters a second) doubled, plus a 5 second margin.
+    static func timeoutSeconds(forCharacters n: Int) -> TimeInterval { 2 * Double(n) / 12 + 5 }
+
+    func install(_ c: CheckedContinuation<Void, Never>) {
+        let resumeNow: Bool = lock.withLock {
+            if finished { return true }
+            done = c
+            return false
+        }
+        if resumeNow { c.resume() }
+    }
+    func scheduled() { lock.withLock { scheduledCount += 1 } }
+    func played() { lock.withLock { playedCount += 1 }; check() }
+    func endOfSpeech() { lock.withLock { ended = true }; check() }
     func abort() { finish() }
     private func check() {
-        lock.lock(); let ready = ended && playedCount >= scheduledCount; lock.unlock()
+        let ready = lock.withLock { ended && playedCount >= scheduledCount }
         if ready { finish() }
     }
     private func finish() {
-        lock.lock(); let first = !resumed; resumed = true; lock.unlock()
-        if first { done.resume() }
+        let c: CheckedContinuation<Void, Never>? = lock.withLock { finished = true; let c = done; done = nil; return c }
+        c?.resume()
     }
 }
 
