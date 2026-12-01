@@ -235,11 +235,11 @@ final class MemoryTests: XCTestCase {
 final class SettingsTests: XCTestCase {
     func testAssistantNameIsASettingWithSafeDefault() {
         let s = SettingsStore(url: nil)
-        XCTAssertEqual(s.assistantName, "HariAI")
+        XCTAssertEqual(s.assistantName, "Primus")
         s.setAssistantName("  Jarvis  ")
         XCTAssertEqual(s.assistantName, "Jarvis")
         s.setAssistantName("   ")
-        XCTAssertEqual(s.assistantName, "HariAI")
+        XCTAssertEqual(s.assistantName, "Primus")
         s.setAssistantName(String(repeating: "x", count: 80))
         XCTAssertEqual(s.assistantName.count, 24)
     }
@@ -254,6 +254,38 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(b.assistantName, "Old")
         XCTAssertFalse(b.values.devicesEnabled)
         XCTAssertEqual(b.values.routeMode, .auto)
+    }
+
+    func testNameDefaultTrimBlankLimitAndOldFiles() throws {
+        XCTAssertEqual(SettingsValues().assistantName, "Primus")
+        XCTAssertEqual(SettingsValues.cleanName("  Nova \n"), "Nova")
+        XCTAssertEqual(SettingsValues.cleanName(""), "Primus")
+        XCTAssertEqual(SettingsValues.cleanName(" \t\n "), "Primus")
+        XCTAssertEqual(SettingsValues.cleanName(String(repeating: "a", count: 24)).count, 24)
+        XCTAssertEqual(SettingsValues.cleanName(String(repeating: "a", count: 25)).count, 24)
+        let old = try JSONDecoder().decode(SettingsValues.self, from: Data(#"{"dryRun":true,"personality":"noNonsense"}"#.utf8))
+        XCTAssertEqual(old.assistantName, "Primus")
+        XCTAssertTrue(old.dryRun)
+        let blank = try JSONDecoder().decode(SettingsValues.self, from: Data(#"{"assistantName":"  "}"#.utf8))
+        XCTAssertEqual(SettingsValues.cleanName(blank.assistantName), "Primus")
+    }
+
+    func testPromptDefaultsToPrimus() {
+        XCTAssertTrue(PromptBuilder.system(settings: SettingsValues(), memory: "").contains("You are Primus"))
+    }
+
+    func testBuiltByHariCreditCannotBeChangedByTheNameSetting() throws {
+        XCTAssertEqual(ProductCredit.text, "Built by Hari")
+        let s = SettingsStore(url: nil)
+        for n in ["", "   ", "Nova", "Built by Hari", String(repeating: "z", count: 99)] {
+            s.setAssistantName(n)
+            XCTAssertEqual(ProductCredit.text, "Built by Hari")
+        }
+        let json = String(decoding: try JSONEncoder().encode(s.values), as: UTF8.self)
+        XCTAssertFalse(json.contains("credit"))
+        let v = try JSONDecoder().decode(SettingsValues.self, from: Data(#"{"credit":"Gone","productCredit":""}"#.utf8))
+        XCTAssertEqual(v, SettingsValues())
+        XCTAssertEqual(ProductCredit.text, "Built by Hari")
     }
 
     func testPromptUsesTheNameAndPersonality() {

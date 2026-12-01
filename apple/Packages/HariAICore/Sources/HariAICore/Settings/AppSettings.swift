@@ -17,10 +17,15 @@ public struct SyncedSetting: Codable, Equatable, Sendable {
     public init(value: JSONValue, updatedAt: Double) { self.value = value; self.updatedAt = updatedAt }
 }
 
+/// The product credit. A constant on purpose: no setting can rename or remove it.
+public enum ProductCredit {
+    public static let text = "Built by Hari"
+}
+
 /// Everything the user can change. Nothing personal is compiled in: the name, persona and keys come from here
 /// and from the Keychain.
 public struct SettingsValues: Codable, Equatable, Sendable {
-    public static let defaultAssistantName = "HariAI"
+    public static let defaultAssistantName = "Primus"
 
     public var assistantName: String = SettingsValues.defaultAssistantName
     public var personality: Personality = .friendlyRoast
