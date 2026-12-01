@@ -122,3 +122,17 @@ public actor CachedCommuteSource: CommuteSource {
         return cached
     }
 }
+
+public enum CommuteTypical {
+    /// The next Monday to Friday after `date`, at the same wall-clock time (Friday, Saturday and Sunday give
+    /// Monday). Whole days are added with the calendar, so a daylight saving change does not move the clock time.
+    public static func nextWeekday(after date: Date, calendar: Calendar = .current) -> Date {
+        var d = date
+        for _ in 0..<7 {
+            d = calendar.date(byAdding: .day, value: 1, to: d) ?? d.addingTimeInterval(86_400)
+            let wd = calendar.component(.weekday, from: d)   // 1 = Sunday ... 7 = Saturday
+            if wd != 1 && wd != 7 { break }
+        }
+        return d
+    }
+}

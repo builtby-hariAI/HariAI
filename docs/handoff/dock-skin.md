@@ -95,6 +95,6 @@ Likely fixes: `onChange(of:)` closure form (macOS 14 deprecates the one-argument
 - Build for macOS and iOS; fix any MapKit or CoreLocation API drift (`MKDirections.calculateETA`, `MKMapItem(placemark:)`, `CLGeocoder`).
 - Location permission: expected NOT needed, because origin and destination are fixed addresses and geocoding plus the `MKDirections` ETA do not read the device position. Confirm there is no permission prompt and no location usage string is required; if a prompt appears, find out why and report it.
 - Confirm no API key or special entitlement is needed (check the sandbox network-client entitlement).
-- Check `typicalMinutes` makes sense: it comes from a second ETA request dated a week out. If the numbers look wrong, drop it and show the delay text only.
+- Check `typicalMinutes` makes sense: it comes from a second ETA request dated the next weekday at the same clock time. If the numbers look wrong, drop it and show the delay text only.
 - Privacy: no address in logs (watch Console while it runs), none in the hub hello or the sync files, none in `CommuteETA` output. `CommuteTests` covers the payloads.
 - Check "Not connected" shows with no settings, no network, or a bad address, and that 18 min against 12 typical reads "18 min, 6 min longer than usual".

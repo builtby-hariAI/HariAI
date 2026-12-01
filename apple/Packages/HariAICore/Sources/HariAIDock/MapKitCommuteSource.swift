@@ -22,8 +22,8 @@ public final class MapKitCommuteSource: CommuteSource, @unchecked Sendable {
 
         let now = Date()
         guard let expected = await eta(from, to, departure: now) else { return .none }
-        // Typical traffic: ask for the same trip a week out; the service answers with its usual-traffic estimate.
-        let typical = await eta(from, to, departure: now.addingTimeInterval(7 * 86_400))
+        // Typical traffic: the same trip on the next weekday at the same clock time.
+        let typical = await eta(from, to, departure: CommuteTypical.nextWeekday(after: now))
         return CommuteETA(minutes: Int((expected / 60).rounded()),
                           typicalMinutes: typical.map { Int(($0 / 60).rounded()) },
                           delayText: nil, updatedAt: now)
@@ -61,9 +61,49 @@ public final class MapKitCommuteSource: CommuteSource, @unchecked Sendable {
     }
 
     private func geocode(_ address: String) async -> CLPlacemark? {
-        await withCheckedContinuation { (c: CheckedContinuation<CLPlacemark?, Never>) in
-            CLGeocoder().geocodeAddressString(address) { marks, _ in c.resume(returning: marks?.first) }
+        let job = GeocodeJob()
+        return await withTaskCancellationHandler {
+            await job.run(address)
+        } onCancel: {
+            job.cancel()
         }
+    }
+}
+
+/// One geocode request. Holds the CLGeocoder until its callback has run (a temporary one can be freed early,
+/// which cancels the request), and resumes the continuation exactly once: on the callback, on cancel, or
+/// straight away if cancelled before it started.
+private final class GeocodeJob: @unchecked Sendable {
+    private let geocoder = CLGeocoder()
+    private let lock = NSLock()
+    private var cont: CheckedContinuation<CLPlacemark?, Never>?
+    private var finished = false
+    private var cancelled = false
+
+    func run(_ address: String) async -> CLPlacemark? {
+        await withCheckedContinuation { (c: CheckedContinuation<CLPlacemark?, Never>) in
+            lock.lock()
+            if cancelled { finished = true; lock.unlock(); c.resume(returning: nil); return }
+            cont = c
+            lock.unlock()
+            // `self` is captured, so the geocoder lives until the callback fires.
+            geocoder.geocodeAddressString(address) { [self] marks, _ in finish(marks?.first) }
+        }
+    }
+
+    func cancel() {
+        lock.lock(); cancelled = true; lock.unlock()
+        geocoder.cancelGeocode()   // the callback then fires with an error and finishes the job
+        finish(nil)                // and if it never does, resume here; finish() is a no-op the second time
+    }
+
+    private func finish(_ p: CLPlacemark?) {
+        lock.lock()
+        if finished { lock.unlock(); return }
+        finished = true
+        let c = cont; cont = nil
+        lock.unlock()
+        c?.resume(returning: p)
     }
 }
 #endif

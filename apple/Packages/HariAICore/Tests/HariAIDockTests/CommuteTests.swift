@@ -87,3 +87,43 @@ final class CommuteTests: XCTestCase {
         XCTAssertFalse(synced.contains("Example")); XCTAssertFalse(synced.lowercased().contains("commute"))
     }
 }
+
+final class CommuteTypicalTests: XCTestCase {
+    private func cal(_ tz: String) -> Calendar {
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: tz)!; return c
+    }
+    private func at(_ c: Calendar, _ y: Int, _ m: Int, _ d: Int, _ h: Int = 8, _ mi: Int = 30) -> Date {
+        c.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: mi))!
+    }
+    private func parts(_ c: Calendar, _ d: Date) -> (Int, Int, Int, Int, Int, Int) {
+        let k = c.dateComponents([.year, .month, .day, .hour, .minute, .weekday], from: d)
+        return (k.year!, k.month!, k.day!, k.hour!, k.minute!, k.weekday!)
+    }
+
+    func testFridayGoesToMonday() {
+        let c = cal("UTC")   // 2026-12-04 is a Friday
+        let r = CommuteTypical.nextWeekday(after: at(c, 2026, 12, 4), calendar: c)
+        XCTAssertTrue(parts(c, r) == (2026, 12, 7, 8, 30, 2))
+    }
+    func testWeekendGoesToMonday() {
+        let c = cal("UTC")
+        for day in [5, 6] {
+            let r = CommuteTypical.nextWeekday(after: at(c, 2026, 12, day), calendar: c)
+            XCTAssertTrue(parts(c, r) == (2026, 12, 7, 8, 30, 2), "day \(day)")
+        }
+    }
+    func testMidweekIsNextDay() {
+        let c = cal("UTC")   // Tuesday 1 Dec -> Wednesday 2 Dec
+        let r = CommuteTypical.nextWeekday(after: at(c, 2026, 12, 1), calendar: c)
+        XCTAssertTrue(parts(c, r) == (2026, 12, 2, 8, 30, 4))
+    }
+    func testClockTimeSurvivesDST() {
+        // US clocks go forward Sunday 8 March 2026. Friday 6 March 08:30 -> Monday 9 March 08:30 local.
+        let c = cal("America/New_York")
+        let r = CommuteTypical.nextWeekday(after: at(c, 2026, 3, 6), calendar: c)
+        XCTAssertTrue(parts(c, r) == (2026, 3, 9, 8, 30, 2))
+        // Clocks go back Sunday 1 Nov 2026. Friday 30 Oct -> Monday 2 Nov, same 08:30.
+        let r2 = CommuteTypical.nextWeekday(after: at(c, 2026, 10, 30), calendar: c)
+        XCTAssertTrue(parts(c, r2) == (2026, 11, 2, 8, 30, 2))
+    }
+}
