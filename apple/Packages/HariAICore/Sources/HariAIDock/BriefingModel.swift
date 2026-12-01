@@ -246,7 +246,7 @@ public struct BriefingComposer: Sendable {
         let bad = CharacterSet(charactersIn: "-_#*`~^|<>[]{}()\\/@=\"$;:!?\u{2013}\u{2014}\u{2022}")
         var cleaned = String.UnicodeScalarView()
         for u in kept { cleaned.append(bad.contains(u) ? " " : u) }
-        let edge = CharacterSet(charactersIn: "'\u{2019}\u{2018}")   // keep it's, don't, Hari's; drop stray quote marks
+        let edge = CharacterSet(charactersIn: "'\u{2019}\u{2018}")   // keep it's, don't, cat's; drop stray quote marks
         var w = String(cleaned).split(whereSeparator: { $0.isWhitespace }).map { $0.trimmingCharacters(in: edge) }.filter { !$0.isEmpty }
         if w.count > maxWords { w = Array(w.prefix(maxWords)) }
         return w.joined(separator: " ")

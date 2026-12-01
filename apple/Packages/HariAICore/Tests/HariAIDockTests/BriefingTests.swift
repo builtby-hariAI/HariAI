@@ -165,7 +165,7 @@ final class BriefingComposerTests: XCTestCase {
     }
 
     func testApostrophesKept() {
-        XCTAssertEqual(BriefingComposer.speakable("It's Hari's, don't *stop*"), "It's Hari's, don't stop")
+        XCTAssertEqual(BriefingComposer.speakable("It's the cat's, don't *stop*"), "It's the cat's, don't stop")
         XCTAssertEqual(BriefingComposer.speakable("'quoted' word"), "quoted word")
     }
 
