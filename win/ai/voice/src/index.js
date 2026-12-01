@@ -31,6 +31,7 @@ class VoiceEngine extends EventEmitter {
   constructor(o = {}) {
     super();
     this.o = o;
+    this.timer = o.timer || null; // optional TurnTimer (turn-timing.js): marks only, never audio or text
     this.dirs = o.dirs || defaultDirs(o.appData || require('node:os').tmpdir());
     this.voice = o.defaultVoice || models.manifest.kokoro.defaultVoice;
     this.ptt = new PushToTalk(o.ptt);
@@ -101,22 +102,26 @@ class VoiceEngine extends EventEmitter {
   // ---- push to talk ----
   async startListening() {
     if (this.life.gameMode) throw new GameModeError();
+    this.timer?.begin();
     await this.life.ensureLoaded(); // lazy start on first use
     this.ptt.start();
+    this.timer?.mark('mic_open');
   }
   pushAudio(chunk) { this.ptt.push(chunk); }
-  cancelListening() { this.ptt.cancel(); this.abort?.abort(); }
+  cancelListening() { this.timer?.abort(); this.ptt.cancel(); this.abort?.abort(); }
 
   /** Stop recording and transcribe. Resolves '' for an empty/too-short clip. Arms one spoken reply. */
   async stopListening() {
+    this.timer?.mark('speech_end');
     const pcm = this.ptt.stop();
-    if (!pcm) return '';
+    if (!pcm) { this.timer?.abort(); return ''; }
     const ac = this.abort = new AbortController();
     try {
       const text = await this.life.use(async () => {
         if (!this.whisper) throw Object.assign(new Error('Speech recognition is not installed yet'), { code: 'STT_NOT_INSTALLED' });
         return this.whisper.transcribe(pcm, { signal: ac.signal });
       });
+      this.timer?.mark('transcript_ready');
       if (text) { this.replyArmed = true; this.emit('transcript', text); }
       return text;
     } finally { if (this.abort === ac) this.abort = null; }
@@ -132,6 +137,12 @@ class VoiceEngine extends EventEmitter {
    */
   async speak(text, { voice, speed = 1, userInitiated = false } = {}) {
     if (!this.replyArmed && !userInitiated) throw Object.assign(new Error('Spoken replies only follow spoken questions'), { code: 'NOT_ARMED' });
+    const spoken = await this._speak(text, voice, speed);
+    this.timer?.mark('first_audio'); // synthesis done in main; the renderer starts playback right after
+    return spoken;
+  }
+
+  async _speak(text, voice, speed) {
     return this.life.use(async () => {
       if (this.kokoro) {
         try { return { wav: await this.kokoro.speak(text, { voice: voice || this.voice, speed }), engine: 'kokoro' }; } catch (e) {

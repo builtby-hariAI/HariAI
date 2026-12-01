@@ -5,9 +5,9 @@ const MAX_ROUNDS = 5;
 /**
  * Agent loop. Yields {type:'token'|'tool_start'|'tool_end'|'done'|'error'}.
  * After maxRounds tool rounds the model is asked once more with no tools, to wrap up.
- * @param {{brain, toolbox, messages:object[], system?:string, maxRounds?:number, signal?:AbortSignal}} o
+ * @param {{brain, toolbox, messages:object[], system?:string, maxRounds?:number, signal?:AbortSignal, timer?:{mark:Function}}} o
  */
-async function* runAgent({ brain, toolbox, messages, system, maxRounds = MAX_ROUNDS, signal }) {
+async function* runAgent({ brain, toolbox, messages, system, maxRounds = MAX_ROUNDS, signal, timer }) {
   const convo = [...(system ? [{ role: 'system', content: system }] : []), ...messages];
   let text = '';
   let rounds = 0;
@@ -17,8 +17,9 @@ async function* runAgent({ brain, toolbox, messages, system, maxRounds = MAX_ROU
       const last = round === maxRounds;
       let content = '';
       let calls = [];
+      if (round === 0) timer?.mark('brain_request');
       for await (const ev of brain.chat({ messages: convo, tools: last ? [] : toolbox.definitions(), signal })) {
-        if (ev.type === 'token') { content += ev.text; yield ev; }
+        if (ev.type === 'token') { if (timer && !content) timer.mark('first_token'); content += ev.text; yield ev; }
         else if (ev.type === 'tool_calls' && !last) calls = ev.calls.slice(0, 6);
       }
       text = content;
@@ -37,6 +38,7 @@ async function* runAgent({ brain, toolbox, messages, system, maxRounds = MAX_ROU
         convo.push({ role: 'tool', tool_name: c.name, content: JSON.stringify(r.ok ? r.result : { error: r.error }) });
       }
     }
+    timer?.mark('brain_done');
     yield { type: 'done', text, rounds };
   } catch (e) {
     yield { type: 'error', code: 'brain', message: String(e.message || e) };
