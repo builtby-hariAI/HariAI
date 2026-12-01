@@ -41,6 +41,7 @@ const unavailable = (reason) => ({ result: { status: 'unavailable', reason }, re
  * @param {{isOn:()=>boolean,set:(on:boolean)=>void|Promise<void>,refresh?:()=>Promise<{available:boolean,on:boolean}>}} [o.gameMode] isOn must be synchronous
  * @param {{listPeers:()=>Promise<{id:string,name:string,kind?:string}[]>, send:(files:{path:string,name:string,size:number}[], peer:{id:string,name:string})=>Promise<{sent?:number}|void>}} [o.nearby]
  *   the kit's Nearby share (interface only; the host wires the real one)
+ * @param {object} [o.timers] S13: createTimers() from win/ai/timers (adds the timer and reminder tools)
  * @param {'local'|'cloud'} [o.brain]
  * @param {boolean} [o.dryRun]
  * @param {Partial<typeof LIMITS>} [o.limits]
@@ -226,6 +227,8 @@ function createToolbox(o) {
       },
     },
   ];
+  // S13 (timers/reminders): extra tools from win/ai/timers; they do not pause in Game Mode (spec/tools.json) and bring their own undo handlers.
+  if (o.timers) tools.push(...o.timers.tools());
   const byName = new Map(tools.map((t) => [t.name, t]));
   const isPaused = () => !!(gameMode && gameMode.isOn());
 
@@ -244,7 +247,7 @@ function createToolbox(o) {
     let target = '-';
     try { target = String(t.target(args) ?? '-').slice(0, 300); } catch { /* args invalid: validation below reports it */ }
     const rec = (result, undo, dry, tgt) => log.append({ action: name, target: tgt ?? target, brain, dry_run: !!dry, result }, undo);
-    if (isPaused()) { rec('denied'); return { ok: false, error: 'Game Mode is on; actions are paused.' }; }
+    if (isPaused() && !t.allowInGameMode) { rec('denied'); return { ok: false, error: 'Game Mode is on; actions are paused.' }; }
     let size = 0;
     try { size = JSON.stringify(args).length; } catch { size = Infinity; }
     if (size > L.argBytes) { rec('error'); return { ok: false, error: 'invalid input: arguments are too large' }; }
@@ -282,6 +285,7 @@ function createToolbox(o) {
     memory_forget: (u) => memory.undoForget(u),
     quit_app: (u) => platform.quitApp(u.name),
     game_mode: async (u) => { if (!gameMode) throw new Error('Game Mode is not available'); await gameMode.set(u.prev); },
+    ...(o.timers ? o.timers.undoHandlers : {}), // S13
   };
 
   return {
@@ -300,7 +304,7 @@ function createToolbox(o) {
     recent: (limit = 20) => log.recent(limit),
     /** Undo the last n actions, or only the given ids. Everything except re-enabling from Game Mode is refused while it is on. */
     async undo(n = 1, ids = null) {
-      const handlers = isPaused() ? { game_mode: undoHandlers.game_mode } : undoHandlers;
+      const handlers = isPaused() ? { game_mode: undoHandlers.game_mode, ...(o.timers ? o.timers.undoHandlers : {}) } : undoHandlers;
       return log.undo(Math.max(1, Math.min(20, Math.floor(n) || 1)), handlers, brain, ids);
     },
   };
