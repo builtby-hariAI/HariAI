@@ -7,6 +7,9 @@ let package = Package(
     platforms: [.macOS(.v13), .iOS(.v16)],
     products: [
         .library(name: "HariAICore", targets: ["HariAICore"]),
+        // Dock screen logic (no UI, builds and tests everywhere) and the SwiftUI skin (Apple only).
+        .library(name: "HariAIDock", targets: ["HariAIDock"]),
+        .library(name: "HariAIDockUI", targets: ["HariAIDockUI"]),
     ],
     dependencies: [
         // Apple's open-source CryptoKit API. Only linked off Apple platforms; Apple builds keep using system CryptoKit.
@@ -16,6 +19,10 @@ let package = Package(
         .target(name: "HariAICore",
                 dependencies: [.product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.windows, .linux, .android]))],
                 path: "Sources/HariAICore"),
+        .target(name: "HariAIDock", dependencies: ["HariAICore"], path: "Sources/HariAIDock"),
+        // Every file in here is wrapped in #if canImport(SwiftUI), so it is an empty module off Apple platforms.
+        .target(name: "HariAIDockUI", dependencies: ["HariAIDock", "HariAICore"], path: "Sources/HariAIDockUI"),
+        .testTarget(name: "HariAIDockTests", dependencies: ["HariAIDock", "HariAICore"], path: "Tests/HariAIDockTests"),
         .testTarget(name: "HariAICoreTests",
                     dependencies: ["HariAICore",
                                    .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.windows, .linux, .android]))],

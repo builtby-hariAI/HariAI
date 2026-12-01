@@ -52,6 +52,9 @@ public struct DockOutput: Equatable, Sendable {
     /// True once the night clock has been dimmed for `sleepAfterDim`: the app may let the display sleep.
     /// The Mac itself never sleeps (that assertion is the app's, not the dock model's).
     public var displayAsleep: Bool
+    public init(screen: DockScreen, brightness: Double, displayAsleep: Bool) {
+        self.screen = screen; self.brightness = brightness; self.displayAsleep = displayAsleep
+    }
 }
 
 /// Pure state machine. Feed it events with the current time; it never reads the clock itself.
