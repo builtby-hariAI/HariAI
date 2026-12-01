@@ -122,8 +122,12 @@ public struct PCHubSnapshot: Equatable, Sendable, Decodable {
         drives = Self.list(c, .drives); fans = Self.list(c, .fans); topApps = Self.list(c, .topApps)
         if let p = try? c.nestedContainer(keyedBy: PowerK.self, forKey: .power) { powerWatts = lenient(p, .watts) }
         if let t: [String: Double?] = lenient(c, .temps) { temps = t.compactMapValues { $0 } }
-        gameReported = c.contains(.game)
-        game = lenient(c, .game)
+        // Explicit null is "not gaming". Absent, or present but malformed (string, array, number), is unknown.
+        if c.contains(.game) {
+            if (try? c.decodeNil(forKey: .game)) == true { gameReported = true; game = nil }
+            else if let g = try? c.decode(Game.self, forKey: .game) { gameReported = true; game = g }
+            else { gameReported = false; game = nil }
+        } else { gameReported = false; game = nil }
     }
 
     /// A list where one bad element is skipped instead of dropping the whole list.
@@ -184,12 +188,12 @@ public struct PCHubSnapshot: Equatable, Sendable, Decodable {
     /// Seconds after which a snapshot counts as "PC offline".
     public static let offlineAfter: TimeInterval = 15
 
-    /// For the idle rows and home tiles. `receivedAt` is when this app fetched it; the PC's own timestamp wins when present
-    /// (so a hub serving a cached copy still ages out). Older than 15 s reads "PC offline" through the usual row logic.
+    /// For the idle rows and home tiles. Staleness uses `receivedAt`, the Mac's own clock at the last successful fetch, so a
+    /// skewed PC clock cannot make the feed look permanently live or offline. The PC's `ts` is for display only (`snapshotDate`).
+    /// Older than 15 s reads "PC offline" through the usual row logic.
     public func dockStats(deviceID: String, name: String, receivedAt: Date, now: Date) -> DockPCStats {
-        let stamp = snapshotDate ?? receivedAt
-        let link: DockLink = now.timeIntervalSince(stamp) > Self.offlineAfter ? .offline : .live
-        return DockPCStats(deviceID: deviceID, name: name, link: link, receivedAt: stamp,
+        let link: DockLink = now.timeIntervalSince(receivedAt) > Self.offlineAfter ? .offline : .live
+        return DockPCStats(deviceID: deviceID, name: name, link: link, receivedAt: receivedAt,
                            cpuLoad: Self.int(cpu?.load), cpuTemp: Self.int(cpu?.temp ?? temps?["cpu"]),
                            gpuLoad: Self.int(gpu?.load), gpuTemp: Self.int(gpu?.temp ?? temps?["gpu"]),
                            ramUsedGB: ram?.usedGB.flatMap { $0.finiteOrNil }, ramTotalGB: ram?.totalGB.flatMap { $0.finiteOrNil },

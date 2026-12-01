@@ -104,15 +104,15 @@ Hub wiring: `DockScreenHub(control:sources:monitor:desk:)`; feed PC readings to 
 - Idle CPU under 5% in Activity Monitor; the colon blinks only in idle; night is black with no grid.
 - Hold the key and say "what time is it": listening, thinking, speaking in order. Tap while speaking stops it. Tap while idle then tap again sends.
 - Kill the `claude` login: the next ask shows "Switched to Home"; kill both: on-device answers.
-- Turn the PC off: its row shows "PC offline" after 60 s with dimmed last numbers or dashes, never 0. Turn stats sharing off on the PC: "Stats sharing off".
+- Turn the PC off: its row shows "PC offline" after 15 s with dimmed last numbers or dashes, never 0. Turn stats sharing off on the PC: "Stats sharing off".
 
 ## PC stats provider (Mac task 4, done)
 
 Files: `HariAIDock/PCHubSnapshot.swift` (tolerant decoder and mappers) and `HariAIDock/PCStatsProvider.swift` (HTTP fetch and the feed). Tests: `PCHubSnapshotTests` (10).
 
 - Decoder: `PCHubSnapshot.decode(Data)` accepts the bare `/stats` shape or `{ok, data}`; unknown fields ignored; null, missing or wrong-typed fields are nil, never 0. Garbage or `ok:false` gives nil.
-- Mapping: `monitorSample()` gives a `MonitorPCSample` (net bytes/s converted to kbps, `game` set means gaming; no `game` key means unknown). `dockStats(...)` gives a `DockPCStats` for the idle rows and home tiles.
-- Staleness: a snapshot older than 15 s (the PC timestamp when present, else fetch time) becomes link `.offline`, so rows read "PC offline" with dashes. Needs the PC and Mac clocks within a few seconds.
+- Mapping: `monitorSample()` gives a `MonitorPCSample` (net bytes/s converted to kbps, `game` set means gaming; no `game` key, or a malformed one, means unknown; explicit `game: null` means not gaming). `dockStats(...)` gives a `DockPCStats` for the idle rows and home tiles.
+- Staleness: a snapshot older than 15 s (measured from the Mac receive time of the last successful fetch; the PC `ts` is display only, so clock skew does not matter) becomes link `.offline`, so rows read "PC offline" with dashes.
 - HTTP: `HTTPPCStatsProvider(baseURL:)` does GET `{base}/stats` with a 5 s timeout. Only built where URLSession exists (macOS, iOS, FoundationNetworking). The base URL comes from the paired-device record; nothing is hard-coded.
 
 Wiring (Mac app):

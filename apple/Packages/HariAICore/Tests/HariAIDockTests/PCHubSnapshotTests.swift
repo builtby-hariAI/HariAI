@@ -70,6 +70,30 @@ final class PCHubSnapshotTests: XCTestCase {
         XCTAssertEqual(row.status, "PC offline"); XCTAssertTrue(row.dimmed)
     }
 
+    func testMalformedGameIsUnknownNotFalse() throws {
+        for g in ["\"yes\"", "5", "[1]", "true"] {
+            let s = try XCTUnwrap(PCHubSnapshot.decode(d("{\"ts\":1700000000000,\"game\":" + g + "}")), g)
+            XCTAssertNil(s.monitorSample().gaming, g)
+            XCTAssertNil(s.dockStats(deviceID: "p", name: "PC", receivedAt: t0, now: t0).gaming, g)
+        }
+        let nul = try XCTUnwrap(PCHubSnapshot.decode(d("{\"ts\":1700000000000,\"game\":null}")))
+        XCTAssertEqual(nul.monitorSample().gaming, false)
+        let absent = try XCTUnwrap(PCHubSnapshot.decode(d("{\"ts\":1700000000000}")))
+        XCTAssertNil(absent.monitorSample().gaming)
+        let monitor = MonitorModel(options: MonitorOptions())
+        monitor.options.autoSwitchOnGaming = true
+        let bad = try XCTUnwrap(PCHubSnapshot.decode(d("{\"ts\":1700000000000,\"game\":\"yes\"}")))
+        XCTAssertEqual(monitor.ingestPC(bad.monitorSample(), now: t0), [])
+    }
+
+    func testStalenessIgnoresPCClockSkew() throws {
+        for ts in ["1000000000000", "4000000000000"] {
+            let s = try XCTUnwrap(PCHubSnapshot.decode(d("{\"ts\":" + ts + ",\"cpu\":{\"load\":5}}")))
+            XCTAssertEqual(s.dockStats(deviceID: "p", name: "PC", receivedAt: t0, now: t0.addingTimeInterval(5)).link, .live, ts)
+            XCTAssertEqual(s.dockStats(deviceID: "p", name: "PC", receivedAt: t0, now: t0.addingTimeInterval(16)).link, .offline, ts)
+        }
+    }
+
     func testGarbageIsNil() {
         for g in ["", "not json", "[]", "42", "{}", "{\"hello\":1}", "{\"ok\":false}", "{\"ok\":true,\"data\":null}"] {
             XCTAssertNil(PCHubSnapshot.decode(d(g)), g)
