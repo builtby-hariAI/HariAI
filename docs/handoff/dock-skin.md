@@ -126,3 +126,14 @@ else if feed.isOffline() { hub.pcLost() }                         // re-arms aut
 ```
 
 Not done: `GET /stats/game` is not called (the game block is already in `/stats`); "Stats sharing off" needs the PC to answer `ok:false` distinctly, which currently just reads as offline.
+
+
+## Free mode view (blind)
+
+Written on Windows without a compiler. File to compile: `apple/Packages/HariAICore/Sources/HariAIDockUI/FreeModeScreen.swift`
+(`FreeModeScreen(frame:)`, draws a `FreeModeFrame` from `FreeModeModel.build`; route is a TODO comment, not wired).
+
+Check on the Mac:
+1. Build the HariAIDockUI target in Xcode; fix any compile errors in that one file.
+2. Route it (TODO in the file), feed `FreeModeModel.build(now:sources:)` with stub sources, and screenshot at 1280x720: four cards, nothing clipped or scrolling.
+3. Turn each section off in `FreeModeOptions` and check the others stay put; with no sources, each card shows "Not connected".
