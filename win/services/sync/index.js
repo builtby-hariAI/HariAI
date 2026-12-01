@@ -19,6 +19,7 @@ const { mergeMemoryDetailed, factKey } = require('./memory-merge');
 const { Tombstones, PAGE_SIZE, MAX_PAGES, tombItems, tombPage, cursorOk, splitItems } = require('./tombstones');
 const { FactStore, MAX_FACTS } = require('./memory-v2');
 const roles = require('./roles');
+const handoffLib = require('./handoff');
 const brain = require('./brain');
 const { chooseKeychain } = require('./keychain');
 const notesSync = require('./notes-sync');
@@ -34,7 +35,7 @@ const MAX_WANTS = 5000;
 const HELD_MAX = 50; // never announce or apply more deletes than this in one session
 const WIPE_ACK_MS = 120000; // the hub waits this long for the answer while the person confirms on the satellite (110 s to answer)
 const PROTOCOL_VERSION = 2;
-const FEATURES = ['memory', 'notes', 'settings', 'brain', 'voice', 'pc_manager', 'stats_feed'];
+const FEATURES = ['memory', 'notes', 'settings', 'brain', 'voice', 'pc_manager', 'stats_feed', 'handoff'];
 const cleanFeatures = (c) => (Array.isArray(c) ? c.filter((x) => typeof x === 'string' && FEATURES.includes(x)).slice(0, 20) : []);
 const b64 = (b) => b.toString('base64');
 const unb64 = (s, len) => {
@@ -85,6 +86,7 @@ function createSyncService(opts) {
     advertisedCaps = () => [],               // extra caps-r features: 'voice', 'pc_manager'
     statsFeed = null,                        // services/statsfeed: serves `stats-sub`, adds `stats_feed` to caps-r
     probes = {},                             // { model(), voice() } -> true/false/undefined, for capability cards
+    onHandoff = () => {},                    // (threadId, msgs, {from, fromName}) a peer's messages arrived: show text only, never speak
     onWipe = () => {}, now = Date.now } = opts;
   const allowlist = settings.allowlist || DEFAULT_ALLOWLIST;
   const kc = keychain === 'auto' ? chooseKeychain({ dir: path.join(dataDir, 'sync', 'keys'), safeStorage }) : keychain;
@@ -92,6 +94,7 @@ function createSyncService(opts) {
   const tombs = new Tombstones(store.dir, now);
   const facts = new FactStore(store.dir, store.self.id.slice(0, 8), now); // v2: stable ids + HLC for memory facts
   const versions = new notesSync.NoteVersions(path.join(store.dir, 'notes-vv.json'));
+  const convo = new handoffLib.Conversations(store.dir, store.self.id, now); // handoff: shared thread, opt-in, off by default
   const brainPeers = new Set(); // one home-brain request at a time per peer
   let flushing = null;
   let isEnabled = enabled;
@@ -186,6 +189,7 @@ function createSyncService(opts) {
     }
     tombs.resetKeepingTrash();
     facts.facts.clear(); facts.tombs.clear(); facts.save(); versions.m = {}; versions.save();
+    convo.wipe();
     try { onWipe(); } catch { /* host hook */ }
   }
 
@@ -539,8 +543,9 @@ function createSyncService(opts) {
     if (hasModel) features.push('brain');
     const extra = [...(advertisedCaps() || [])];
     if (statsFeed) extra.push('stats_feed');
+    if (convo.optIn && protocolVersion >= 2) extra.push('handoff'); // only offered when this device opted in
     if (probes.voice && probes.voice() === true) extra.push('voice');
-    for (const f of extra) if (['voice', 'pc_manager', 'stats_feed'].includes(f) && !features.includes(f)) features.push(f);
+    for (const f of extra) if (['voice', 'pc_manager', 'stats_feed', 'handoff'].includes(f) && !features.includes(f)) features.push(f);
     const r = { t: 'caps-r', spec: 1, role: role(), app_version: String(appVersion).slice(0, 40),
       brain: { serving: hasModel && !game && !!appOpen(), models: [], busy: brainPeers.size > 0 },
       game_mode: game, features };
@@ -623,10 +628,40 @@ function createSyncService(opts) {
       }
       case 'brain-req': await serveBrain(ch, peer.id, first); break;
       case 'stats-sub': if (statsFeed) await statsFeed.serve(ch, peer, first); break;
+      case 'convo-push': case 'convo-wipe': await serveHandoff(ch, peer, first); break;
       case 'wipe': case 'unpair': await applyControl(ch, peer, first.t); break;
       default: break;
     }
   }
+
+
+  // ---------- handoff (docs/proposals/handoff.md): shared conversation thread ----------
+  // Only between v2 peers that advertise `handoff` (an old device never sees these messages), only when both devices opted in,
+  // never satellite to satellite. The receiver stores and shows text; nothing here makes a device speak.
+  const handoffAllowed = (peer) => convo.optIn && peerV2(peer) && roles.ROLES.includes(peer.role) && roles.sensitiveAllowed(role(), peer.role);
+  async function serveHandoff(ch, peer, first) {
+    if (!handoffAllowed(peer)) { await ch.send({ t: 'convo-no', code: 'off' }); return; }
+    if (first.t === 'convo-wipe') { convo.wipe(); try { onHandoff(null, [], { wiped: true, from: peer.id, fromName: peer.name }); } catch { /* host callback */ } await ch.send({ t: 'convo-ok', n: 0 }); return; }
+    if (!handoffLib.bytesOk(first) || !Array.isArray(first.msgs)) { await ch.send({ t: 'convo-no', code: 'too_large' }); return; }
+    const fresh = convo.merge(first.thread, first.msgs);
+    if (fresh.length) { try { onHandoff(first.thread, fresh, { from: peer.id, fromName: peer.name }); } catch { /* host callback */ } }
+    await ch.send({ t: 'convo-ok', n: fresh.length });
+  }
+  async function handoffTo(peer, msg) {
+    if (!peer.host || !peer.port) return { peer: peer.id, ok: false, code: 'no_address' };
+    let known = peer;
+    if (!(known.caps || []).includes('handoff')) { try { /* unknown or stale: ask again */ await queryCapsAt(peer, peer.host, peer.port); known = store.getPeer(peer.id) || peer; } catch { return { peer: peer.id, ok: false, code: 'unreachable' }; } }
+    if (!peerV2(known) || !(known.caps || []).includes('handoff')) return { peer: peer.id, ok: false, code: 'unsupported' }; // old device: nothing is sent
+    try {
+      const { conn, ch } = await openSession(known, peer.host, peer.port);
+      try {
+        await ch.send(msg);
+        const r = await ch.recv(5000);
+        return r.t === 'convo-ok' ? { peer: peer.id, ok: true, n: r.n } : { peer: peer.id, ok: false, code: String(r.code || 'refused') };
+      } finally { conn.close(); }
+    } catch { return { peer: peer.id, ok: false, code: 'unreachable' }; }
+  }
+  const handoffPeers = () => Object.keys(store.data.peers).map((id) => store.getPeer(id)).filter((p) => p && !p.pending && handoffAllowed(p));
 
   // ---------- pairing (6-digit code, transcript-bound, commit-then-reveal) ----------
   // The code is a short authentication string derived from the whole key exchange. A
@@ -856,7 +891,30 @@ function createSyncService(opts) {
     cancelPending(id) { const p = store.data.peers[id]; if (!p || !p.pending) return false; store.removePeer(id); return true; },
     get protocolVersion() { return protocolVersion; },
     peerProtocol: (id) => { const p = store.getPeer(id); return p ? negotiated(p) : null; },
-    forgetAll() { closePairing(); facts.facts.clear(); facts.tombs.clear(); facts.save(); versions.m = {}; versions.save(); store.forgetAll(); tombs.s = { notes: {}, memory: {}, seenNotes: {}, seenFacts: [], trashFacts: [] }; tombs.save(); },
+    forgetAll() { closePairing(); convo.wipe(); convo.setOptIn(false); facts.facts.clear(); facts.tombs.clear(); facts.save(); versions.m = {}; versions.save(); store.forgetAll(); tombs.s = { notes: {}, memory: {}, seenNotes: {}, seenFacts: [], trashFacts: [] }; tombs.save(); },
+    // ---- handoff: shared conversation ----
+    handoff: {
+      get enabled() { return convo.optIn; },
+      setEnabled(on) { convo.setOptIn(on); },
+      // Record a message written on this device and push it to every opted-in peer. pressed: the person pressed to talk HERE.
+      async send(threadId, { role: r, text, pressed = false }) {
+        requireEnabled();
+        const m = convo.append(threadId, { role: r, text, pressed });
+        if (!convo.optIn) return { msg: m, results: [] };
+        const results = await Promise.all(handoffPeers().map((p) => handoffTo(p, { t: 'convo-push', thread: threadId, msgs: [m] })));
+        return { msg: m, results };
+      },
+      thread: (id) => convo.thread(id),
+      // "Continue from <device>": threads whose latest message came from another device.
+      continueList: () => convo.continueList((id) => { const p = store.getPeer(id); return p ? p.name : id; }),
+      shouldSpeak: (msgId) => convo.shouldSpeak(msgId, !!gameMode()),
+      // Wipe the conversations here; with alsoPeers, ask opted-in peers to wipe theirs too.
+      async wipe({ alsoPeers = false } = {}) {
+        convo.wipe();
+        if (!alsoPeers || !isEnabled) return [];
+        return Promise.all(handoffPeers().map((p) => handoffTo(p, { t: 'convo-wipe' })));
+      },
+    },
     // ---- roles, capabilities, deletes ----
     get role() { return role(); },
     get keyStorage() { return store.keyStorage; },
