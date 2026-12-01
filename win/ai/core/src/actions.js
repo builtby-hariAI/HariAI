@@ -24,6 +24,11 @@ function describe(action, target) {
     case 'read_notes': return `Read notes (${target})`;
     case 'system_stats': return 'Checked system stats';
     case 'frontmost_app': return 'Checked the front app';
+    case 'set_timer': return `Started timer "${t}"`; // S13
+    case 'cancel_timer': return `Cancelled timer "${t}"`;
+    case 'add_reminder': return `Added reminder "${t}"`;
+    case 'complete_reminder': return `Completed reminder "${t}"`;
+    case 'list_timers': case 'list_reminders': return `Checked ${target}`;
     case 'list_devices': return 'Listed nearby devices';
     default:
       if (action.startsWith('undo_')) return `Undid: ${describe(action.slice(5), target)}`;
