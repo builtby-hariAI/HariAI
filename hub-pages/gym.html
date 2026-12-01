@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gym</title>
+<link rel="stylesheet" href="signature.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<style>
+/* Fallback tokens; signature.css overrides these when present. */
+:root{--bg:#eef1fb;--fg:#181c3c;--card:#ffffff;--line:rgba(24,28,60,.14);--accent:#4257b3;--rust:#b3593a}
+:root[data-theme="dark"]{--bg:#181c3c;--fg:#eef1fb;--card:#22274d;--line:rgba(238,241,251,.16);--accent:#86b4e8;--rust:#e39a78}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.page{box-sizing:border-box;width:100%;height:100%;padding:26px 36px;display:flex;flex-direction:column;gap:16px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
+.ttl{font-size:46px;font-weight:700;line-height:1;margin:0 0 6px;letter-spacing:-.01em}
+.sub{font-size:20px;opacity:.75}
+.days{display:flex;gap:8px}
+.pill{font-size:18px;font-weight:600;padding:6px 14px;border-radius:999px;border:1px solid var(--line)}
+.pill.up{color:var(--accent)}
+.pill.dn{color:var(--rust);opacity:.8}
+.pill.on{background:var(--accent);color:var(--bg);border-color:var(--accent);opacity:1}
+.grid{display:grid;gap:16px;min-height:0}
+.grid.g3{grid-template-columns:repeat(3,1fr)}
+.grid.g2{grid-template-columns:1.25fr 1fr;flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 22px;box-sizing:border-box;min-height:0;overflow:hidden}
+.card.today{border:2px solid var(--accent)}
+.lab{font-size:15px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;opacity:.7;margin-bottom:6px}
+.sess{font-size:26px;font-weight:700;margin-bottom:6px}
+.sheet{display:grid;grid-template-columns:1fr;column-gap:28px}
+.sheet.two{grid-template-columns:1fr 1fr}
+.ln{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:20px;padding:6px 0;border-bottom:1px solid var(--line)}
+.grid.g3 .ln{font-size:18px;padding:4px 0}
+.sheet.two .ln{font-size:23px;padding:9px 0}
+.num{font-variant-numeric:tabular-nums;font-weight:600;color:var(--accent);white-space:nowrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-right:10px;vertical-align:middle}
+.tip{font-size:21px;line-height:1.35;padding:8px 0;border-bottom:1px solid var(--line)}
+.tip:last-child{border-bottom:0}
+.warn{color:var(--rust)}
+</style>
+</head>
+<body>
+<div class="page" id="app"></div>
+<script>
+(function () {
+  "use strict";
+  var root = document.documentElement;
+
+  function applyTheme() {
+    var t = "light";
+    try { t = localStorage.getItem("hariTheme") === "dark" ? "dark" : "light"; } catch (e) {}
+    root.dataset.theme = t;
+  }
+  applyTheme();
+  window.addEventListener("storage", function (e) {
+    if (!e.key || e.key === "hariTheme") applyTheme();
+  });
+
+  var ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var LONG = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
+
+  var TRAIN = {
+    Mon: { name: "Push + Legs", items: [
+      ["Barbell bench press", "4 x 6-8"],
+      ["Overhead press", "3 x 8-10"],
+      ["Incline dumbbell press", "3 x 10-12"],
+      ["Back squat", "4 x 5-6"],
+      ["Romanian deadlift", "3 x 8-10"],
+      ["Leg press", "3 x 10-12"]
+    ]},
+    Wed: { name: "Pull + Core", items: [
+      ["Pull-ups (or assisted)", "4 x 6-10"],
+      ["Barbell row", "4 x 8-10"],
+      ["Seated cable row", "3 x 10-12"],
+      ["Face pulls", "3 x 12-15"],
+      ["Plank", "3 x 30-60 sec"],
+      ["Hanging knee raise", "3 x 8-12"]
+    ]},
+    Fri: { name: "Full body", items: [
+      ["Deadlift", "3 x 4-5"],
+      ["Dumbbell lunge (each leg)", "3 x 8-10"],
+      ["Dumbbell row", "3 x 10-12"],
+      ["Dumbbell shoulder press", "3 x 8-10"],
+      ["Farmer carry", "3 x 40 m"],
+      ["Dead bug (each side)", "3 x 8-10"]
+    ]}
+  };
+
+  var MOBILITY = [
+    ["Cat-cow", "1 min"],
+    ["Child's pose", "1 min"],
+    ["Hip flexor stretch, each side", "2 min"],
+    ["Hamstring stretch, each side", "90 sec"],
+    ["Pigeon pose, each side", "2 min"],
+    ["Thoracic rotation, each side", "1 min"],
+    ["Doorway chest stretch", "1 min"],
+    ["Standing calf stretch, each side", "1 min"]
+  ];
+
+  var TIPS = [
+    "Sleep 7 to 9 hours, at the same times each day.",
+    "Drink water through the day.",
+    "Eat a palm-sized protein serving at each meal.",
+    "Take an easy 20 to 30 minute walk."
+  ];
+
+  var NOTES = [
+    "Warm up for 5 minutes before the first lift.",
+    "Leave 1 to 2 reps in reserve on most sets.",
+    "Write down the load and reps for every set."
+  ];
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function todayKey() {
+    return ORDER[(new Date().getDay() + 6) % 7];
+  }
+
+  function buildHead(today) {
+    var head = el("div", "head");
+    var left = el("div");
+    left.appendChild(el("h1", "ttl", "Gym"));
+    var dateText = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric" });
+    left.appendChild(el("div", "sub", LONG[today] + ", " + dateText + "  |  " + (TRAIN[today] ? "Training day" : "Rest day")));
+    head.appendChild(left);
+
+    var days = el("div", "days");
+    ORDER.forEach(function (k) {
+      var cls = "pill " + (TRAIN[k] ? "up" : "dn") + (k === today ? " on" : "");
+      days.appendChild(el("span", cls, k));
+    });
+    head.appendChild(days);
+    return head;
+  }
+
+  function buildPlan(today) {
+    var grid = el("div", "grid g3");
+    ["Mon", "Wed", "Fri"].forEach(function (k) {
+      var day = TRAIN[k];
+      var card = el("div", "card" + (k === today ? " today" : ""));
+      card.appendChild(el("div", "lab", LONG[k] + (k === today ? "  |  Today" : "")));
+      card.appendChild(el("div", "sess", day.name));
+      var sheet = el("div", "sheet");
+      day.items.forEach(function (it) {
+        var row = el("div", "ln");
+        row.appendChild(el("span", null, it[0]));
+        row.appendChild(el("span", "num", it[1]));
+        sheet.appendChild(row);
+      });
+      card.appendChild(sheet);
+      grid.appendChild(card);
+    });
+    return grid;
+  }
+
+  function listCard(label, lines, cls) {
+    var card = el("div", "card" + (cls ? " " + cls : ""));
+    card.appendChild(el("div", "lab", label));
+    return card;
+  }
+
+  function buildBottom(today) {
+    var grid = el("div", "grid g2");
+    var day = TRAIN[today];
+    var left, right;
+
+    if (day) {
+      left = el("div", "card today");
+      left.appendChild(el("div", "lab", "Today's focus"));
+      left.appendChild(el("div", "sess", LONG[today] + "  |  " + day.name));
+      var sheet = el("div", "sheet two");
+      day.items.forEach(function (it) {
+        var row = el("div", "ln");
+        row.appendChild(el("span", null, it[0]));
+        row.appendChild(el("span", "num", it[1]));
+        sheet.appendChild(row);
+      });
+      left.appendChild(sheet);
+
+      right = listCard("Session notes");
+      NOTES.forEach(function (t) {
+        var p = el("div", "tip", t);
+        right.appendChild(p);
+      });
+    } else {
+      left = el("div", "card");
+      left.appendChild(el("div", "lab", "Stretch and mobility"));
+      var msheet = el("div", "sheet two");
+      MOBILITY.forEach(function (m) {
+        var row = el("div", "ln");
+        row.appendChild(el("span", null, m[0]));
+        row.appendChild(el("span", "num", m[1]));
+        msheet.appendChild(row);
+      });
+      left.appendChild(msheet);
+
+      right = listCard("Recovery");
+      TIPS.forEach(function (t) {
+        right.appendChild(el("div", "tip", t));
+      });
+    }
+
+    grid.appendChild(left);
+    grid.appendChild(right);
+    return grid;
+  }
+
+  function render() {
+    var today = todayKey();
+    var app = document.getElementById("app");
+    while (app.firstChild) app.removeChild(app.firstChild);
+    app.appendChild(buildHead(today));
+    if (TRAIN[today]) {
+      app.appendChild(buildPlan(today));
+    } else {
+      app.appendChild(buildPlan(""));
+    }
+    app.appendChild(buildBottom(today));
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

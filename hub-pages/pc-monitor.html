@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>PC Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="signature.css">
+<style>
+/* small, token-based extras; the look lives in signature.css */
+.pm-head{display:flex;justify-content:space-between;align-items:flex-end}
+.pm-cols{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:16px}
+.pm-fill{height:10px;border-radius:5px;background:var(--accent,#4257b3);width:0}
+.pm-fill.bad{background:var(--rust,#b3593a)}
+.pm-track{height:10px;border-radius:5px;background:rgba(128,128,128,.18);margin:6px 0 10px;overflow:hidden}
+.pm-off{display:flex;flex-direction:column;align-items:center;justify-content:center;height:520px;text-align:center}
+.pm-off .big{font-size:64px;font-weight:700;letter-spacing:-.02em}
+.pm-off .hint{font-size:24px;opacity:.7;margin-top:16px;max-width:760px}
+.pm-banner{margin-top:16px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="pm-head">
+    <div><div class="ttl">Gaming PC</div><div class="sub" id="sub">-</div></div>
+    <span class="pill" id="pill">-</span>
+  </div>
+
+  <div class="pm-off" id="off">
+    <div class="big">PC offline</div>
+    <div class="big" style="font-size:36px;opacity:.8">stats sharing is off</div>
+    <div class="hint">Turn it on from PC Manager's settings on the Gaming PC.</div>
+  </div>
+
+  <div id="live" hidden>
+    <div class="card pm-banner" id="game" hidden>
+      <div class="lab">Now playing</div>
+      <div class="ln"><span class="num" id="gName" style="font-size:28px">-</span>
+        <span>GPU <b id="gTemp">-</b></span><span>FPS <b id="gFps">-</b></span></div>
+    </div>
+    <div class="pm-cols">
+      <div class="card"><div class="lab">CPU</div><div class="num" id="cpuL">-</div>
+        <div class="pm-track"><div class="pm-fill" id="cpuB"></div></div>
+        <div class="ln"><span>Temp</span><b id="cpuT">-</b></div></div>
+      <div class="card"><div class="lab">GPU</div><div class="num" id="gpuL">-</div>
+        <div class="pm-track"><div class="pm-fill" id="gpuB"></div></div>
+        <div class="ln"><span>Temp</span><b id="gpuT">-</b></div></div>
+      <div class="card"><div class="lab">RAM</div><div class="num" id="ramP">-</div>
+        <div class="pm-track"><div class="pm-fill" id="ramB"></div></div>
+        <div class="ln"><span>Used</span><b id="ramU">-</b></div></div>
+      <div class="card"><div class="lab">Power</div><div class="num" id="pow">-</div>
+        <div class="ln"><span>Network down</span><b id="netD">-</b></div>
+        <div class="ln"><span>Network up</span><b id="netU">-</b></div></div>
+    </div>
+    <div class="pm-cols" style="grid-template-columns:2fr 1fr">
+      <div class="card sheet"><div class="lab">Drives</div><div id="drives"><div class="ln">-</div></div></div>
+      <div class="card sheet"><div class="lab">Fans</div><div id="fans"><div class="ln">-</div></div></div>
+    </div>
+    <div class="ln" id="warns" style="margin-top:12px"></div>
+  </div>
+</div>
+<script>
+/* Expected /api/pc shape (same as ../api/mac); every field optional:
+   { ok:true, cpu:{load:%, temp:C}, gpu:{load:%, temp:C},
+     ram:{used:GB, total:GB, percent:%},
+     drives:[{name, used:GB, total:GB, percent:%}],
+     fans:[{name, rpm}], network:{down:MB/s, up:MB/s}, power:{watts},
+     game:{name, gpuTemp, fps} }
+   Offline: {ok:false}. normalize() also accepts variants (usage/util/percent,
+   temperature, mem/memory, disks, rx/tx, w/watt, title, etc). */
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  function theme(){var t="light";try{t=localStorage.hariTheme==="dark"?"dark":"light"}catch(e){}document.documentElement.dataset.theme=t}
+  theme(); window.addEventListener("storage",theme);
+
+  function num(v){if(v==null||v==="")return null;if(typeof v==="string")v=parseFloat(v);return typeof v==="number"&&isFinite(v)?v:null}
+  function pick(o){if(!o||typeof o!=="object")return null;for(var i=1;i<arguments.length;i++){var n=num(o[arguments[i]]);if(n!=null)return n}return null}
+  function str(o){if(!o||typeof o!=="object")return null;for(var i=1;i<arguments.length;i++){var v=o[arguments[i]];if(typeof v==="string"&&v)return v}return null}
+  function obj(v){return v&&typeof v==="object"&&!Array.isArray(v)?v:{}}
+  function arr(v){return Array.isArray(v)?v:[]}
+
+  function normalize(d){
+    d=obj(d);
+    if(d.ok===false||d.online===false||!Object.keys(d).length)return null;
+    var cpu=obj(d.cpu),gpu=obj(d.gpu),ram=obj(d.ram||d.memory||d.mem),net=obj(d.network||d.net),pw=d.power;
+    var out={
+      cpuL:pick(cpu,"load","usage","percent","util","utilization"),
+      cpuT:pick(cpu,"temp","temperature","tempC"),
+      gpuL:pick(gpu,"load","usage","percent","util","utilization"),
+      gpuT:pick(gpu,"temp","temperature","tempC"),
+      ramU:pick(ram,"used","usedGB","used_gb"),ramT:pick(ram,"total","totalGB","total_gb"),
+      ramP:pick(ram,"percent","load","usage","pct"),
+      netD:pick(net,"down","rx","download","in"),netU:pick(net,"up","tx","upload","out"),
+      pow:typeof pw==="number"?num(pw):pick(obj(pw),"watts","w","watt","draw","total"),
+      drives:[],fans:[],game:null
+    };
+    if(out.ramP==null&&out.ramU!=null&&out.ramT)out.ramP=out.ramU/out.ramT*100;
+    arr(d.drives||d.disks||d.storage).forEach(function(x,i){
+      x=obj(x);var u=pick(x,"used","usedGB"),t=pick(x,"total","size","totalGB"),p=pick(x,"percent","pct","usage");
+      if(p==null&&u!=null&&t)p=u/t*100;
+      out.drives.push({n:str(x,"name","mount","letter","label","id")||("Drive "+(i+1)),p:p});
+    });
+    var f=d.fans;
+    if(f&&!Array.isArray(f)&&typeof f==="object")f=Object.keys(f).map(function(k){return {name:k,rpm:f[k]}});
+    arr(f).forEach(function(x,i){
+      if(typeof x==="number"||typeof x==="string"){out.fans.push({n:"Fan "+(i+1),r:num(x)});return}
+      x=obj(x);out.fans.push({n:str(x,"name","label")||("Fan "+(i+1)),r:pick(x,"rpm","speed","value")});
+    });
+    var g=d.game||d.currentGame;
+    if(typeof g==="string"&&g)out.game={n:g,t:out.gpuT,f:null};
+    else if(g&&typeof g==="object"){var nm=str(g,"name","title","game"),gt=pick(g,"gpuTemp","gpu_temp","temp");
+      if(nm)out.game={n:nm,t:gt!=null?gt:out.gpuT,f:pick(g,"fps","FPS")}}
+    return out;
+  }
+
+  function T(id,s){var e=$(id);if(e)e.textContent=s}
+  function pct(v){return v==null?"-":Math.round(v)+"%"}
+  function deg(v){return v==null?"-":Math.round(v)+" °C"}
+  function rate(v){return v==null?"-":(Math.round(v*10)/10)+" MB/s"}
+  function bar(id,p,bad){var e=$(id);if(!e)return;e.style.width=(p==null?0:Math.max(0,Math.min(100,p)))+"%";e.className="pm-fill"+(bad?" bad":"")}
+  function row(a,b){var l=document.createElement("div"),x=document.createElement("span"),y=document.createElement("b");
+    l.className="ln";x.textContent=a;y.textContent=b;l.appendChild(x);l.appendChild(y);return l}
+
+  function render(n){
+    var on=!!n;
+    $("off").hidden=on;$("live").hidden=!on;
+    T("pill",on?"Online":"Offline");$("pill").className="pill"+(on?" up":" dn");
+    T("sub",on?"Live stats":"PC offline · stats sharing is off");
+    if(!on)return;
+    var warns=[];
+    T("cpuL",pct(n.cpuL));bar("cpuB",n.cpuL,n.cpuT>=85);T("cpuT",deg(n.cpuT));
+    T("gpuL",pct(n.gpuL));bar("gpuB",n.gpuL,n.gpuT>=85);T("gpuT",deg(n.gpuT));
+    T("ramP",pct(n.ramP));bar("ramB",n.ramP,n.ramP>=90);
+    T("ramU",n.ramU!=null&&n.ramT?Math.round(n.ramU)+" / "+Math.round(n.ramT)+" GB":"-");
+    T("pow",n.pow==null?"-":Math.round(n.pow)+" W");T("netD",rate(n.netD));T("netU",rate(n.netU));
+    if(n.cpuT!=null&&n.cpuT>=85)warns.push("CPU at "+Math.round(n.cpuT)+" °C");
+    if(n.gpuT!=null&&n.gpuT>=85)warns.push("GPU at "+Math.round(n.gpuT)+" °C");
+    var dv=$("drives");dv.textContent="";
+    if(!n.drives.length)dv.appendChild(row("-",""));
+    n.drives.forEach(function(x){
+      var full=x.p!=null&&x.p>=90,r=document.createElement("div"),tr=document.createElement("div"),f=document.createElement("div");
+      tr.className="pm-track";f.className="pm-fill"+(full?" bad":"");f.style.width=(x.p==null?0:Math.min(100,x.p))+"%";tr.appendChild(f);
+      r.appendChild(row(x.n,pct(x.p)));r.appendChild(tr);dv.appendChild(r);
+      if(full)warns.push(x.n+" is "+Math.round(x.p)+"% full");
+    });
+    var fv=$("fans");fv.textContent="";
+    if(!n.fans.length)fv.appendChild(row("-",""));
+    n.fans.forEach(function(x){fv.appendChild(row(x.n,x.r==null?"-":Math.round(x.r)+" rpm"))});
+    var g=$("game");g.hidden=!n.game;
+    if(n.game){T("gName",n.game.n);T("gTemp",deg(n.game.t));T("gFps",n.game.f==null?"-":String(Math.round(n.game.f)))}
+    var w=$("warns");w.textContent="";
+    warns.forEach(function(s){var p=document.createElement("span");p.className="pill warn";p.textContent=s;w.appendChild(p)});
+  }
+
+  render(null); // skeleton first: offline state, dashes
+  function load(){
+    var c=typeof AbortController==="function"?new AbortController():null,t=setTimeout(function(){c&&c.abort()},2000);
+    fetch("../api/pc",c?{signal:c.signal,cache:"no-store"}:{cache:"no-store"})
+      .then(function(r){return r.text()})
+      .then(function(s){var j=null;try{j=JSON.parse(s)}catch(e){}render(normalize(j))})
+      .catch(function(){render(null)})
+      .then(function(){clearTimeout(t)});
+  }
+  load();
+})();
+</script>
+</body>
+</html>

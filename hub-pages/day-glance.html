@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Day at a glance</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="signature.css">
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden}
+.page{width:1280px;height:720px;padding:28px 36px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;color:var(--tx)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.card .num{font-size:34px}
+.bar{height:10px;border-radius:6px;background:var(--sf2);overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;width:0;background:var(--a);border-radius:6px}
+.left{font-size:13px;color:var(--mu)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;min-height:0}
+.row .card{justify-content:center}
+.row .card[hidden]{display:none}
+.big{font-size:56px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.times{display:flex;gap:40px;margin-top:6px}
+.times .num{font-size:40px}
+.times .rust{color:var(--a2)}
+#sun svg{width:100%;height:150px;margin-top:6px}
+#sun .hz{stroke:var(--bd-strong);stroke-width:1}
+</style></head>
+<body><div class="page">
+<div><h1 class="ttl">Day at a glance</h1><p class="sub" id="d">-</p></div>
+<div class="grid" id="bars"></div>
+<div class="row">
+ <div class="card sheet"><div class="lab">ISO week</div><div class="big" id="wk">-</div>
+  <div class="left" id="wkS">-</div>
+  <div class="lab" style="margin-top:14px">Quarter</div><div class="big" id="q">-</div><div class="left" id="qS">-</div></div>
+ <div class="card sheet" id="sun" hidden><div class="lab">Sun <span class="pill" id="sunP">-</span></div>
+  <div class="times"><div><div class="lab">Sunrise</div><div class="num" id="sr">-</div></div>
+  <div><div class="lab">Sunset</div><div class="num rust" id="ss">-</div></div>
+  <div><div class="lab">Daylight</div><div class="num" id="dl">-</div></div></div>
+  <svg viewBox="0 0 400 150" preserveAspectRatio="xMidYMid meet"><line class="hz" x1="10" y1="120" x2="390" y2="120"/><path class="ln" id="arc" d=""/><circle class="dot" id="sd" r="6" cx="-20" cy="-20"/></svg></div>
+</div></div>
+<script>
+(function(){
+"use strict";
+var rad=Math.PI/180,deg=180/Math.PI;
+function theme(){try{document.documentElement.dataset.theme=localStorage.hariTheme==="dark"?"dark":"light";}catch(e){document.documentElement.dataset.theme="light";}}
+theme();window.addEventListener("storage",theme);
+
+/* NOAA solar algorithm (sunrise/sunset at -0.833 deg).
+   Returns {rise,set} in minutes UTC from 0h UTC of the date, or {polar:"day"|"night"}. */
+function julian(y,m,d){var a=Math.floor((14-m)/12),yy=y+4800-a,mm=m+12*a-3;
+ return d+Math.floor((153*mm+2)/5)+365*yy+Math.floor(yy/4)-Math.floor(yy/100)+Math.floor(yy/400)-32045-0.5;}
+function calc(lat,lon,rise,jd){
+ var T=(jd-2451545)/36525;
+ var L0=(280.46646+T*(36000.76983+T*0.0003032))%360;
+ var M=357.52911+T*(35999.05029-0.0001537*T);
+ var e=0.016708634-T*(0.000042037+0.0000001267*T);
+ var C=Math.sin(M*rad)*(1.914602-T*(0.004817+0.000014*T))+Math.sin(2*M*rad)*(0.019993-0.000101*T)+Math.sin(3*M*rad)*0.000289;
+ var om=125.04-1934.136*T,lam=L0+C-0.00569-0.00478*Math.sin(om*rad);
+ var eps0=23+(26+(21.448-T*(46.815+T*(0.00059-T*0.001813)))/60)/60;
+ var eps=eps0+0.00256*Math.cos(om*rad);
+ var dec=Math.asin(Math.sin(eps*rad)*Math.sin(lam*rad));
+ var yv=Math.pow(Math.tan(eps*rad/2),2);
+ var eq=4*deg*(yv*Math.sin(2*L0*rad)-2*e*Math.sin(M*rad)+4*e*yv*Math.sin(M*rad)*Math.cos(2*L0*rad)-0.5*yv*yv*Math.sin(4*L0*rad)-1.25*e*e*Math.sin(2*M*rad));
+ var c=Math.cos(90.833*rad)/(Math.cos(lat*rad)*Math.cos(dec))-Math.tan(lat*rad)*Math.tan(dec);
+ if(c>1)return{polar:"night"};
+ if(c<-1)return{polar:"day"};
+ var ha=Math.acos(c);if(!rise)ha=-ha;
+ return{t:720-4*(lon+ha*deg)-eq};
+}
+function sunTimes(lat,lon,y,m,d){
+ var jd=julian(y,m,d),out={},k=["rise","set"];
+ for(var i=0;i<2;i++){
+  var rise=i===0,r=calc(lat,lon,rise,jd+(rise?0.25:0.75)-lon/360);
+  if(r.polar)return r;
+  r=calc(lat,lon,rise,jd+r.t/1440);
+  if(r.polar)return r;
+  out[k[i]]=r.t;
+ }
+ return out;
+}
+function hm(min){var t=((Math.round(min)%1440)+1440)%1440;return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");}
+
+/* Self-test (not run on load): call selfTest() from the console or node. */
+function selfTest(){
+ var res=[];
+ function chk(n,ok,info){res.push({name:n,ok:!!ok,info:info});}
+ var ny=sunTimes(40.71,-74.01,2026,6,21),sr=ny.rise-240,ss=ny.set-240; /* EDT = UTC-4 */
+ chk("NY sunrise ~05:25",Math.abs(sr-325)<=3,hm(sr));
+ chk("NY sunset ~20:31",Math.abs(ss-1231)<=3,hm(ss));
+ var a=sunTimes(78.22,15.65,2026,6,21);chk("Svalbard June polar day",a.polar==="day",a.polar||"normal");
+ var b=sunTimes(78.22,15.65,2026,12,21);chk("Svalbard Dec polar night",b.polar==="night",b.polar||"normal");
+ var c=sunTimes(-80,0,2026,12,21);chk("Antarctic Dec polar day",c.polar==="day",c.polar||"normal");
+ return{ok:res.every(function(r){return r.ok;}),results:res};
+}
+window.selfTest=selfTest;window.sunTimes=sunTimes;
+
+function $(id){return document.getElementById(id);}
+function T(id,s){var e=$(id);if(e)e.textContent=s;}
+function left(ms){
+ if(!isFinite(ms)||ms<0)return "-";
+ var m=Math.floor(ms/60000),d=Math.floor(m/1440),h=Math.floor((m%1440)/60),mi=m%60;
+ return d>=1?d+" d "+h+" h left":h+" h "+mi+" m left";
+}
+function isoWeek(dt){var d=new Date(Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate()));d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));
+ return Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);}
+
+function loc(){
+ try{
+  var o=JSON.parse(localStorage.hariLocation);
+  if(!o||o.lat===null||o.lon===null||o.lat===""||o.lon===""||typeof o.lat==="boolean"||typeof o.lon==="boolean")return null;
+  var la=Number(o.lat),lo=Number(o.lon);
+  if(isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180)return{lat:la,lon:lo};
+ }catch(e){}
+ return null;
+}
+
+function render(){
+ var now=new Date(),Y=now.getFullYear(),M=now.getMonth(),D=now.getDate();
+ var day0=new Date(Y,M,D),dow=(now.getDay()+6)%7,wk0=new Date(Y,M,D-dow);
+ var spans=[["Day",day0,new Date(Y,M,D+1)],["Week",wk0,new Date(Y,M,D-dow+7)],["Month",new Date(Y,M,1),new Date(Y,M+1,1)],["Year",new Date(Y,0,1),new Date(Y+1,0,1)]];
+ var box=$("bars");box.textContent="";
+ spans.forEach(function(s){
+  var p=(now-s[1])/(s[2]-s[1]),ok=isFinite(p);
+  var card=document.createElement("div");card.className="card";
+  var lab=document.createElement("div");lab.className="lab";lab.textContent=s[0];
+  var num=document.createElement("div");num.className="num";num.textContent=ok?Math.round(p*100)+"%":"-";
+  var bar=document.createElement("div");bar.className="bar";var i=document.createElement("i");
+  i.style.width=ok?Math.max(0,Math.min(100,p*100)).toFixed(1)+"%":"0";bar.appendChild(i);
+  var l=document.createElement("div");l.className="left";l.textContent=left(s[2]-now);
+  card.append(lab,num,bar,l);box.appendChild(card);
+ });
+ T("d",now.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"}));
+ var w=isoWeek(now);T("wk","W"+(isFinite(w)?w:"-"));
+ var f=function(d){return d.toLocaleDateString(undefined,{day:"numeric",month:"short"});};
+ T("wkS","Mon "+f(wk0)+" to Sun "+f(new Date(Y,M,D-dow+6)));
+ var qi=Math.floor(M/3),q0=new Date(Y,qi*3,1),q1=new Date(Y,qi*3+3,1);
+ var qd=Math.floor((day0-q0)/86400000)+1,qn=Math.round((q1-q0)/86400000);
+ T("q","Q"+(qi+1));T("qS","Day "+(isFinite(qd)?qd:"-")+" of "+(isFinite(qn)?qn:"-"));
+ sun(now,Y,M,D);
+}
+
+function sun(now,Y,M,D){
+ var card=$("sun"),l=loc(),r=null;
+ if(l){try{r=sunTimes(l.lat,l.lon,Y,M+1,D);}catch(e){}}
+ if(!r){card.hidden=true;return;}
+ card.hidden=false;
+ var arc=$("arc"),sd=$("sd"),curve="M10 120 Q200 -40 390 120";
+ if(r.polar){
+  var day=r.polar==="day";
+  T("sunP",day?"Polar day":"Polar night");T("sr","-");T("ss","-");T("dl",day?"24 h 0 m":"0 h 0 m");
+  arc.setAttribute("d",day?curve:"");sd.setAttribute("cx",-20);return;
+ }
+ var base=Date.UTC(Y,M,D),rd=new Date(base+r.rise*60000),st=new Date(base+r.set*60000);
+ var tf=function(d){return isFinite(d)?d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",hour12:false}):"-";};
+ T("sr",tf(rd));T("ss",tf(st));
+ var len=r.set-r.rise;if(len<0)len+=1440;
+ T("dl",isFinite(len)?Math.floor(len/60)+" h "+Math.round(len%60)+" m":"-");
+ T("sunP",now>=rd&&now<=st?"Sun is up":"Sun is down");
+ arc.setAttribute("d",curve);
+ var p=(now-rd)/(st-rd);
+ if(isFinite(p)&&p>=0&&p<=1){
+  var q=1-p;sd.setAttribute("cx",(q*q*10+2*p*q*200+p*p*390).toFixed(1));sd.setAttribute("cy",(q*q*120+2*p*q*-40+p*p*120).toFixed(1));
+ }else sd.setAttribute("cx",-20);
+}
+
+try{render();}catch(e){T("d","-");}
+setInterval(function(){try{render();}catch(e){}},30000);
+})();
+</script></body></html>
