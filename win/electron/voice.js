@@ -35,7 +35,7 @@ function createVoiceService({ appData, VoiceEngine, models, whisperAsset, platfo
     const pkg = path.join(voiceDir, 'package.json');
     if (!fs.existsSync(pkg)) fs.writeFileSync(pkg, JSON.stringify({ name: 'hariai-voice-modules', private: true, license: 'MIT' }));
     onProgress && onProgress({ part: 'kokoro', state: 'installing' });
-    await runNpm(['install', '--no-audit', '--no-fund', '--prefix', voiceDir, 'kokoro-js@1.2.1']);
+    await runNpm(['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', voiceDir, 'kokoro-js@1.2.1']);
     engine.o.kokoro = kokoroCfg();
     return kokoroInstalled();
   }

@@ -44,7 +44,7 @@ const scrub = (s) => String(s || '').split(os.userInfo().username).join('<user>'
 
 function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pcm, exec, send = () => {}, clipboard, openUrl = () => {},
   appVersion = '0.1.0', getUpdater = () => null, ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
-  pickPath = async () => null, voice = null, createBrain = (o) => getBrainSvc().createBrainServer(o), nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, applyTalkMode = () => {}, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
+  pickPath = async () => null, confirmImport = () => false, voice = null, createBrain = (o) => getBrainSvc().createBrainServer(o), nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, applyTalkMode = () => {}, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // Nearby share (LAN + Tailscale file send). Off until the user switches it on; every offer asks; the listener runs only while the app is open.
   nearby = nearby || createNearbyService({ userDataDir: dataDir, deviceName: 'HariAI' });
@@ -337,9 +337,9 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       pending: async () => modelMgr.pending(),
       uninstall: (id, o) => modelMgr.uninstall(String(id), { confirm: !!(o && o.confirm === true) }),
       /** A button press: the manager starts Ollama, waits out Game Mode, resumes missing bytes. Errors reach the window as progress events. */
-      async download(modelId) {
+      async download(modelId, o) {
         log(`download ${modelId}`);
-        try { await modelMgr.download(String(modelId)); } catch (e) { log(`download failed: ${e.message}`); }
+        try { await modelMgr.download(String(modelId), { allowUnverified: !!(o && o.allowUnverified === true) }); } catch (e) { log(`download failed: ${e.message}`); }
       },
       cancel: async (id) => modelMgr.cancel(id ? String(id) : undefined),
       onProgress: () => () => {}, // replaced by the preload bridge in the window
@@ -484,7 +484,12 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       async call(method, args = []) {
         if (!SETUP_METHODS.includes(method)) throw new Error('Unknown setup action.');
         const host = await getSetupHost();
-        const out = await host[method](...(Array.isArray(args) ? args : []));
+        let a = Array.isArray(args) ? args : [];
+        // L2: the renderer may not choose the profile the diff is computed against, the pair key, or the confirmation. Main supplies
+        // those: importBundle takes the bundle only, and the "are you sure" is a native dialog in main (default: deny).
+        if (method === 'importBundle') a = [a[0], { confirm: (changes) => { try { return confirmImport(changes) === true; } catch { return false; } } }];
+        else a = a.slice(0, 3);
+        const out = await host[method](...a);
         if (method === 'next' && out && out.ok && out.result && profileStore.reload()) {
           engine = null; hubClient = null;
           send('setup:changed', profile());

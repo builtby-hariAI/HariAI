@@ -35,7 +35,7 @@ function buildCatalog({ tiers = core.catalog.tiers, verification = loadVerificat
       rows.push({
         id: m.tag, name: `${t.params} ${t.label.replace(/\s*\(.*\)$/, '')}`, flavor, tier: t.id, params: t.params, blurb: t.label,
         sizeBytes: Math.round(SIZE_BYTES[String(t.params).toLowerCase()] || t.memGB * 0.6e9), minRamGb: t.memGB,
-        verified: v ? v.ok === true : false, verifiedAt: v ? v.at : null, recommended: recommendedIds.includes(m.tag),
+        verified: v ? v.ok === true : false, digest: v && v.ok === true && /^[0-9a-f]{64}$/.test(v.digest || '') ? v.digest : '', verifiedAt: v ? v.at : null, recommended: recommendedIds.includes(m.tag),
       });
     }
   }

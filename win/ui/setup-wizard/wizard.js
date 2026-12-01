@@ -126,8 +126,7 @@ export function mount(el, { api, onDone } = {}) {
         btn(tr('setup.ui.import.go'), async () => {
           let bundle;
           try { bundle = JSON.parse(imp.value); } catch { say(live, tr('setup.err.import_format')); return; }
-          const yes = typeof window !== 'undefined' && window.confirm ? (c) => window.confirm(tr('setup.ui.import.confirm', { what: c.join(', ') })) : () => false;
-          try { await S.importBundle(bundle, { confirm: yes }); } catch (e) { say(live, e.message); return; }
+          try { await S.importBundle(bundle); /* the confirmation dialog is shown by the main process, not here */ } catch (e) { say(live, e.message); return; }
           await render();
         }, true)));
       return wrap;

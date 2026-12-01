@@ -58,7 +58,7 @@ function buildRoutes(s) {
     'setup:applyFix': (...a) => s.setup.call('applyFix', a),
     'setup:exportBundle': (...a) => s.setup.call('exportBundle', a),
     'setup:importBundle': (...a) => s.setup.call('importBundle', a),
-    'ai:download': (id) => s.ai.download(id),
+    'ai:download': (id, o) => s.ai.download(id, o),
     'ai:cancel': (id) => s.ai.cancel(id),
     'ai:quickTest': (id) => s.ai.quickTest(id),
     'ai:voiceTest': () => s.ai.voiceTest(),

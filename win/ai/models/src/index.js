@@ -43,7 +43,7 @@ function createModelManager(cfg) {
       return recommendModel(h, { flavor, profile, rows: rows() });
     },
     /** Called from IPC, i.e. a button press, so it counts as a user action. */
-    download: (modelId) => dl.start(modelId, { userAction: true }),
+    download: (modelId, opts = {}) => dl.start(modelId, { userAction: true, allowUnverified: opts.allowUnverified === true }),
     cancel: (modelId, opts) => dl.cancel(modelId, opts),
     onProgress: (cb) => dl.onProgress(cb),
     /** Unfinished downloads from before a restart (state 'paused'); the UI offers Resume. */
