@@ -67,7 +67,7 @@ export function createAiPlugin({ api, openWizard, openNearby, openSetup }) {
       hk.addEventListener('change', async () => { const r = await save({ hotkey: hk.value.trim() }); });
       pane.append(h('label', { class: 'hu-field' }, h('span', {}, t('voice.hotkey')), hk), h('p', { class: 'hu-hint' }, t('voice.hotkey.hint')));
       const tm = h('select', { id: 'ai-talkmode', 'aria-label': t('voice.talkmode') });
-      for (const m of ['hold', 'tap']) tm.append(h('option', { value: m, selected: (S.talkMode || 'hold') === m }, t('voice.talkmode.' + m)));
+      for (const [m, key] of [['hold', 'voice.talkmode.hold'], ['tap', 'voice.talkmode.tap']]) tm.append(h('option', { value: m, selected: (S.talkMode || 'hold') === m }, t(key)));
       tm.addEventListener('change', () => save({ talkMode: tm.value }));
       pane.append(h('label', { class: 'hu-field' }, h('span', {}, t('voice.talkmode')), tm), h('p', { class: 'hu-hint' }, t('voice.talkmode.hint')));
       pane.append(toggle(t('voice.cues'), S.soundCues !== false, (v) => save({ soundCues: v }), t('voice.cues.hint')));
