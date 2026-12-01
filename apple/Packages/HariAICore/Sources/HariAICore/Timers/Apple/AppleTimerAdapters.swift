@@ -43,7 +43,9 @@ public final class AppleTimerAlarm: TimerAlarm, @unchecked Sendable {
             p.prepareToPlay()
             if !p.play() {
                 // The pinned device refused: fall back to the system default output so the alarm is never silent.
+                #if os(macOS)
                 p.currentDevice = nil
+                #endif
                 p.prepareToPlay(); _ = p.play()
             }
             player = p

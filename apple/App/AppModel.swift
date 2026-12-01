@@ -190,9 +190,7 @@ final class AppModel: ObservableObject {
     /// One spoken question: same brains and tools as the chat, answer returned as text for the speaker.
     private func askByVoice(_ text: String) async throws -> String {
         let system = PromptBuilder.system(settings: settings.values, memory: memory.promptSection())
-            + "
-
-This answer will be read aloud: keep it to one or two short sentences."
+            + "\n\nThis answer will be read aloud: keep it to one or two short sentences."
         let agent = AgentLoop(router: router, tools: toolRunner)
         var answer = ""
         for try await event in agent.run(system: system, history: [ChatMessage(role: .user, content: text)], tier: TierClassifier.tier(for: text)) {
