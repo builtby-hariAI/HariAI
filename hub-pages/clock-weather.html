@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Clock and weather</title>
+<script src="demo.js"></script>
 <script>
 document.documentElement.dataset.theme = localStorage.hariTheme==="dark"?"dark":"light";
 </script>
@@ -103,7 +104,7 @@ svg.wx{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;strok
       <div class="loc">
         <svg class="wx" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
         <span id="locName">No location set</span>
-        <button class="lnk" id="locChange" type="button" hidden>Change</button>
+        <button class="lnk" id="locChange" type="button" data-demo-hide hidden>Change</button>
       </div>
       <div><span id="upd">Weather –</span> <span class="state" id="wxState"></span></div>
     </div>
@@ -144,7 +145,7 @@ svg.wx{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;strok
       <span id="alertText"></span>
     </div>
 
-    <form class="citybox" id="cityBox" hidden autocomplete="off">
+    <form class="citybox" id="cityBox" data-demo-hide hidden autocomplete="off">
       <label for="cityIn" id="cityLab">City for weather</label>
       <input id="cityIn" type="text" placeholder="City name" maxlength="60" spellcheck="false">
       <button class="btn" type="submit">Set</button>
@@ -370,7 +371,7 @@ function stamp(){
   else $("upd").textContent="Weather "+DASH;
 }
 function refresh(force){
-  if(!loc||busy)return;
+  if(!loc||busy||window.hariDemo)return;
   if(!force&&wx&&Date.now()-wx.t<REFRESH)return;
   busy=true;
   var url="https://api.open-meteo.com/v1/forecast?latitude="+loc.lat+"&longitude="+loc.lon+
@@ -390,7 +391,17 @@ function refresh(force){
     stamp();$("wxState").textContent="unavailable";
   }).then(function(){busy=false});
 }
+function demoWx(){
+  var n=new Date(),p=function(v){return v<10?"0"+v:""+v},d=function(t){return t.getFullYear()+"-"+p(t.getMonth()+1)+"-"+p(t.getDate())};
+  var H={time:[],temperature_2m:[],precipitation_probability:[],weather_code:[],is_day:[]},D={time:[],weather_code:[],temperature_2m_max:[],temperature_2m_min:[],precipitation_probability_max:[]};
+  for(var i=0;i<72;i++){var t=new Date(n.getFullYear(),n.getMonth(),n.getDate(),i);H.time.push(d(t)+"T"+p(t.getHours())+":00");H.temperature_2m.push(Math.round(62+10*Math.sin((t.getHours()-9)/24*6.283)));H.precipitation_probability.push(10);H.weather_code.push(2);H.is_day.push(t.getHours()>=7&&t.getHours()<19?1:0)}
+  for(var j=0;j<4;j++){var u=new Date(n.getFullYear(),n.getMonth(),n.getDate()+j);D.time.push(d(u));D.weather_code.push(2);D.temperature_2m_max.push(72);D.temperature_2m_min.push(55);D.precipitation_probability_max.push(10)}
+  loc={lat:0,lon:0,name:demo.city};
+  wx={t:Date.now(),lat:0,lon:0,data:{current:{time:d(n)+"T"+p(n.getHours())+":00",temperature_2m:68,apparent_temperature:67,relative_humidity_2m:50,weather_code:2,wind_speed_10m:6,is_day:1},hourly:H,daily:D}};
+  showLoc();render(wx.data);stamp();
+}
 function loadState(){
+  if(window.hariDemo){demoWx();return}
   var l=readJSON("hariWxLoc");loc=validLoc(l)?l:null;
   var c=readJSON("hariWx");
   wx=(loc&&c&&c.data&&c.data.current&&c.lat===loc.lat&&c.lon===loc.lon&&isNum(c.t))?c:null;

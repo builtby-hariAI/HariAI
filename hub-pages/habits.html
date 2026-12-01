@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Habits</title>
+<script src="demo.js"></script>
 <script>
 /* Theme first, so the page never paints in the wrong mode. */
 (function(){try{document.documentElement.dataset.theme=localStorage.getItem("hariTheme")==="dark"?"dark":"light";}catch(e){document.documentElement.dataset.theme="light";}})();
@@ -97,7 +98,16 @@ html.mini .spark{height:30px;margin-top:0}
     try { dark = localStorage.getItem(THEME_KEY) === "dark"; } catch (e) {}
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }
+  function demoData(){
+    var d = {}, t = startOfDay(new Date());
+    for (var i = 0; i < 21; i++) {
+      var day = addDays(t, -i);
+      d[iso(day)] = { gym: isPlanned(day) && i > 0 && i % 7 !== 3, water: STEPS[(i * 3 + 2) % 5] };
+    }
+    return d;
+  }
   function load(){
+    if (window.hariDemo) return demoData();
     try {
       var raw = localStorage.getItem(KEY);
       var parsed = raw ? JSON.parse(raw) : {};
@@ -105,7 +115,7 @@ html.mini .spark{height:30px;margin-top:0}
     } catch (e) {}
     return {};
   }
-  function save(data){ try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
+  function save(data){ if (window.hariDemo) return; try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
   function entry(data, key){
     var e = data[key];
     return (e && typeof e === "object" && !Array.isArray(e)) ? e : {};

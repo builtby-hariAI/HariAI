@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Market clock</title>
+<script src="demo.js"></script>
 <link rel="stylesheet" href="signature.css">
 <link rel="stylesheet" href="signature-mini.css">
 <script>if(/[?&]mini=1/.test(location.search))document.documentElement.classList.add("mini")</script>
@@ -244,7 +245,7 @@ function render(){
   // Clocks
   set("et",((p.h+11)%12+1)+":"+pad(p.mi)+":"+pad(p.s)+"<small>"+(p.h<12?"AM":"PM")+" ET</small>");
   set("etDate",DATE_LONG.format(asDate(t)));
-  set("local","Your time: "+LOCAL_FMT.format(now)+" ("+LOCAL_ZONE+")");
+  set("local",window.hariDemo?"Your time: —":"Your time: "+LOCAL_FMT.format(now)+" ("+LOCAL_ZONE+")");
 
   // Header pills
   var pills="";

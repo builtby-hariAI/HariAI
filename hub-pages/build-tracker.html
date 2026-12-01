@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Build tracker</title>
+<script src="demo.js"></script>
 <link rel="stylesheet" href="signature.css">
 <link rel="stylesheet" href="signature-mini.css">
 <script>if(/[?&]mini=1/.test(location.search))document.documentElement.classList.add("mini")</script>
@@ -196,6 +197,14 @@
   }
 
   function load(){
+    if(window.hariDemo){
+      var now=Date.now(), k=["fix: ","feat: ","docs: ","test: ",""];
+      last=["Project A","Project B","Project C"].map(function(n,i){
+        var cs=[]; for(var j=0;j<5;j++) cs.push({sha:"",date:new Date(now-(i*2+j*3+1)*3600000).toISOString(),subject:k[(i+j)%5]+"Sample commit message"});
+        return {name:n,branch:"main",commits:cs};
+      });
+      last=clean(last); lastOk=now; render(last); status(true); return;
+    }
     var ctl=("AbortController" in window)?new AbortController():null;
     var timer=ctl?setTimeout(function(){ ctl.abort(); },8000):0;
     fetch("../api/build",{cache:"no-store",signal:ctl?ctl.signal:undefined})

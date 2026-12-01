@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mac mini detail</title>
+<script src="demo.js"></script>
 <link rel="stylesheet" href="signature.css">
 <link rel="stylesheet" href="signature-mini.css">
 <script>if(/[?&]mini=1/.test(location.search))document.documentElement.classList.add("mini")</script>
@@ -394,6 +395,7 @@
 
   var busy = false;
   function poll(){
+    if (window.hariDemo){ var dj = demo.mac(); pushHist(dj.data.cpu.load); render(dj.data); status(true); return; }
     if (busy) return; busy = true;
     var ctl = typeof AbortController === "function" ? new AbortController() : null;
     var timer = setTimeout(function(){ if (ctl) ctl.abort(); }, 2500);

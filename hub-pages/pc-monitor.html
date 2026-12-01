@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280">
 <title>PC Monitor</title>
+<script src="demo.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="signature.css">
@@ -52,7 +53,7 @@ html.mini #warns{margin-top:8px}
   </div>
 
   <div id="live" hidden>
-    <div class="card pm-banner" id="game" hidden>
+    <div class="card pm-banner" id="game" data-demo-hide hidden>
       <div class="lab">Now playing</div>
       <div class="ln"><span class="num" id="gName" style="font-size:28px">-</span>
         <span>GPU <b id="gTemp">-</b></span><span>FPS <b id="gFps">-</b></span></div>
@@ -173,6 +174,7 @@ html.mini #warns{margin-top:8px}
 
   render(null); // skeleton first: offline state, dashes
   function load(){
+    if(window.hariDemo){render(normalize(demo.pc()));return}
     var c=typeof AbortController==="function"?new AbortController():null,t=setTimeout(function(){c&&c.abort()},2000);
     fetch("../api/pc",c?{signal:c.signal,cache:"no-store"}:{cache:"no-store"})
       .then(function(r){return r.text()})

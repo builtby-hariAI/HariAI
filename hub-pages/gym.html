@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gym</title>
+<script src="demo.js"></script>
 <link rel="stylesheet" href="signature.css">
 <link rel="stylesheet" href="signature-mini.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,6 +100,12 @@ html.mini .sheet.two .ln:nth-child(n+6){display:none}
       ["Dead bug (each side)", "3 x 8-10"]
     ]}
   };
+
+  if (window.hariDemo) {
+    ["Mon", "Wed", "Fri"].forEach(function (k) {
+      TRAIN[k] = { name: "Sample workout", items: [["Sample exercise", "3 x 10"], ["Sample exercise", "3 x 10"], ["Sample exercise", "3 x 10"]] };
+    });
+  }
 
   var MOBILITY = [
     ["Cat-cow", "1 min"],
