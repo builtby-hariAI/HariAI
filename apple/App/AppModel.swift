@@ -58,7 +58,7 @@ final class AppModel: ObservableObject {
     private(set) var router = BrainRouter(brains: [:])
     private(set) var toolRunner: ToolRunner!
     private var sendTask: Task<Void, Never>?
-    private var confirmContinuation: CheckedContinuation<String?, Never>?
+    private var confirmContinuation: CheckedContinuation<Bool, Never>?
     private var codeContinuation: CheckedContinuation<String, Never>?
     private var approvalContinuation: CheckedContinuation<String?, Never>?
     private(set) var sync: SyncService?
@@ -92,7 +92,6 @@ final class AppModel: ObservableObject {
         notes = NotesStore(dir: p.notesDir)
         actionLog = ActionLog(url: p.actionsLog)
         secrets = KeychainSecretStore(service: ProcessInfo.processInfo.environment["HARIAI_KEYCHAIN_SERVICE"] ?? "com.builtbyhari.hariai")
-        widgets.onChange = { [weak self] list in Task { @MainActor in self?.cards = list } }
         #if os(macOS) || os(iOS)
         timers = TimerScheduler(alarm: AppleTimerAlarm(), notifier: UNTimerNotifier(),
                                 persistence: FileTimerPersistence(url: p.timersFile))
@@ -101,6 +100,7 @@ final class AppModel: ObservableObject {
         timers = TimerScheduler(alarm: NoTimerAlarm(), notifier: NoTimerNotifier(), persistence: FileTimerPersistence(url: p.timersFile))
         reminders = InMemoryReminderStore()
         #endif
+        widgets.onChange = { [weak self] list in Task { @MainActor in self?.cards = list } }
         rebuild()
         startTimersAndVoice()
         Task { await self.configureSync() }
@@ -316,8 +316,8 @@ final class AppModel: ObservableObject {
         confirmContinuation?.resume(returning: false)
         confirmContinuation = nil
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
-                if Task.isCancelled { cont.resume(returning: nil); return }
+            await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled { cont.resume(returning: false); return }
                 pendingConfirm = message
                 confirmContinuation = cont
             }
@@ -433,7 +433,7 @@ final class AppModel: ObservableObject {
             guard let self else { return HubHelloInfo() }
             let (on, svc) = await MainActor.run { (self.settings.values.devicesEnabled, self.sync) }
             guard on, let svc else { return HubHelloInfo(role: .standalone, name: await MainActor.run { self.settings.assistantName }) }
-            return HubHelloInfo(role: MacLive.helloRole(devicesEnabled: true, role: await svc.deviceRole), name: svc.store.selfName)
+            return HubHelloInfo(role: MacLive.helloRole(devicesEnabled: true, role: await svc.deviceRole), name: await svc.deviceName)
         }, audit: { [weak self] action, target, result, device in
             await MainActor.run { self?.actionLog.append(ActionRecord(action: action, target: device + ":" + target, brain: "hub", result: result)) }
         })
