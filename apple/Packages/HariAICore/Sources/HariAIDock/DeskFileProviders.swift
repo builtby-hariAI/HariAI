@@ -43,7 +43,7 @@ public enum DeskFiles {
 
     static func json(at url: URL) -> Any? {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
-              size.intValue <= maxFileBytes,
+              size.int64Value <= Int64(maxFileBytes),
               let data = try? Data(contentsOf: url), data.count <= maxFileBytes else { return nil }
         return try? JSONSerialization.jsonObject(with: data)
     }
