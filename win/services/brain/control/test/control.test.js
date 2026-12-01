@@ -27,22 +27,22 @@ function setup(over = {}) {
   const hc = createHubControl({ dataDir: dir, appOpen: () => st.open, gameMode: () => st.game, pcmanager, listApps: () => APPS,
     launch: async (f) => { st.launched.push(f); }, actionsLog: path.join(dir, 'actions.log'), now: () => clock,
     whois: async (ip) => st.nodes && st.nodes[ip] || null, bound: () => ['100.100.1.1'], modelName: () => 'mock', ...over });
-  const req = (method, p, { token, body, query, addr = '127.0.0.1' } = {}) => hc.handle({ method, path: p, query, remoteAddress: addr,
-    headers: token ? { authorization: `Bearer ${token}` } : {}, body: body === undefined ? Buffer.alloc(0) : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) });
+  const req = (method, p, { token, body, query, addr = '127.0.0.1', remoteAddress, headers = {} } = {}) => hc.handle({ method, path: p, query, remoteAddress: remoteAddress || addr,
+    headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? Buffer.alloc(0) : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) });
   // The phone side of commit-then-reveal. hubTypes: digits the hub person types (default = the SAS shown on the hub).
-  async function pairPhone({ addr = '127.0.0.1', name = 'iPhone', hubTypes, phoneTypes, open = true } = {}) {
+  async function pairPhone({ addr = '127.0.0.1', name = 'iPhone', hubTypes, phoneTypes, open = true, headers } = {}) {
     let shown = null;
     if (open) hc.openPairing({ onCode: (s) => { shown = s; }, approve: async (s) => (hubTypes === undefined ? s : hubTypes) });
     const eph = newEphemeral(); const nI = crypto.randomBytes(16);
-    const c = await req('POST', '/api/pair/commit', { body: { c: sha256(eph.pub, nI).toString('base64') }, addr });
+    const c = await req('POST', '/api/pair/commit', { body: { c: sha256(eph.pub, nI).toString('base64') }, addr, headers });
     if (c.status !== 200) return { c };
-    const r = await req('POST', '/api/pair/reveal', { body: { sid: c.json.sid, eph: eph.pub.toString('base64'), n: nI.toString('base64') }, addr });
+    const r = await req('POST', '/api/pair/reveal', { body: { sid: c.json.sid, eph: eph.pub.toString('base64'), n: nI.toString('base64') }, addr, headers });
     if (r.status !== 200) return { c, r };
     const ephR = Buffer.from(c.json.eph, 'base64'); const nR = Buffer.from(c.json.n, 'base64');
     const transcript = Buffer.concat([eph.pub, nI, ephR, nR]);
     const phoneSas = sasFromTranscript(transcript);
-    assert.equal(shown, phoneSas); // both screens show the same digits
-    const f = await req('POST', '/api/pair/confirm', { body: { sid: c.json.sid, code: phoneTypes === undefined ? shown : phoneTypes, name }, addr });
+    if (open) assert.equal(shown, phoneSas); // both screens show the same digits (a retry in an already open window shows them on the same screen)
+    const f = await req('POST', '/api/pair/confirm', { body: { sid: c.json.sid, code: phoneTypes === undefined ? (shown || phoneSas) : phoneTypes, name }, addr, headers });
     const token = hkdf(dh(eph.privateKey, ephR), transcript, Buffer.from('hariai-pairkey')).toString('base64url');
     return { c, r, f, token };
   }
@@ -67,9 +67,13 @@ test('pairing refusals: no window, one attempt per window, wrong digits, bad com
   let p = await t.pairPhone({ phoneTypes: '000000' });
   assert.equal(p.f.status, 403);
   assert.equal(t.hc.listDevices().length, 0);
-  // the window was used up by that attempt
+  // a failed try does not burn the window (L5): two more tries are allowed, then it is spent
+  p = await t.pairPhone({ open: false, phoneTypes: '000000' }); assert.equal(p.f.status, 403);
+  p = await t.pairPhone({ open: false, phoneTypes: '000000' }); assert.equal(p.f.status, 403);
+  t.tick(61000); // past the 10/min pairing rate limit, still inside the 2 minute window
   p = await t.pairPhone({ open: false });
-  assert.equal(p.c.status, 403);
+  assert.equal(p.c.status, 403, 'three tries spend the window');
+  t.tick(61000);
   p = await t.pairPhone({ hubTypes: '000000' });
   if (p.f.status === 200) assert.fail('hub person typed the wrong digits but pairing succeeded');
   assert.equal(t.hc.listDevices().length, 0);
@@ -252,4 +256,31 @@ test('over real HTTP on loopback via serve(): caps, 401, 413, game mode', async 
     assert.equal(big.status, 413);
     assert.equal((await fetch(base + '/other')).status, 404);
   } finally { srv.closeAllConnections(); await new Promise((ok) => srv.close(ok)); }
+});
+
+test('L3: PC Manager client reads the kit discovery file (pcmanager.json) first, then the legacy api.json', async () => {
+  const dir = tmp(); const tok = path.join(dir, 't'); fs.writeFileSync(tok, 'kit-token');
+  const kit = path.join(dir, 'pcmanager.json'); const legacy = path.join(dir, 'api.json');
+  fs.writeFileSync(legacy, JSON.stringify({ port: 1111, tokenPath: tok }));
+  const seen = []; const fetch = async (u) => { seen.push(u); return { ok: true, json: async () => ({ schema: 1 }) }; };
+  const c = createPcManagerClient({ discoveryPath: [kit, legacy], fetch });
+  await c.stats();
+  assert.equal(seen.at(-1), 'http://127.0.0.1:1111/v1/system_stats', 'no kit file yet: legacy');
+  fs.writeFileSync(kit, JSON.stringify({ port: 2222, tokenPath: tok }));
+  await c.stats();
+  assert.equal(seen.at(-1), 'http://127.0.0.1:2222/v1/system_stats', 'the kit file wins');
+  fs.writeFileSync(kit, JSON.stringify({ port: 2222, pid: 2147483000, tokenPath: tok }));
+  await c.stats();
+  assert.equal(seen.at(-1), 'http://127.0.0.1:1111/v1/system_stats', 'a stale kit file falls back to the legacy one');
+  assert.ok(require('../pcmanager').kitDiscoveryPath().endsWith(path.join('discovery', 'pcmanager.json')));
+});
+
+test('L4: control routes bind a device to its Tailscale login behind `tailscale serve`, and refuse the headers off loopback', async () => {
+  const t = setup(); const lg = (u) => ({ 'tailscale-user-login': u });
+  const r0 = await t.req('POST', '/api/pair/commit', { body: { c: Buffer.alloc(32).toString('base64') }, headers: lg('a@b.c'), remoteAddress: '100.64.0.7' });
+  assert.equal(r0.status, 403); assert.equal(r0.json.error, 'bad_identity');
+  const { token } = await t.pairPhone({ headers: lg('Owner@Example.com') });
+  assert.equal((await t.req('GET', '/api/caps', { token, headers: lg('owner@example.com') })).status, 200);
+  assert.equal((await t.req('GET', '/api/caps', { token, headers: lg('x@y.z') })).json.error, 'peer_mismatch');
+  assert.equal((await t.req('GET', '/api/caps', { token })).json.error, 'peer_mismatch');
 });

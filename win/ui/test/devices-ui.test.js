@@ -49,6 +49,7 @@ function fakeApi({ homeBrain = true } = {}) {
     { id: 'i1', source: 'control', name: 'Hari iPhone', kind: 'phone', pairedAt: NOW - 7e8, lastSeen: NOW - 3 * 3600000, statsFeed: null },
     { id: 'i2', source: 'control', name: 'Kitchen iPad', kind: 'ipad', pairedAt: NOW - 6e8, lastSeen: null, statsFeed: null },
   ];
+  let handoffOn = false;
   const api = {
     calls, emit: (s) => onState && onState(s),
     devices: {
@@ -56,6 +57,7 @@ function fakeApi({ homeBrain = true } = {}) {
       setHomeBrain: async (v) => { calls.push(['home', v]); return { running: v }; }, setLan: async () => ({}),
       unpair: async (id, source) => { calls.push(['unpair', id, source]); devices.splice(devices.findIndex((d) => d.id === id), 1); },
     },
+    handoff: { enabled: async () => handoffOn, setEnabled: async (v) => { calls.push(['handoff', v]); handoffOn = v; return v; } },
     pairing: {
       state: async () => ({ stage: 'idle' }), onState: (fn) => { onState = fn; return () => { onState = null; }; },
       host: async (k) => { calls.push(['host', k]); }, join: async (a, k) => { calls.push(['join', a, k]); }, confirm: async (d) => { calls.push(['confirm', d]); return { ok: true }; }, cancel: async () => { calls.push(['cancel']); },
@@ -176,4 +178,28 @@ test('plain words and style: no jargon on the page, no innerHTML, tokens and Int
   assert.ok(/"Inter"/.test(sig) && /26px 26px/.test(sig), 'Inter and the soft 26px grid come from the Hari Signature theme');
   const html = fs.readFileSync(path.join(ui, 'app.html'), 'utf8');
   assert.ok(html.indexOf('hari-signature.css') > 0 && html.includes('setup-wizard/wizard.css'));
+});
+
+test('Continue on another device: off by default, turning it on is one click, turning it off asks first and then clears this PC', async () => {
+  const { mountDevices } = await load();
+  const pane = new El('div'); const api = fakeApi();
+  mountDevices(pane, { api, openNearby() {}, openSetup() {} });
+  await settle();
+  const sw = () => pane.all((e) => e.tag === 'button' && e.attrs.role === 'switch' && /Continue on another device/.test(text(e.parent.children[0] || e.parent)))[0];
+  assert.ok(sw(), 'the switch is on the page');
+  assert.equal(sw().attrs['aria-checked'], 'false', 'off by default');
+  assert.deepEqual(api.calls, []);
+  await sw().fire('click'); await settle();
+  assert.deepEqual(api.calls, [['handoff', true]]);
+  assert.equal(sw().attrs['aria-checked'], 'true');
+  await sw().fire('click'); await settle();
+  assert.match(text(pane), /cleared from this PC/);
+  assert.deepEqual(api.calls, [['handoff', true]], 'asking is not turning it off');
+  await click(pane, 'Keep it on');
+  assert.equal(sw().attrs['aria-checked'], 'true');
+  assert.deepEqual(api.calls, [['handoff', true]]);
+  await sw().fire('click'); await settle();
+  await click(pane, 'Yes, turn off and clear');
+  assert.deepEqual(api.calls, [['handoff', true], ['handoff', false]]);
+  assert.equal(sw().attrs['aria-checked'], 'false');
 });

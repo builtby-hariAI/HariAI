@@ -250,7 +250,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         actionsLog: path.join(dataDir, 'actions.log'), appVersion, modelName: () => settings.get().aiModelId || null });
       brainServer = createBrain({ dataDir, model: brainModel(), gameMode: () => link.isOn(), appOpen: () => !closing, lanMode: s.lanMode, control: hubControl, log,
         hello: () => ({ role: profile().role === 'hub' ? 'hub' : (profile().role === 'connected' ? 'satellite' : 'standalone'),
-          name: (profile().device && profile().device.name) || '', fallbackName: os.hostname() || 'This PC',
+          name: (profile().device && profile().device.name) || '', fallbackName: 'HariAI hub', // not the host name: it often holds the owner's name and every tailnet peer can read this
           pairing: !!(hubControl && hubControl.pairing.isOpen) || ['waiting', 'show', 'confirm', 'checking'].includes(pairing.state().stage) }) });
     }
     try { await brainServer.start(); brainErr = ''; } catch (e) { brainErr = String(e.message || e); log('home brain: ' + brainErr); }
@@ -325,7 +325,12 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     /** Handoff (opt-in, off by default): one conversation shared with paired devices. The sync service is only touched once sync exists. */
     handoff: {
       enabled: async () => !!(syncExists() && getSync().handoff.enabled),
-      async setEnabled(on) { getSync().handoff.setEnabled(on === true); send('handoff:changed', {}); return getSync().handoff.enabled; },
+      // Turning it off wipes the shared conversation kept on this device (the UI asks first). The other devices keep their own copies.
+      async setEnabled(on) {
+        const h = getSync().handoff;
+        if (on !== true) { try { await h.wipe(); } catch (e) { log(`handoff wipe failed: ${e.message}`); } }
+        h.setEnabled(on === true); send('handoff:changed', {}); return h.enabled;
+      },
       continueList: async () => { try { return syncExists() && getSync().handoff.enabled ? await getSync().handoff.continueList() : []; } catch { return []; } },
       thread: async (id) => { try { return syncExists() && getSync().handoff.enabled ? await getSync().handoff.thread(String(id)) : null; } catch { return null; } },
     },
@@ -702,7 +707,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       await runtime.sleep();
     },
   };
-  return Object.assign(api, { _runtime: runtime, _settings: settings, _vault: vault, _sealer: sealer, _link: link, _timers: timers, getEngine });
+  return Object.assign(api, { _runtime: runtime, _settings: settings, _vault: vault, _sealer: sealer, _link: link, _timers: timers, _getSync: getSync, getEngine });
 }
 
 function createPlatformLazy() { return require('../ai/core/src/platform').createPlatform(); }

@@ -14,6 +14,7 @@ const ts = require('../../sync/tailscale');
 const { createLimiter } = require('../ratelimit');
 const { ControlDevices } = require('./devices');
 const { createPairing } = require('./pairing');
+const { serveIdentity } = require('../identity');
 const { createWhois } = require('./whois');
 const { createPcManagerClient } = require('./pcmanager');
 const { listInstalledApps, isDenied } = require('../../../ai/core/src/platform/apps');
@@ -78,7 +79,7 @@ function createHubControl(o) {
       limits: { chat_per_minute: 20, max_messages: 40, max_text: 8000 } };
   }
 
-  async function safePair(req, tailnetPeer) {
+  async function safePair(req, tailnetPeer, ident = {}) {
     const a = pairLimiter.take('all'); const b = pairLimiter.take(stripV6(req.remoteAddress));
     if (!a.ok || !b.ok) return err(429, 'rate_limited');
     const p = parse(req); if (p.e) return p.e;
@@ -104,7 +105,7 @@ function createHubControl(o) {
         }
         const token = await pairing.confirm(body.sid, body.code);
         if (!token) return err(403, 'bad_code');
-        return ok({ id: devices.addDerived(token, body.name, node) });
+        return ok({ id: devices.addDerived(token, body.name, node, ident.login) });
       }
       default: return err(404, 'not_found');
     }
@@ -161,11 +162,15 @@ function createHubControl(o) {
     if (!appOpen()) return err(503, 'app_closed');
     if (p === '/api/pair') return legacyCodePairing ? null : err(404, 'not_found'); // plain-code pairing only behind the flag
     const a = stripV6(req.remoteAddress);
+    // Tailscale-User-* headers are only believable from the local serve proxy (loopback); from anywhere else they are a forgery.
+    const ident = serveIdentity(req.headers, a);
+    if (ident.present && !ident.trusted) return err(403, 'bad_identity');
     const tailnetPeer = ts.isTailscaleIp(a) && !bound().map((x) => String(x).toLowerCase()).includes(a.toLowerCase());
-    if (p.startsWith('/api/pair/')) return req.method === 'POST' ? safePair(req, tailnetPeer) : err(404, 'not_found');
+    if (p.startsWith('/api/pair/')) return req.method === 'POST' ? safePair(req, tailnetPeer, ident) : err(404, 'not_found');
     const m = /^Bearer (.+)$/.exec((req.headers && req.headers.authorization) || '');
     const dev = m && devices.verify(m[1]);
     if (!dev) return err(401, 'not_paired');
+    if (dev.login && ident.login !== dev.login) return err(403, 'peer_mismatch'); // behind `tailscale serve` the token is not the only factor
     if (tailnetPeer && requirePeerIdentity) {
       const node = await whois(a);
       if (!node || !dev.node || dev.node !== node.id) return err(403, 'peer_mismatch');

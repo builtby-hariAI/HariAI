@@ -16,7 +16,7 @@ const CASES = {
   units: ['convert 5 km to miles', 'how many miles in 10 km', '72 f to c', 'convert 100 celsius to fahrenheit', 'how many cups in 2 liters', '5 kg in pounds', 'convert 12 inches to cm'],
   timer_set: ['set a timer for 10 minutes', 'timer 5 min', 'set a 20 minute timer', 'start a timer for 1 hour', 'remind me in 20 minutes to stretch', 'remind me to call mom in 2 hours', 'remind me at 5pm to take out the trash', 'set a timer for half an hour'],
   timer_list: ['list my timers', 'what timers do i have', 'show my reminders', 'do i have any timers'],
-  timer_cancel: ['cancel my timers', 'cancel all timers', 'stop the timer', 'cancel timer pasta'],
+  timer_cancel: ['cancel the timer', 'cancel my timers', 'cancel all timers', 'stop the timer', 'cancel timer pasta'],
   open_app: ['open spotify', 'launch notepad', 'please open discord', 'can you open calculator', 'start steam', 'open visual studio code'],
   open_site: ['open youtube', 'go to github.com', 'open google', 'take me to reddit', 'open https://example.com'],
   stats: ['how is my pc doing', 'cpu usage', "what's my gpu temperature", 'how much ram am i using', 'pc stats', 'how hot is my cpu', 'system status'],

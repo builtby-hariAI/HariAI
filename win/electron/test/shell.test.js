@@ -191,3 +191,33 @@ test('rc3 wiring: timers toast through the notifier, instant answers use the tim
   assert.deepEqual(await shell.handoff.continueList(), []);
   await shell.shutdown();
 });
+
+test('handoff switch: off wipes the shared conversation on this device; on keeps it', async () => {
+  const { shell } = make({});
+  await shell.handoff.setEnabled(true);
+  assert.equal(await shell.handoff.enabled(), true);
+  const h = shell._getSync(); h.enable();
+  await h.handoff.send('main', { role: 'user', text: 'remember the milk' });
+  assert.ok(await h.handoff.thread('main'));
+  await shell.handoff.setEnabled(true);
+  assert.ok(await h.handoff.thread('main'), 'turning it on again keeps the thread');
+  await shell.handoff.setEnabled(false);
+  assert.equal(await shell.handoff.enabled(), false);
+  const th = await h.handoff.thread('main');
+  assert.equal(th, null, 'the shared conversation is gone');
+  await shell.shutdown();
+});
+
+test('instant timers: "set a timer for 5 minutes", "list my timers" and "cancel the timer" are answered instantly, never by a brain', async () => {
+  let spawned = 0; let fetched = 0;
+  const { shell, chatEvents } = make({ timersNotifier: { notify() {}, playSound() {} }, spawn: () => { spawned++; throw new Error('no brain'); }, fetch: async () => { fetched++; throw new Error('no brain'); } });
+  const ask = async (id, text) => { await shell.chat.send({ id, text }); const done = chatEvents(id).find((e) => e.type === 'done'); assert.ok(done, `${text}: no answer`); assert.equal(done.via, 'instant', `${text}: not instant`); return done.text; };
+  assert.match(await ask('t1', 'set a timer for 5 minutes'), /5 minutes/);
+  assert.equal(shell._timers._state().timers.length, 1);
+  assert.match(await ask('t2', 'list my timers'), /5 minutes/);
+  assert.match(await ask('t3', 'cancel the timer'), /Cancelled 1/);
+  assert.equal(shell._timers._state().timers.length, 0);
+  assert.match(await ask('t4', 'list my timers'), /no timers/i);
+  assert.equal(spawned + fetched, 0, 'no brain was touched');
+  await shell.shutdown();
+});

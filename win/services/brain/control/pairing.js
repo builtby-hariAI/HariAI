@@ -9,18 +9,27 @@ const crypto = require('node:crypto');
 const { newEphemeral, dh, hkdf, sha256, safeEqual, sasFromTranscript } = require('../../sync/crypto');
 
 const TTL = 120000;
+const MAX_COMMITS = 3; // sessions per window: a failed attempt must not burn the owner's window
 const noSpace = (s) => String(s).replace(/\s+/g, '');
 
 function createPairing({ now = Date.now } = {}) {
   let win = null; const sessions = new Map();
+  const sweep = () => { for (const [k, v] of sessions) if (now() > v.expires) sessions.delete(k); };
+  const timer = setInterval(sweep, 60000); if (timer.unref) timer.unref();
   return {
     /** onCode(sas): show the digits on the hub. approve(sas) -> Promise<string|null>: the digits the hub person typed. */
     open({ onCode, approve, ttlMs = TTL }) { win = { onCode, approve, expires: now() + ttlMs }; },
     close() { win = null; sessions.clear(); },
+    /** Drops abandoned sessions (also runs every minute and on each commit). */
+    sweep,
+    get sessionCount() { return sessions.size; },
+    stop() { clearInterval(timer); },
     get isOpen() { return !!win && now() <= win.expires; },
     commit(c) {
-      if (!win || now() > win.expires || !Buffer.isBuffer(c) || c.length !== 32) { win = null; return null; }
-      const w = win; win = null; // one attempt per window
+      sweep();
+      if (!win || now() > win.expires || !Buffer.isBuffer(c) || c.length !== 32) { if (!win || now() > win.expires) win = null; return null; }
+      const w = win; w.commits = (w.commits || 0) + 1;
+      if (w.commits >= MAX_COMMITS) win = null; // the last allowed session
       const eph = newEphemeral(); const nR = crypto.randomBytes(16); const sid = crypto.randomBytes(8).toString('hex');
       sessions.set(sid, { commit: c, eph, nR, win: w, expires: now() + TTL, sas: null });
       return { sid, eph: eph.pub, n: nR };
@@ -44,6 +53,7 @@ function createPairing({ now = Date.now } = {}) {
       if (!safeEqual(Buffer.from(noSpace(typed)), Buffer.from(s.sas))) return null;
       let back; try { back = await s.win.approve(s.sas); } catch { return null; }
       if (typeof back !== 'string' || !safeEqual(Buffer.from(noSpace(back)), Buffer.from(s.sas))) return null;
+      if (win === s.win) win = null; // paired: the window is spent
       return hkdf(s.secret, s.transcript, Buffer.from('hariai-pairkey')).toString('base64url');
     },
   };

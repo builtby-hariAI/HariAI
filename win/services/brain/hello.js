@@ -9,6 +9,7 @@ const ts = require('../sync/tailscale');
 const PROTOCOL = [1, 2];
 const ROLES = ['hub', 'satellite', 'standalone'];
 const NAME_MAX = 40;
+const DEFAULT_NAME = 'HariAI hub'; // shown until the user sets a display name; never the host name (it often holds the owner's name)
 const HELLO_LIMIT = { max: 10, windowMs: 60000 }; // per peer address
 
 // Display name: user-set or hostname. Control characters out, trimmed, at most 40 characters.
@@ -77,4 +78,4 @@ async function probeAll(hosts, { parallel = 8, probe = probeHello, ...opts } = {
   return out;
 }
 
-module.exports = { PROTOCOL, ROLES, NAME_MAX, HELLO_LIMIT, cleanName, buildHello, parseHello, isTailnetAddress, addressAllowed, probeHello, probeAll, stripHost };
+module.exports = { DEFAULT_NAME, PROTOCOL, ROLES, NAME_MAX, HELLO_LIMIT, cleanName, buildHello, parseHello, isTailnetAddress, addressAllowed, probeHello, probeAll, stripHost };

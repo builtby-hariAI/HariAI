@@ -48,9 +48,10 @@ class DeviceStore {
   }
   // Commit-then-reveal pairing: the token was derived on both sides from the key exchange and never crossed the wire.
   // `node` = the Tailscale stable node id the device paired from (absent when it paired locally).
-  addDerived(token, name, node) {
+  // `login` = the Tailscale user behind a `tailscale serve` request (bound at pair time, checked on every call).
+  addDerived(token, name, node, login) {
     const id = crypto.randomBytes(8).toString('hex');
-    this.data.devices[id] = { id, name: cleanName(name), hash: sha(token), pairedAt: Date.now(), ...(node ? { node: String(node) } : {}) };
+    this.data.devices[id] = { id, name: cleanName(name), hash: sha(token), pairedAt: Date.now(), ...(node ? { node: String(node) } : {}), ...(login ? { login: String(login) } : {}) };
     this._save();
     return id;
   }
@@ -58,7 +59,7 @@ class DeviceStore {
     if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null;
     const h = Buffer.from(sha(token));
     for (const d of Object.values(this.data.devices)) {
-      if (crypto.timingSafeEqual(h, Buffer.from(d.hash))) { this._seen(d); return { id: d.id, name: d.name, node: d.node || null }; }
+      if (crypto.timingSafeEqual(h, Buffer.from(d.hash))) { this._seen(d); return { id: d.id, name: d.name, node: d.node || null, login: d.login || null }; }
     }
     return null;
   }

@@ -73,3 +73,19 @@ test('probe: times out on a silent peer', async () => {
   assert.equal(a, null); assert.ok(Date.now() - t0 < 1000);
   srv.closeAllConnections(); srv.close();
 });
+
+test('L1: the hello name is "HariAI hub" until the user sets one, never the host name', () => {
+  const hello = require('../hello');
+  assert.equal(hello.DEFAULT_NAME, 'HariAI hub');
+  assert.equal(hello.buildHello({ role: 'hub', name: '', fallbackName: hello.DEFAULT_NAME }).name, 'HariAI hub');
+  assert.equal(hello.buildHello({ role: 'hub', name: 'Study PC', fallbackName: hello.DEFAULT_NAME }).name, 'Study PC');
+  const shell = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', '..', 'electron', 'shell.js'), 'utf8');
+  assert.ok(/fallbackName: 'HariAI hub'/.test(shell) && !/fallbackName: os\.hostname/.test(shell));
+});
+
+test('L1: the rate limiter never holds more than 500 active keys', () => {
+  const { createLimiter } = require('../ratelimit');
+  const l = createLimiter({ max: 10, windowMs: 60000, now: () => 5000 });
+  for (let i = 0; i < 700; i++) assert.ok(l.take('peer' + i).ok);
+  assert.ok(l._size() <= 501);
+});

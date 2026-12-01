@@ -9,7 +9,7 @@ import { describe, needsDigits, groupDigits, lastSeen, kindKey, statsKey } from 
 const ERR = { tailscale_not_running: 'devices.err.tailscale', tailscale_unavailable: 'devices.err.tailscale', app_closed: 'devices.err.closed' };
 const errText = (e) => (ERR[e] ? t(ERR[e]) : e);
 
-/** mount(pane, {api, openNearby, openSetup}) -> cleanup. api.devices (status, setHomeBrain, setLan, unpair) and api.pairing (state, host, join, confirm, cancel, onState). */
+/** mount(pane, {api, openNearby, openSetup}) -> cleanup. api.handoff (enabled, setEnabled; optional), api.devices (status, setHomeBrain, setLan, unpair) and api.pairing (state, host, join, confirm, cancel, onState). */
 export function mountDevices(pane, { api, openNearby, openSetup }) {
   const live = liveRegion();
   const list = h('div', { class: 'dv-box' });
@@ -31,6 +31,8 @@ export function mountDevices(pane, { api, openNearby, openSetup }) {
       list.append(h('p', { class: 'hu-hint', role: 'status' }, st.running ? t('devices.running') : (st.error ? errText(st.error) : t('devices.notrunning'))));
       list.append(toggle(t('devices.lan'), !!st.lanMode, async (v) => { await api.devices.setLan(v); draw(); }, t('devices.lan.hint')));
     }
+    if (api.handoff) await drawHandoff();
+    if (dead) return;
     list.append(h('h3', { class: 'dv-h' }, t('devices.paired')));
     if (!st.devices.length) list.append(h('p', { class: 'hu-hint' }, t('devices.none')));
     else {
@@ -39,6 +41,29 @@ export function mountDevices(pane, { api, openNearby, openSetup }) {
       list.append(ul);
     }
     drawAdd();
+  }
+
+  // "Continue on another device": off by default. Turning it off clears the shared conversation kept on this PC, so it asks first (keep has the focus).
+  async function drawHandoff() {
+    let on = false;
+    try { on = !!(await api.handoff.enabled()); } catch { on = false; }
+    if (dead) return;
+    const sw = toggle(t('devices.handoff'), on, async (v) => {
+      if (v) {
+        try { await api.handoff.setEnabled(true); say(live, t('devices.handoff.on')); } catch (e) { say(live, e.message); }
+        draw();
+        return;
+      }
+      sw.querySelector('.dv-confirm')?.remove();
+      const keep = h('button', { class: 'hu-btn', type: 'button', onclick: () => draw() }, t('devices.handoff.keep'));
+      const yes = h('button', { class: 'hu-btn hu-ghost dv-danger', type: 'button', onclick: async () => {
+        try { await api.handoff.setEnabled(false); say(live, t('devices.handoff.off')); } catch (e) { say(live, e.message); }
+        draw();
+      } }, t('devices.handoff.yes'));
+      sw.append(h('div', { class: 'dv-confirm hu-hint', role: 'alert' }, t('devices.handoff.ask')), h('span', { class: 'dv-act' }, keep, yes));
+      keep.focus();
+    }, t('devices.handoff.hint'));
+    list.append(sw);
   }
 
   function row(d) {

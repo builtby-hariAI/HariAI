@@ -21,9 +21,11 @@ const { createLimiter } = require('./ratelimit');
 const { createCliWhois } = require('./whois');
 const sc = require('../sync/crypto');
 const hello = require('./hello');
+const { serveIdentity } = require('./identity');
 
 const DEFAULT_PORT = 47822;
 const MAX_BODY = 64 * 1024;
+const MAX_COMMITS = 3; // pairing sessions allowed per window
 const MAX_MESSAGES = 40;
 const MAX_TEXT = 8000;
 const PHONE_DIR = path.join(__dirname, '..', '..', 'phone');
@@ -102,10 +104,15 @@ function createBrainServer(opts) {
     const b = Buffer.from(v, 'base64');
     return b.length === len ? b : null;
   };
+  // A failed attempt must not burn the owner's window: up to MAX_COMMITS sessions per window; a successful pairing (or the expiry) closes it.
+  const sweepSessions = () => { for (const [k, v] of sessions) if (now() > v.expires) sessions.delete(k); };
+  const sweepTimer = setInterval(sweepSessions, 60000); if (sweepTimer.unref) sweepTimer.unref();
   function pairCommit(c) {
+    sweepSessions();
     const w = win;
     if (!w || now() > w.expires) { win = null; return null; }
-    win = null; // one attempt per window
+    w.commits = (w.commits || 0) + 1;
+    if (w.commits >= MAX_COMMITS) win = null; // the last allowed session
     const eph = sc.newEphemeral(); const nR = crypto.randomBytes(16); const sid = crypto.randomBytes(8).toString('hex');
     sessions.set(sid, { commit: c, eph, nR, w, expires: now() + 120000, sas: null });
     return { sid, eph: eph.pub.toString('base64'), n: nR.toString('base64') };
@@ -128,9 +135,10 @@ function createBrainServer(opts) {
     if (!s || now() > s.expires || !s.sas || !sc.safeEqual(digits(typed), Buffer.from(s.sas))) return null;
     let back; try { back = await s.w.approve(s.sas); } catch { return null; }
     if (back == null || !sc.safeEqual(digits(back), Buffer.from(s.sas))) return null;
+    if (win === s.w) win = null; // paired: the window is spent
     return sc.hkdf(s.secret, s.transcript, Buffer.from('hariai-pairkey')).toString('base64url');
   }
-  async function safePair(req, res, url, tailnetPeer) {
+  async function safePair(req, res, url, tailnetPeer, ident = {}) {
     const lim = pairLimiter.take('all');
     const lim2 = pairLimiter.take(stripV6(peerOf(req)));
     if (!lim.ok || !lim2.ok) return json(res, 429, { error: 'rate_limited' });
@@ -158,7 +166,7 @@ function createBrainServer(opts) {
         }
         const token = await pairConfirm(body.sid, body.code);
         if (!token) return json(res, 403, { error: 'bad_code' });
-        return json(res, 200, { id: devices.addDerived(token, body.name, node) });
+        return json(res, 200, { id: devices.addDerived(token, body.name, node, ident.login) });
       }
       default: return json(res, 404, { error: 'not_found' });
     }
@@ -242,10 +250,13 @@ function createBrainServer(opts) {
   async function api(req, res, url, tailnetPeer) {
     // Hub control answers caps/control/pair routes first. It still answers in Game Mode (the phone must be able to end it), so it runs before refusal().
     if (!appOpen()) return json(res, 503, { error: 'app_closed' });
+    // Tailscale-User-* headers are only believable from the local serve proxy (loopback); from anywhere else they are a forgery.
+    const ident = serveIdentity(req.headers, peerOf(req));
+    if (ident.present && !ident.trusted) return json(res, 403, { error: 'bad_identity' });
     if (control && await control.serve(req, res)) return;
     const r = refusal();
     if (r) return json(res, r[0], { error: r[1] });
-    if (req.method === 'POST' && url.pathname.startsWith('/api/pair/')) return safePair(req, res, url, tailnetPeer);
+    if (req.method === 'POST' && url.pathname.startsWith('/api/pair/')) return safePair(req, res, url, tailnetPeer, ident);
     if (url.pathname === '/api/pair' && req.method === 'POST') {
       if (!legacyCodePairing) return json(res, 404, { error: 'not_found' });
       // Behind `tailscale serve` every phone shares one source address, so pairing attempts are also counted globally.
@@ -260,6 +271,8 @@ function createBrainServer(opts) {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
     const dev = m && devices.verify(m[1]);
     if (!dev) return json(res, 401, { error: 'not_paired' });
+    // Behind `tailscale serve` the token is not the only factor: a device paired as a Tailscale user must keep coming as that user.
+    if (dev.login && ident.login !== dev.login) return json(res, 403, { error: 'peer_mismatch' });
     // A tailnet peer must be the Tailscale node the device paired from (a stolen token alone is not enough).
     if (tailnetPeer && requirePeerIdentity) {
       const who = await whois(stripV6(peerOf(req)));
@@ -340,6 +353,7 @@ function createBrainServer(opts) {
     return { hosts: bound, port: usePort };
   }
   async function stop() {
+    clearInterval(sweepTimer);
     cancelPairing();
     const all = servers.splice(0);
     bound = [];
