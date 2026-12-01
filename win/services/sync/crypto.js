@@ -38,8 +38,8 @@ const sha256 = (...parts) => {
 const safeEqual = (a, b) => a.length === b.length && crypto.timingSafeEqual(a, b);
 
 // 6-digit short authentication string, bound to the whole handshake transcript.
-function sasFromTranscript(transcript) {
-  const n = sha256(Buffer.from('hariai-sas'), transcript).readUInt32BE(0) % 1000000;
+function sasFromTranscript(transcript, version = 1) {
+  const n = sha256(Buffer.from(version >= 2 ? 'hariai-sas/2' : 'hariai-sas'), transcript).readUInt32BE(0) % 1000000;
   return String(n).padStart(6, '0');
 }
 
@@ -73,23 +73,55 @@ class SecureChannel {
 }
 
 // Length-prefixed frames over a net.Socket with a promise-based recv().
+// Receive limits: at most MAX_QUEUED frames (or MAX_QUEUED_BYTES) may wait unread; a peer that floods past them is dropped.
+const MAX_QUEUED = 256;
+const MAX_QUEUED_BYTES = 16 * 1024 * 1024;
+class ConnError extends Error {
+  constructor(code, message) { super(message || code); this.name = 'ConnError'; this.code = code; }
+}
+
 class Conn {
   constructor(sock) {
-    this.sock = sock; this.buf = Buffer.alloc(0); this.queue = []; this.waiters = []; this.closed = null;
-    sock.on('data', (d) => {
-      this.buf = Buffer.concat([this.buf, d]);
-      while (this.buf.length >= 4) {
-        const len = this.buf.readUInt32BE(0);
-        if (len > MAX_FRAME) return this._fail(new Error('frame too large'));
-        if (this.buf.length < 4 + len) break;
-        this._push(this.buf.subarray(4, 4 + len));
-        this.buf = this.buf.subarray(4 + len);
-      }
-    });
+    this.sock = sock; this.chunks = []; this.have = 0; this.queue = []; this.queuedBytes = 0; this.waiters = []; this.closed = null;
+    sock.on('data', (d) => this._onData(d));
     sock.on('error', (e) => this._fail(e));
     sock.on('close', () => this._fail(new Error('connection closed')));
   }
-  _push(f) { const w = this.waiters.shift(); if (w) { clearTimeout(w.t); w.resolve(f); } else this.queue.push(f); }
+  // Incoming bytes are kept as a list of chunks and only copied when a frame is complete (no repeated re-concatenation).
+  _take(n) {
+    const out = Buffer.allocUnsafe(n); let off = 0;
+    while (off < n) {
+      const c = this.chunks[0]; const k = Math.min(c.length, n - off);
+      c.copy(out, off, 0, k); off += k;
+      if (k === c.length) this.chunks.shift(); else this.chunks[0] = c.subarray(k);
+    }
+    this.have -= n;
+    return out;
+  }
+  _peekLen() {
+    if (this.chunks[0].length >= 4) return this.chunks[0].readUInt32BE(0);
+    const h = Buffer.alloc(4); let off = 0;
+    for (const c of this.chunks) { const k = Math.min(c.length, 4 - off); c.copy(h, off, 0, k); off += k; if (off === 4) break; }
+    return h.readUInt32BE(0);
+  }
+  _onData(d) {
+    if (this.closed) return;
+    this.chunks.push(d); this.have += d.length;
+    while (this.have >= 4) {
+      const len = this._peekLen();
+      if (len > MAX_FRAME) return this._fail(new ConnError('frame_too_large', 'frame too large'));
+      if (this.have < 4 + len) break;
+      this._take(4);
+      this._push(this._take(len));
+      if (this.closed) return;
+    }
+  }
+  _push(f) {
+    const w = this.waiters.shift();
+    if (w) { clearTimeout(w.t); w.resolve(f); return; }
+    this.queue.push(f); this.queuedBytes += f.length;
+    if (this.queue.length > MAX_QUEUED || this.queuedBytes > MAX_QUEUED_BYTES) { this.queue = []; this.queuedBytes = 0; this._fail(new ConnError('queue_overflow', 'receive queue overflow')); }
+  }
   _fail(e) {
     if (!this.closed) this.closed = e;
     for (const w of this.waiters.splice(0)) { clearTimeout(w.t); w.reject(this.closed); }
@@ -102,7 +134,7 @@ class Conn {
   }
   sendJSON(o) { return this.send(Buffer.from(JSON.stringify(o))); }
   recv(timeoutMs = 15000) {
-    if (this.queue.length) return Promise.resolve(this.queue.shift());
+    if (this.queue.length) { const f = this.queue.shift(); this.queuedBytes -= f.length; return Promise.resolve(f); }
     if (this.closed) return Promise.reject(this.closed);
     return new Promise((resolve, reject) => {
       const w = { resolve, reject, t: setTimeout(() => { this.waiters = this.waiters.filter((x) => x !== w); reject(new Error('timeout')); this.sock.destroy(); }, timeoutMs) };
@@ -119,4 +151,4 @@ function sessionKeys(secret, salt, info) {
   return { i2r: k.subarray(0, 32), r2i: k.subarray(32) };
 }
 
-module.exports = { PROTO, MAX_FRAME, newEphemeral, dh, hkdf, hmac, sha256, safeEqual, sasFromTranscript, SecureChannel, Conn, sessionKeys };
+module.exports = { PROTO, MAX_FRAME, newEphemeral, dh, hkdf, hmac, sha256, safeEqual, sasFromTranscript, SecureChannel, Conn, sessionKeys, ConnError, MAX_QUEUED, MAX_QUEUED_BYTES };

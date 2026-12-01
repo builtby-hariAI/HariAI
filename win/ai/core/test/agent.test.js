@@ -30,7 +30,7 @@ test('streams tokens, runs a tool, sends think:false and keep_alive', async () =
     assert.equal(mock.requests[0].think, false);
     assert.equal(mock.requests[0].keep_alive, '2m');
     assert.equal(mock.requests[0].stream, true);
-    assert.equal(mock.requests[0].tools.length, 10);
+    assert.equal(mock.requests[0].tools.length, 14);
     assert.match(mock.requests[0].messages[0].content, /Sam/);
     assert.equal(mock.requests[1].messages.at(-1).role, 'tool');
   } finally { t.cleanup(); await mock.close(); }

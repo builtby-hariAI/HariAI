@@ -1,0 +1,14 @@
+{
+  "orb.label": "Voice",
+  "orb.hint": "Hold to talk, or tap to start and tap to stop. Esc cancels.",
+  "orb.state.idle": "Ready",
+  "orb.state.listening": "Listening",
+  "orb.state.thinking": "Thinking",
+  "orb.state.speaking": "Speaking",
+  "orb.state.locked": "Paused for Game Mode",
+  "orb.error.STT_NOT_INSTALLED": "Speech recognition is not installed yet. Add it in Settings > Voice.",
+  "orb.error.GAME_MODE": "Voice is paused while Game Mode is on.",
+  "orb.error.MIC": "Could not open the microphone. Check Windows Settings > Privacy > Microphone.",
+  "orb.error.ERROR": "Voice hit a problem. Try again.",
+  "orb.heard.none": "Did not catch that."
+}

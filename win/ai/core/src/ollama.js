@@ -26,7 +26,7 @@ class OllamaBrain {
     this.name = 'local';
     this.origin = assertLocalHost(cfg.host || 'http://127.0.0.1:11434');
     this.model = cfg.model;
-    this.keepAlive = cfg.keepAlive ?? '5m';
+    this.keepAlive = cfg.keepAlive ?? '10m';
     this.options = cfg.options || {};
     this.fetch = cfg.fetch || globalThis.fetch;
   }

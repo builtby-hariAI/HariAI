@@ -1,0 +1,79 @@
+/* Built by Hari - MIT License */
+/* First run, settings, update badge, report. Built on theme/hari-signature.css (load that first). */
+.hu-root { font: 14px/1.5 var(--font); color: var(--tx); min-height: 100%; padding: 20px; }
+.hu-root h1 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 4px; }
+.hu-root h2 { font-size: 17px; font-weight: 600; margin: 0 0 6px; }
+.hu-root p { margin: 0 0 10px; }
+.hu-card { background: var(--sf); border: 1px solid var(--bd); border-radius: var(--r); padding: 20px; min-width: 0; }
+.hu-wrap { max-width: 640px; margin: 0 auto; }
+.hu-muted, .hu-hint { color: var(--mu); font-size: 13px; }
+.hu-label { font-weight: 600; }
+.hu-sr, .hu-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hu-pill { display: inline-block; font: 600 11px/1.5 var(--mono); padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--a) 16%, transparent); color: var(--tx); }
+
+/* Buttons match .btn / .btn2 from the theme. */
+.hu-btn { background: var(--a); color: var(--on); border: 0; border-radius: var(--br); padding: 8px 14px; min-height: 36px; font: 600 13px var(--font); cursor: pointer; box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--a) 60%, transparent); }
+.hu-btn.hu-ghost { background: transparent; color: var(--tx); border: 1px solid var(--bd-strong); box-shadow: none; }
+.hu-btn[disabled] { opacity: .5; cursor: not-allowed; }
+.hu-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.hu-actions.hu-end { justify-content: flex-end; }
+.hu-root :focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+
+.hu-field { display: block; margin: 10px 0; }
+.hu-field > span { display: block; font-weight: 600; margin-bottom: 4px; }
+.hu-root input[type=text], .hu-root select, .hu-root textarea { font: inherit; color: var(--tx); background: var(--sf2); border: 1px solid var(--bd-strong); border-radius: var(--br); padding: 8px 10px; width: 100%; }
+.hu-root textarea { font-family: var(--mono); font-size: 12.5px; min-height: 220px; resize: vertical; }
+
+.hu-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--bd); }
+.hu-row:first-child { border-top: 0; }
+.hu-row-text { min-width: 0; }
+.hu-switch { flex: none; width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--bd-strong); background: var(--sf2); position: relative; cursor: pointer; padding: 0; }
+.hu-switch .hu-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--mu); transition: transform .15s; }
+.hu-switch[aria-checked=true] { background: var(--a); border-color: var(--a); box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--a) 50%, transparent); }
+.hu-switch[aria-checked=true] .hu-knob { transform: translateX(20px); background: var(--on); }
+
+.hu-choice { border: 0; padding: 0; margin: 12px 0; min-width: 0; }
+.hu-choice legend { padding: 0; margin-bottom: 6px; }
+.hu-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--bd-strong); border-radius: var(--br); cursor: pointer; background: var(--sf); }
+.hu-opt:has(input:checked) { border-color: color-mix(in srgb, var(--a) 55%, var(--bd)); background: color-mix(in srgb, var(--a) 14%, var(--sf)); }
+.hu-opt:has(input:focus-visible) { outline: 2px solid var(--a); outline-offset: 2px; }
+.hu-opt input { margin-top: 4px; accent-color: var(--a); }
+.hu-opt > span { display: block; min-width: 0; }
+.hu-opt-l { display: block; font-weight: 600; }
+
+.hu-dots { display: flex; gap: 6px; margin-bottom: 14px; }
+.hu-dots i { width: 22px; height: 4px; border-radius: 2px; background: var(--bd); }
+.hu-dots i.on { background: var(--a); }
+.hu-list { padding-left: 20px; margin: 8px 0; }
+.hu-badge { display: inline-flex; align-items: center; gap: 6px; background: color-mix(in srgb, var(--a) 16%, transparent); color: var(--tx); border: 1px solid color-mix(in srgb, var(--a) 45%, transparent); padding: 4px 10px; border-radius: 999px; font: 600 12px var(--font); cursor: pointer; }
+.hu-badge.hu-paused { background: color-mix(in srgb, var(--a2) 20%, transparent); border-color: color-mix(in srgb, var(--a2) 45%, transparent); cursor: default; }
+.hu-ok { color: var(--up); } .hu-bad { color: var(--dn); }
+.hu-callout { border: 1px solid var(--bd); border-left: 4px solid var(--a2); border-radius: var(--br); padding: 12px 14px; background: var(--sf2); margin: 12px 0; }
+.hu-callout.hu-info { border-left-color: var(--a); }
+.hu-footer { text-align: center; margin-top: 14px; color: var(--mu); font-size: 12px; }
+
+/* Settings layout: sidebar tabs, top tabs when narrow */
+.hu-settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 20px; max-width: 880px; margin: 0 auto; }
+.hu-tabs { display: flex; flex-direction: column; gap: 4px; }
+.hu-tab { font: 500 14px var(--font); text-align: left; background: transparent; color: var(--mu); border: 0; border-radius: var(--br); padding: 8px 12px; cursor: pointer; min-height: 36px; }
+.hu-tab[aria-selected=true] { background: color-mix(in srgb, var(--a) 16%, var(--sf)); color: var(--tx); font-weight: 600; }
+.hu-tab:hover { color: var(--tx); }
+.hu-pane { outline: none; }
+.hu-ver { font: inherit; background: none; border: 0; padding: 0; color: inherit; cursor: default; }
+@media (max-width: 640px) {
+  .hu-root { padding: 12px; }
+  .hu-settings { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .hu-tabs { flex-direction: row; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: var(--bd-strong) transparent; }
+  .hu-tabwrap { position: relative; }
+  .hu-tabwrap::after { content: ""; position: absolute; top: 0; right: 0; bottom: 4px; width: 32px; pointer-events: none; background: linear-gradient(90deg, transparent, var(--bg)); transition: opacity .15s; }
+  .hu-tabwrap.hu-end::after { opacity: 0; }
+  .hu-tab { white-space: nowrap; }
+  .hu-row { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .hu-knob { transition: none; } }
+.hu-badge[hidden], .hu-root [hidden] { display: none !important; }
+
+/* Friendly error with a details toggle */
+.hu-err { margin: 8px 0; }
+.hu-err summary { cursor: pointer; color: var(--mu); font-size: 12px; margin-top: 4px; }
+.hu-err pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; padding: 8px; background: var(--sf2); border-radius: var(--br); font: 12px var(--mono); color: var(--tx); }

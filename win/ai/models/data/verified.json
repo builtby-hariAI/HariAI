@@ -1,0 +1,66 @@
+{
+  "checkedAt": "2026-12-01T01:10:37.853Z",
+  "method": "HTTP HEAD registry.ollama.ai manifests",
+  "tags": {
+    "qwen3:1.7b": {
+      "ok": true,
+      "status": 200,
+      "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+      "at": "2026-12-01T01:10:35.921Z"
+    },
+    "huihui_ai/qwen3-abliterated:1.7b": {
+      "ok": true,
+      "status": 200,
+      "digest": "6bd3771e56ee9b63548fed8e19b7a763fdcffaeae3fac9c219531b1382f5afaa",
+      "at": "2026-12-01T01:10:36.124Z"
+    },
+    "qwen3:4b": {
+      "ok": true,
+      "status": 200,
+      "digest": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7",
+      "at": "2026-12-01T01:10:36.315Z"
+    },
+    "huihui_ai/qwen3-abliterated:4b": {
+      "ok": true,
+      "status": 200,
+      "digest": "9d803f2de4330c06c844b9d00c1418c07cb7a87fe67b7e32294323b777487cde",
+      "at": "2026-12-01T01:10:36.533Z"
+    },
+    "qwen3:8b": {
+      "ok": true,
+      "status": 200,
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "at": "2026-12-01T01:10:36.757Z"
+    },
+    "huihui_ai/qwen3-abliterated:8b": {
+      "ok": true,
+      "status": 200,
+      "digest": "543f9deff86d8347fd96ea1f3e54e73861ea70d52def71d31ccaeaf013de6ba6",
+      "at": "2026-12-01T01:10:36.936Z"
+    },
+    "qwen3:14b": {
+      "ok": true,
+      "status": 200,
+      "digest": "bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8",
+      "at": "2026-12-01T01:10:37.146Z"
+    },
+    "huihui_ai/qwen3-abliterated:14b": {
+      "ok": true,
+      "status": 200,
+      "digest": "fa0eaa5098bc2a63a999917635534a3b0722c777346c81cc085fde4240b1e2cf",
+      "at": "2026-12-01T01:10:37.431Z"
+    },
+    "qwen3:32b": {
+      "ok": true,
+      "status": 200,
+      "digest": "030ee887880fc378860c2dd35101da424377520441ae4bfe7be6deff8ade7840",
+      "at": "2026-12-01T01:10:37.640Z"
+    },
+    "huihui_ai/qwen3-abliterated:32b": {
+      "ok": true,
+      "status": 200,
+      "digest": "61e1967d625cd6f0e759bbe46008e1fd1d9f232269622221f37a5708eb36aade",
+      "at": "2026-12-01T01:10:37.853Z"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "package": "@builtbyhari/setup",
+  "from": "hari-app-kit packages/setup (src only, plus its package.json)",
+  "branch": "feat/kit-rc2",
+  "commit": "8f96a1e02b",
+  "note": "Re-vendored from the final feat/kit-rc2 (8f96a1e): the kit now has the Game Mode localAiHeld rule and the import confirm gate; host.js no longer re-applies the import gate.",
+  "vendored": "2026-11-30",
+  "license": "MIT"
+}

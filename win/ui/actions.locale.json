@@ -1,0 +1,23 @@
+{
+  "actions.title": "What Hari did",
+  "actions.sub": "Your assistant's last 20 actions. Anything with an Undo button can be put back.",
+  "actions.refresh": "Refresh",
+  "actions.close": "Close",
+  "actions.empty": "Nothing yet. When the assistant does something for you, it shows up here.",
+  "actions.count": "{n} recent actions",
+  "actions.undo": "Undo",
+  "actions.undo.for": "Undo: {what}",
+  "actions.undo.ok": "Undone: {what}",
+  "actions.undo.fail": "Could not undo {what}: {why}",
+  "actions.status.dry": "Practice run",
+  "actions.status.denied": "Blocked",
+  "actions.status.failed": "Did not work",
+  "actions.status.undone": "Undone",
+  "actions.dry.label": "Practice mode",
+  "actions.dry.hint": "The assistant says what it would do, but changes nothing.",
+  "actions.dry.on": "Practice mode is on. Nothing will be changed.",
+  "actions.dry.off": "Practice mode is off.",
+  "actions.dry.banner": "Practice mode is on: actions are listed but nothing is changed.",
+  "actions.error.generic": "Something went wrong.",
+  "actions.error.load": "Could not load the list of actions."
+}

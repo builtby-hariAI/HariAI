@@ -39,12 +39,14 @@ function ensureToken(dataDir, { rotate = false } = {}) {
 }
 
 function createLocalApi(opts) {
-  const { dataDir, memoryPath, notesDir, getSystemStats, getGameMode,
-    port = 0, allowWrite = false, appVersion = '0.0.0' } = opts;
+  const { dataDir, memoryPath, notesDir, getSystemStats, getGameMode, onVoice, onAsk,
+    port = 0, allowWrite = false, appVersion = '0.0.0', discoveryFolder } = opts;
   if (!dataDir) throw new Error('dataDir is required');
   const { token, tokenPath } = ensureToken(dataDir);
   const tokenHash = crypto.createHash('sha256').update(token).digest();
   const discoveryPath = path.join(dataDir, 'local-api.json');
+  // Kit discovery (hari-app-kit local-api-base): other Hari apps find us by the name "hariai".
+  const kitDiscoveryPath = discoveryFolder ? path.join(discoveryFolder, 'hariai.json') : null;
   let server = null;
   let boundPort = null;
 
@@ -91,7 +93,29 @@ function createLocalApi(opts) {
 
     if (route === '/v1' || route === '/v1/') {
       return send(res, 200, { api: 'hariai-local', apiVersion: API_VERSION, appVersion, readOnly: !allowWrite,
-        endpoints: ['/v1/system_stats', '/v1/memory', '/v1/notes', '/v1/game_mode'] });
+        endpoints: ['/v1/system_stats', '/v1/memory', '/v1/notes', '/v1/game_mode', '/v1/voice', '/v1/ask'] });
+    }
+    if (route === '/v1/voice' || route === '/v1/ask') {
+      // Called by PC Manager. /v1/voice {active}: Game Mode stops voice. /v1/ask {question, health}: opens the HariAI window with the question prefilled (never a silent answer).
+      if (req.method !== 'POST') return err(res, 405, 'method_not_allowed');
+      if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) return err(res, 415, 'json_required');
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch (e) { return err(res, e.code === 413 ? 413 : 400, e.code === 413 ? 'body_too_large' : 'bad_json'); }
+      if (!body || typeof body !== 'object') return err(res, 400, 'bad_json');
+      if (route === '/v1/voice') {
+        if (typeof body.active !== 'boolean') return err(res, 400, 'active_required');
+        if (!onVoice) return err(res, 503, 'unavailable');
+        await onVoice(body.active);
+        return send(res, 200, { ok: true, active: body.active });
+      }
+      const question = typeof body.question === 'string' ? body.question.trim().slice(0, 2000) : '';
+      if (!question) return err(res, 400, 'question_required');
+      if (!onAsk) return err(res, 503, 'unavailable');
+      const health = body.health && typeof body.health === 'object' && !Array.isArray(body.health) ? body.health : null;
+      let healthText = '';
+      if (health) { try { healthText = JSON.stringify(health); } catch { healthText = ''; } if (healthText.length > 4000) healthText = ''; }
+      await onAsk({ question, health: healthText ? JSON.parse(healthText) : null });
+      return send(res, 202, { ok: true, opened: true });
     }
     if (route === '/v1/memory' && req.method === 'POST') {
       if (!allowWrite) return err(res, 403, 'read_only');
@@ -154,6 +178,12 @@ function createLocalApi(opts) {
           const disc = { apiVersion: API_VERSION, host: '127.0.0.1', port: boundPort, tokenPath, pid: process.pid };
           fs.writeFileSync(discoveryPath, JSON.stringify(disc, null, 2) + '\n');
           restrictToOwner(discoveryPath, false);
+          if (kitDiscoveryPath) {
+            try {
+              fs.mkdirSync(path.dirname(kitDiscoveryPath), { recursive: true });
+              fs.writeFileSync(kitDiscoveryPath, JSON.stringify({ app: 'hariai', appVersion, apiVersion: API_VERSION, host: '127.0.0.1', port: boundPort, tokenPath, pid: process.pid }, null, 2) + '\n');
+            } catch { /* discovery is a convenience; the legacy file above still works */ }
+          }
           resolve(boundPort);
         });
       });
@@ -161,6 +191,7 @@ function createLocalApi(opts) {
     stop() {
       return new Promise((resolve) => {
         try { fs.unlinkSync(discoveryPath); } catch { /* already gone */ }
+        if (kitDiscoveryPath) { try { fs.unlinkSync(kitDiscoveryPath); } catch { /* already gone */ } }
         if (!server) return resolve();
         server.closeAllConnections();
         server.close(() => resolve());

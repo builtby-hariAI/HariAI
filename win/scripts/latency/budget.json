@@ -1,0 +1,19 @@
+{
+  "_source": "SIRI-PLAN.md Gap A (latency budget). Numbers are milliseconds; compared against p95.",
+  "profiles": {
+    "local": {
+      "release_to_text": 500,
+      "request_to_first_token": 1000,
+      "brain_done_to_audio": 400,
+      "release_to_first_audio": 2000
+    },
+    "claude-cli": {
+      "release_to_text": 500,
+      "request_to_first_token": 3000,
+      "brain_done_to_audio": 400,
+      "release_to_first_audio": 4000
+    }
+  },
+  "instantAnswerMs": 300,
+  "maxFakeOverheadPerStageMs": 50
+}

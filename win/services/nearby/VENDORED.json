@@ -1,0 +1,12 @@
+{
+  "package": "@builtbyhari/nearby",
+  "from": "hari-app-kit packages/nearby",
+  "kitBranch": "main",
+  "commit": "65cfd4d",
+  "committed": true,
+  "vendored": "2026-11-30",
+  "files": "src/, test/*.js (fuzz/ left out), package.json, LICENSE (scripts/ and ui/ left out: HariAI has its own panel in win/ui/nearby.js)",
+  "lineEndings": "normalised to LF",
+  "localFixes": [],
+  "tag": "v0.3.0"
+}

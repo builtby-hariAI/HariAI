@@ -18,15 +18,17 @@ function device(name, { enabled = true, settings = {} } = {}) {
   const notesDir = path.join(dir, 'notes'); fs.mkdirSync(notesDir);
   const memoryPath = path.join(dir, 'memory.md');
   const state = { ...settings };
-  const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath, notesDir, host: '127.0.0.1', enabled,
+  const svc = createSyncService({ dataDir: path.join(dir, 'data'), deviceName: name, memoryPath, notesDir, host: '127.0.0.1', enabled, protocolVersion: 1,
     settings: { allowlist: ['theme', 'accent', 'apiToken'], get: () => state, apply: (p) => Object.assign(state, p) } });
   return { svc, dir, notesDir, memoryPath, state };
 }
-async function pair(A, B, { typed } = {}) {
+// Both people read the 6 digits off the OTHER device: B types what A shows, A types what B shows.
+async function pair(A, B, { typed, typedBack } = {}) {
   await A.svc.start();
   let setCode; const codeP = new Promise((r) => (setCode = r));
-  A.svc.openPairing({ onCode: setCode, approve: async () => true });
-  const res = await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, promptCode: async () => typed || (await codeP) });
+  let setInit; const initP = new Promise((r) => (setInit = r));
+  A.svc.openPairing({ onCode: setCode, approve: async () => (typedBack !== undefined ? typedBack : await initP), peerRole: 'satellite' });
+  const res = await B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, onCode: setInit, promptCode: async () => typed || (await codeP), peerRole: 'hub' });
   return res;
 }
 const write = (d, rel, text, mtimeMs) => {
@@ -100,12 +102,34 @@ test('wrong 6-digit code aborts pairing and nothing is stored', async () => {
   } finally { await A.svc.stop(); await B.svc.stop(); }
 });
 
+test('responder must verify the code: approving by device name alone (true) never pairs, a wrong code never pairs', async () => {
+  for (const typedBack of [true, '000000', undefined]) {
+    const A = device('A'); const B = device('B');
+    try {
+      await A.svc.start();
+      let setCode; const codeP = new Promise((r) => (setCode = r));
+      A.svc.openPairing({ onCode: setCode, approve: async ({ peerName, sas }) => { assert.equal(sas, undefined, 'the responder is not handed the code to echo back'); assert.ok(peerName); return typedBack; } });
+      await assert.rejects(B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, promptCode: () => codeP }));
+      assert.equal(A.svc.listPeers().length + B.svc.listPeers().length, 0, String(typedBack));
+    } finally { await A.svc.stop(); await B.svc.stop(); }
+  }
+});
+
+test('LAN transport binds the private LAN address only, never a wildcard', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-sync-lan-'));
+  const mk = (lanIps) => createSyncService({ dataDir: path.join(dir, 'd'), deviceName: 'L', memoryPath: path.join(dir, 'm.md'), notesDir: dir, transport: 'lan', enabled: true, lanIps, settings: { allowlist: [], get: () => ({}), apply: () => {} } });
+  const svc = mk(() => ['127.0.0.1']);
+  await svc.start();
+  try { assert.equal(svc._address().address, '127.0.0.1'); assert.notEqual(svc._address().address, '0.0.0.0'); } finally { await svc.stop(); }
+  await assert.rejects(mk(() => []).start(), /no_lan_address/);
+});
+
 test('pairing window allows one attempt and declines are honoured', async () => {
   const A = device('A'); const B = device('B');
   try {
     await A.svc.start();
     let setCode; const codeP = new Promise((r) => (setCode = r));
-    A.svc.openPairing({ onCode: setCode, approve: async () => false });
+    A.svc.openPairing({ onCode: setCode, approve: async () => '' });
     await assert.rejects(B.svc.pairWith({ host: '127.0.0.1', port: A.svc.port, promptCode: () => codeP }));
     assert.equal(A.svc.listPeers().length, 0);
     // window is now closed: a second try gets dropped
@@ -201,8 +225,8 @@ test('notes: planWants and path safety', () => {
 
 test('a malicious peer cannot write outside the notes folder or push a mismatching hash', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-n-'));
-  assert.equal(notesSync.applyFile(dir, '../x.md', Buffer.from('x'), { h: notesSync.sha(Buffer.from('x')), m: 1 }, {}, {}, {}), 'rejected');
-  assert.equal(notesSync.applyFile(dir, 'x.md', Buffer.from('x'), { h: 'f'.repeat(64), m: 1 }, {}, {}, {}), 'rejected');
+  assert.throws(() => notesSync.applyFile(dir, '../x.md', Buffer.from('x'), { h: notesSync.sha(Buffer.from('x')), m: 1 }, {}, {}, {}), { name: 'NoteSyncError', code: 'unsafe_path' });
+  assert.throws(() => notesSync.applyFile(dir, 'x.md', Buffer.from('x'), { h: 'f'.repeat(64), m: 1 }, {}, {}, {}), { name: 'NoteSyncError', code: 'hash_mismatch' });
   assert.deepEqual(fs.readdirSync(dir), []);
 });
 
@@ -233,4 +257,57 @@ test('discovery beacon round-trips and rejects junk', async () => {
   const found = await scanning;
   assert.equal(found.length, 1);
   assert.equal(found[0].port, 4321);
+});
+
+test('applyFile/applyFileV2 throw typed errors; cleanManifest does no coercion', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-ns-'));
+  const x = Buffer.from('x'); const h = notesSync.sha(x);
+  assert.throws(() => notesSync.applyFile(dir, 'x.md', Buffer.alloc(2 * 1024 * 1024 + 1), { h, m: 1 }, {}, {}, {}), { code: 'too_large' });
+  assert.throws(() => notesSync.applyFileV2(dir, 'CON.md', x, { h, m: 1, vv: {} }, {}, {}, new notesSync.NoteVersions(path.join(dir, 'v.json'))), { code: 'unsafe_path' });
+  const ok = { h, m: 5, s: 1 };
+  assert.deepEqual(Object.keys(notesSync.cleanManifest({ 'a.md': ok })), ['a.md']);
+  for (const bad of [{ ...ok, m: '5' }, { ...ok, s: '1' }, { ...ok, h: 5 }, { ...ok, m: null }, { ...ok, s: null }, { ...ok, h: [h] }, null, 'x']) {
+    assert.deepEqual(notesSync.cleanManifest({ 'a.md': bad }), {}, JSON.stringify(bad));
+  }
+});
+
+test('path safety: device names, streams, control chars, trailing dots and spaces are refused everywhere', () => {
+  const { safeRelPath } = require('../../local-api/notes');
+  const { isSafeSegment } = require('../../local-api/safe-name');
+  const { filterOut } = require('../settings-sync');
+  const { mergeMemory } = require('../memory-merge');
+  for (const bad of ['CON.md', 'nul.txt', 'a/Aux.md', 'COM1.md', 'lpt9.txt', 'com3.tar.md', 'a:b.md', 'a.md:stream', 'a\x01b.md', 'a\x7fb.md', 'a.md.', 'a .md ', 'dir /x.md', 'x.md ', 'a?b.md']) {
+    assert.equal(safeRelPath(bad), null, JSON.stringify(bad));
+  }
+  for (const good of ['notes/console.md', 'communist.md', 'com10.md', 'a b.md', 'lpt.txt']) assert.equal(safeRelPath(good), good);
+  assert.equal(isSafeSegment('NUL'), false);
+  assert.deepEqual(Object.keys(filterOut({ theme: { value: 1, updatedAt: 1 }, 'con': { value: 1, updatedAt: 1 } }, ['theme', 'con'])), ['theme']);
+  const nl = String.fromCharCode(10);
+  const m = mergeMemory(`- ok fact (source: owner, date: 2026-01-01)${nl}`, `- bad\x00fact (source: owner, date: 2026-01-02)${nl}`);
+  assert.ok(m.includes('ok fact') && !m.includes('bad'));
+});
+
+test('Conn: frames split across chunks reassemble; a flood past the queue cap drops the connection with a typed error', async () => {
+  const { EventEmitter } = require('node:events');
+  const mk = () => { const s = new EventEmitter(); s.destroyed = false; s.destroy = () => { s.destroyed = true; }; return s; };
+  const frame = (b) => { const h = Buffer.alloc(4); h.writeUInt32BE(b.length); return Buffer.concat([h, b]); };
+  const s1 = mk(); const c1 = new C.Conn(s1);
+  const all = Buffer.concat([frame(Buffer.from('hello')), frame(Buffer.alloc(0)), frame(Buffer.from('world!'))]);
+  for (let i = 0; i < all.length; i++) s1.emit('data', all.subarray(i, i + 1)); // one byte at a time, header split too
+  assert.equal((await c1.recv()).toString(), 'hello');
+  assert.equal((await c1.recv()).length, 0);
+  assert.equal((await c1.recv()).toString(), 'world!');
+  assert.equal(c1.have, 0);
+  const s2 = mk(); const c2 = new C.Conn(s2);
+  s2.emit('data', Buffer.concat(Array.from({ length: C.MAX_QUEUED + 1 }, () => frame(Buffer.from('x')))));
+  assert.equal(s2.destroyed, true);
+  await assert.rejects(c2.recv(50), { name: 'ConnError', code: 'queue_overflow' });
+  const s3 = mk(); const c3 = new C.Conn(s3); // a byte-size flood too
+  const big = frame(Buffer.alloc(C.MAX_FRAME));
+  for (let i = 0; i < 5 && !s3.destroyed; i++) s3.emit('data', big);
+  assert.equal(s3.destroyed, true);
+  await assert.rejects(c3.recv(50), { code: 'queue_overflow' });
+  const s4 = mk(); const c4 = new C.Conn(s4); const hdr = Buffer.alloc(4); hdr.writeUInt32BE(C.MAX_FRAME + 1);
+  s4.emit('data', hdr);
+  await assert.rejects(c4.recv(50), { code: 'frame_too_large' });
 });

@@ -1,0 +1,90 @@
+{
+  "spec": 1,
+  "cases": [
+    {
+      "name": "no tombstones",
+      "local": "# notes header\n- likes tea (source: owner, date: 2026-11-01)\n- Walks daily (source: local, date: 2026-11-05)\n- same fact (source: claude, date: 2026-11-10)\n",
+      "remote": "- Likes  TEA (source: claude, date: 2026-11-20)\n- Same fact (source: owner, date: 2026-11-10)\n- new one (source: local, date: 2026-11-21)\n- gone (source: owner, date: 2026-10-01)\n",
+      "tombs": {},
+      "expect": {
+        "text": "# notes header\n\n- new one (source: local, date: 2026-11-21)\n- Likes  TEA (source: claude, date: 2026-11-20)\n- Same fact (source: owner, date: 2026-11-10)\n- Walks daily (source: local, date: 2026-11-05)\n- gone (source: owner, date: 2026-10-01)\n",
+        "removed": [],
+        "revived": []
+      }
+    },
+    {
+      "name": "active tombstone removes a fact dated on or before the delete day",
+      "local": "# notes header\n- likes tea (source: owner, date: 2026-11-01)\n- Walks daily (source: local, date: 2026-11-05)\n- same fact (source: claude, date: 2026-11-10)\n",
+      "remote": "- Likes  TEA (source: claude, date: 2026-11-20)\n- Same fact (source: owner, date: 2026-11-10)\n- new one (source: local, date: 2026-11-21)\n- gone (source: owner, date: 2026-10-01)\n",
+      "tombs": {
+        "likes tea": {
+          "d": 1795608000000,
+          "r": 0
+        },
+        "gone": {
+          "d": 1790841600000,
+          "r": 0
+        }
+      },
+      "expect": {
+        "text": "# notes header\n\n- new one (source: local, date: 2026-11-21)\n- Same fact (source: owner, date: 2026-11-10)\n- Walks daily (source: local, date: 2026-11-05)\n",
+        "removed": [
+          "likes tea",
+          "gone"
+        ],
+        "revived": []
+      }
+    },
+    {
+      "name": "a later-dated re-add wins and is reported as revived",
+      "local": "# notes header\n- likes tea (source: owner, date: 2026-11-01)\n- Walks daily (source: local, date: 2026-11-05)\n- same fact (source: claude, date: 2026-11-10)\n",
+      "remote": "- Likes  TEA (source: claude, date: 2026-11-20)\n- Same fact (source: owner, date: 2026-11-10)\n- new one (source: local, date: 2026-11-21)\n- gone (source: owner, date: 2026-10-01)\n",
+      "tombs": {
+        "new one": {
+          "d": 1794312000000,
+          "r": 0
+        }
+      },
+      "expect": {
+        "text": "# notes header\n\n- new one (source: local, date: 2026-11-21)\n- Likes  TEA (source: claude, date: 2026-11-20)\n- Same fact (source: owner, date: 2026-11-10)\n- Walks daily (source: local, date: 2026-11-05)\n- gone (source: owner, date: 2026-10-01)\n",
+        "removed": [],
+        "revived": [
+          "new one"
+        ]
+      }
+    },
+    {
+      "name": "a revoked tombstone (r >= d) does nothing",
+      "local": "# notes header\n- likes tea (source: owner, date: 2026-11-01)\n- Walks daily (source: local, date: 2026-11-05)\n- same fact (source: claude, date: 2026-11-10)\n",
+      "remote": "- Likes  TEA (source: claude, date: 2026-11-20)\n- Same fact (source: owner, date: 2026-11-10)\n- new one (source: local, date: 2026-11-21)\n- gone (source: owner, date: 2026-10-01)\n",
+      "tombs": {
+        "likes tea": {
+          "d": 1795608000000,
+          "r": 1795694400000
+        }
+      },
+      "expect": {
+        "text": "# notes header\n\n- new one (source: local, date: 2026-11-21)\n- Likes  TEA (source: claude, date: 2026-11-20)\n- Same fact (source: owner, date: 2026-11-10)\n- Walks daily (source: local, date: 2026-11-05)\n- gone (source: owner, date: 2026-10-01)\n",
+        "removed": [],
+        "revived": []
+      }
+    },
+    {
+      "name": "fact keys",
+      "keys": [
+        {
+          "fact": " Likes   TEA ",
+          "key": "likes tea"
+        },
+        {
+          "fact": "a\tb",
+          "key": "a b"
+        },
+        {
+          "fact": "ÄB",
+          "key": "äb"
+        }
+      ]
+    }
+  ]
+}

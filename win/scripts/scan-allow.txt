@@ -1,0 +1,5 @@
+# Built by Hari - MIT License
+# Files the scan skips because they contain DELIBERATE fake secrets (test data for redaction/auth tests). One path per line, relative to win/, '/' separators.
+ai/persona/test/redact-security.test.js
+services/brain/control/test/control.test.js
+services/setup-host/test/host.test.js
