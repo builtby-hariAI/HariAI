@@ -182,6 +182,8 @@ public struct FreeModeFinishSection: Equatable, Sendable {
     public var rows: [FreeModeRow]
     public var totalCount: Int
     public var emptyText: String?        // set when rows is empty, never blank
+    /// "3 more" when some open tasks don't fit, else nil.
+    public var moreText: String? { totalCount > rows.count ? "\(totalCount - rows.count) more" : nil }
 }
 public struct FreeModeIdeasSection: Equatable, Sendable {
     public var title: String
@@ -244,19 +246,22 @@ public enum FreeModeModel {
         return FreeModeIdeasSection(title: FreeModeStrings.ideasTitle, rows: Array(rows), emptyText: empty)
     }
 
+    /// Gym items and food lines shown at most, so the card fits the 720p dock.
+    public static let maxListLines = 5
+
     static func gymFood(_ now: Date, _ s: FreeModeSources) -> FreeModeGymFoodSection {
         let headline: String, items: [String], rest: Bool
         if let p = s.gym?.gymPlan(on: now) {
             rest = !p.isTrainingDay
             headline = p.title.isEmpty ? (rest ? FreeModeStrings.restDay : FreeModeStrings.noPlan) : p.title
-            items = p.items
+            items = Array(p.items.prefix(maxListLines))
         } else {
             rest = false
             headline = s.gym == nil ? FreeModeStrings.notConnected : FreeModeStrings.noPlan
             items = []
         }
         var foodLines = [s.food == nil ? FreeModeStrings.notConnected : FreeModeStrings.dash]
-        if let f = s.food?.foodToday(on: now), !f.isEmpty { foodLines = f }
+        if let f = s.food?.foodToday(on: now), !f.isEmpty { foodLines = Array(f.prefix(maxListLines)) }
         return FreeModeGymFoodSection(title: FreeModeStrings.gymFoodTitle, gymHeadline: headline, gymItems: items,
                                       isRestDay: rest, foodLines: foodLines)
     }

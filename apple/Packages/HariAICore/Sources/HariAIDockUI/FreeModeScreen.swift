@@ -27,8 +27,8 @@ public struct FreeModeScreen: View {
     private func finishCard(_ s: FreeModeFinishSection) -> some View {
         card(s.title) {
             rows(s.rows, empty: s.emptyText)
-            if s.totalCount > s.rows.count {
-                Text("\(s.totalCount - s.rows.count) more").font(t.font(16, t.captionWeight)).foregroundColor(t.accent)
+            if let more = s.moreText {
+                Text(more).font(t.font(16, t.captionWeight)).foregroundColor(t.accent)
             }
         }
     }

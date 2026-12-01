@@ -21,6 +21,16 @@ final class FreeModeTests: XCTestCase {
         XCTAssertEqual(f.rows.first?.title, "Task 7")
         XCTAssertEqual(f.rows.first?.detail, "f7.md · 8 days")
         XCTAssertNil(f.emptyText)
+        XCTAssertEqual(f.moreText, "3 more")
+        XCTAssertNil(build(FreeModeSources(tasks: StubTaskSource(tasks(2)))).finish!.moreText)
+    }
+
+    func testGymAndFoodListsAreCapped() {
+        let many = (0..<9).map { "x\($0)" }
+        let g = build(FreeModeSources(gym: StubGymSource(FreeModeGymPlan(isTrainingDay: true, title: "Legs", items: many)),
+                                      food: StubFoodSource(many))).gymFood!
+        XCTAssertEqual(g.gymItems.count, FreeModeModel.maxListLines)
+        XCTAssertEqual(g.foodLines.count, FreeModeModel.maxListLines)
     }
 
     func testAgeTextForms() {
