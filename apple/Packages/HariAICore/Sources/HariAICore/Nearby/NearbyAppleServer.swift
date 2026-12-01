@@ -40,7 +40,7 @@ public final class NearbyServer: @unchecked Sendable {
         if bind.isEmpty { throw NearbyError.rejected }
         guard let nwPort = NWEndpoint.Port(rawValue: port) else { throw NearbyError.listenFailed("bad port") }
         await receiver.resume()
-        lock.lock(); stopped = false; lock.unlock()
+        lock.withLock { stopped = false }
         let waiter = NearbyReadyWaiter(count: bind.count)
         do {
             for a in bind {
@@ -57,7 +57,7 @@ public final class NearbyServer: @unchecked Sendable {
                     }
                 }
                 l.newConnectionHandler = { [weak self] c in self?.accept(c) }
-                lock.lock(); listeners.append(l); lock.unlock()
+                lock.withLock { listeners.append(l) }
                 l.start(queue: queue)
             }
         } catch {
@@ -77,11 +77,12 @@ public final class NearbyServer: @unchecked Sendable {
     /// Same as `stop()` but returns only when everything is down and the receiver is shut. `NearbyService.start` awaits this
     /// so an old shutdown can never land after the new server's `receiver.resume()`.
     public func stopAndWait() async {
-        lock.lock()
-        stopped = true
-        let ls = listeners, cs = Array(conns.values), ts = Array(tasks.values)
-        listeners.removeAll(); conns.removeAll(); tasks.removeAll()
-        lock.unlock()
+        let (ls, cs, ts) = lock.withLock { () -> ([NWListener], [NWConnection], [Task<Void, Never>]) in
+            stopped = true
+            let snap = (listeners, Array(conns.values), Array(tasks.values))
+            listeners.removeAll(); conns.removeAll(); tasks.removeAll()
+            return snap
+        }
         for l in ls { l.cancel() }
         for t in ts { t.cancel() }
         for c in cs { c.cancel() }

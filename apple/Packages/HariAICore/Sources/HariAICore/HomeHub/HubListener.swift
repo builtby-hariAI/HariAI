@@ -41,11 +41,14 @@ public final class HubListener: @unchecked Sendable {
 
     /// Throws `SyncError.tailscaleNotRunning` when Tailscale is off: the hub then simply does not start.
     public func start() async throws {
-        lock.lock()
-        if !listeners.isEmpty || startInFlight { lock.unlock(); return }     // two concurrent start() calls must not double-bind
-        startInFlight = true; stopped = false
-        lock.unlock()
-        defer { lock.lock(); startInFlight = false; lock.unlock() }
+        // two concurrent start() calls must not double-bind
+        let go: Bool = lock.withLock {
+            if !listeners.isEmpty || startInFlight { return false }
+            startInFlight = true; stopped = false
+            return true
+        }
+        if !go { return }
+        defer { lock.withLock { startInFlight = false } }
         try await startListeners()
     }
 
@@ -74,7 +77,7 @@ public final class HubListener: @unchecked Sendable {
             started.forEach { $0.cancel() }
             throw error
         }
-        lock.lock(); listeners = started; boundAddresses = addresses; lock.unlock()
+        lock.withLock { listeners = started; boundAddresses = addresses }
         await core.setBound(addresses, port: port)
         onStatus?(.ready(addresses))
     }
@@ -98,7 +101,7 @@ public final class HubListener: @unchecked Sendable {
 
     private func restartLoop() async {
         while !Task.isCancelled {
-            lock.lock(); let next = backoff.next(); let attempt = backoff.attempt; lock.unlock()
+            let (next, attempt) = lock.withLock { () -> (TimeInterval?, Int) in let n = backoff.next(); return (n, backoff.attempt) }
             guard let delay = next else {
                 onStatus?(.failed("the network address did not come back"))
                 finishRestart()
@@ -109,7 +112,7 @@ public final class HubListener: @unchecked Sendable {
             if Task.isCancelled { return }
             do {
                 try await startListeners()
-                lock.lock(); backoff.reset(); lock.unlock()
+                lock.withLock { backoff.reset() }
                 finishRestart()
                 return
             } catch { continue }
