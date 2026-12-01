@@ -1,5 +1,7 @@
 # HariAI
 
+> **Built by Hari.** Released under the [MIT License](LICENSE).
+
 **A private, local-first AI assistant (chat, voice, notes, memory)
 that runs on your own computer, for its owner and friends who want
 an AI helper with no account and no cloud.**
