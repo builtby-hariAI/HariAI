@@ -1,0 +1,198 @@
+{
+  "maxLen": 400,
+  "cases": [
+    {
+      "name": "plain sentences",
+      "input": "Hello there. How are you? I am fine!",
+      "expected": [
+        "Hello there.",
+        "How are you?",
+        "I am fine!"
+      ]
+    },
+    {
+      "name": "abbreviation Mr and Dr",
+      "input": "Mr. Jones met Dr. Smith today. They talked.",
+      "expected": [
+        "Mr. Jones met Dr. Smith today.",
+        "They talked."
+      ]
+    },
+    {
+      "name": "abbreviation e.g. and i.e.",
+      "input": "Use fruit, e.g. apples, today. That is, i.e. now, fine.",
+      "expected": [
+        "Use fruit, e.g. apples, today.",
+        "That is, i.e. now, fine."
+      ]
+    },
+    {
+      "name": "abbreviation etc",
+      "input": "Bring pens, paper, etc. and a bag. Then go.",
+      "expected": [
+        "Bring pens, paper, etc. and a bag.",
+        "Then go."
+      ]
+    },
+    {
+      "name": "abbreviation U.S.",
+      "input": "He lives in the U.S. now. She left.",
+      "expected": [
+        "He lives in the U.S. now.",
+        "She left."
+      ]
+    },
+    {
+      "name": "decimals",
+      "input": "Pi is 3.14 and the value is 4.5 today. Next.",
+      "expected": [
+        "Pi is 3.14 and the value is 4.5 today.",
+        "Next."
+      ]
+    },
+    {
+      "name": "money",
+      "input": "It cost $1.2B last year. Wow.",
+      "expected": [
+        "It cost $1.2B last year.",
+        "Wow."
+      ]
+    },
+    {
+      "name": "initials",
+      "input": "Then J. Smith arrived. Good.",
+      "expected": [
+        "Then J. Smith arrived.",
+        "Good."
+      ]
+    },
+    {
+      "name": "numbered list markers",
+      "input": "1. First item\n2. Second item\n3. Third item\n",
+      "expected": [
+        "First item",
+        "Second item",
+        "Third item"
+      ]
+    },
+    {
+      "name": "dash and star bullets",
+      "input": "- apples\n* pears\n- plums\n",
+      "expected": [
+        "apples",
+        "pears",
+        "plums"
+      ]
+    },
+    {
+      "name": "ellipsis continues lowercase",
+      "input": "Well... maybe so. Okay.",
+      "expected": [
+        "Well... maybe so.",
+        "Okay."
+      ]
+    },
+    {
+      "name": "ellipsis then capital",
+      "input": "Wait... Then he left.",
+      "expected": [
+        "Wait...",
+        "Then he left."
+      ]
+    },
+    {
+      "name": "quotes after period",
+      "input": "He said \"go home.\" Then he left.",
+      "expected": [
+        "He said \"go home.\"",
+        "Then he left."
+      ]
+    },
+    {
+      "name": "markdown stripped",
+      "input": "This is **bold** and _it_ with `code` and [a link](http://x.com/y). Done.",
+      "expected": [
+        "This is bold and _it_ with code and a link.",
+        "Done."
+      ]
+    },
+    {
+      "name": "headings and quotes",
+      "input": "# Title\nSome text here.\n> quoted line\n",
+      "expected": [
+        "Title",
+        "Some text here.",
+        "quoted line"
+      ]
+    },
+    {
+      "name": "bare url",
+      "input": "See https://example.com/page now. Bye.",
+      "expected": [
+        "See a link now.",
+        "Bye."
+      ]
+    },
+    {
+      "name": "code block note",
+      "input": "Here is code:\n```js\nconst a = 1.5;\nfoo();\n```\nThat is all.",
+      "expected": [
+        "Here is code:",
+        "There is a code block on screen.",
+        "That is all."
+      ]
+    },
+    {
+      "name": "code block only",
+      "input": "```\nx\n```",
+      "expected": [
+        "There is a code block on screen."
+      ]
+    },
+    {
+      "name": "unclosed code block",
+      "input": "Before it. ```python\nprint(1)\n",
+      "expected": [
+        "Before it.",
+        "There is a code block on screen."
+      ]
+    },
+    {
+      "name": "no trailing punctuation",
+      "input": "No ending here",
+      "expected": [
+        "No ending here"
+      ]
+    },
+    {
+      "name": "empty and punctuation only",
+      "input": "... \n\n---\n",
+      "expected": []
+    },
+    {
+      "name": "question and exclaim",
+      "input": "Really?! Yes. Sure!",
+      "expected": [
+        "Really?!",
+        "Yes.",
+        "Sure!"
+      ]
+    },
+    {
+      "name": "file names and dots",
+      "input": "Open file.txt and a.b now. Done.",
+      "expected": [
+        "Open file.txt and a.b now.",
+        "Done."
+      ]
+    },
+    {
+      "name": "long text no punctuation",
+      "input": "alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma,",
+      "expected": [
+        "alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma,",
+        "alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma,"
+      ]
+    }
+  ]
+}
