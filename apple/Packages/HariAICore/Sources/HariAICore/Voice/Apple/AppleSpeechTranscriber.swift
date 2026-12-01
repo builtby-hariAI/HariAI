@@ -65,7 +65,7 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
     private var engine: AVAudioEngine?
     private var run: RecognitionRun?
     private var legacyHeld = false
-    private var meter = LevelMeter()
+    // The level meter lives inside the tap closure, so the audio thread never takes a lock.
     /// Bumped by every finish/cancel. A start that began before the bump is stale and tears itself down.
     private var generation = 0
     private let legacy: IdleReleasingResource<SFSpeechRecognizer>
@@ -111,12 +111,12 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
             var startError: Error?
         }
         let built = Built()
-        meter.reset()
-        let tap: AVAudioNodeTapBlock = { [weak self] buffer, _ in
+        var meter = LevelMeter()
+        let tap: AVAudioNodeTapBlock = { buffer, _ in
             newRun.append(buffer)
-            guard let self, let ch = buffer.floatChannelData else { return }
+            guard let ch = buffer.floatChannelData else { return }
             let samples = Array(UnsafeBufferPointer(start: ch[0], count: Int(buffer.frameLength)))
-            self.lock.lock(); let level = self.meter.process(samples); self.lock.unlock()
+            let level = meter.process(samples)
             onLevel(level)
         }
         let reason = HariAICatchException({
@@ -233,7 +233,7 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
         #endif
         do {
             let recogniser = try legacy.acquire()
-            lock.lock(); legacyHeld = true; lock.unlock()
+            lock.withLock { legacyHeld = true }
             return LegacyRecognitionRun(recogniser: recogniser, onPartial: onPartial)
         } catch {
             NSLog("Primus voice: stage=recogniser-legacy failed (%@)", String(describing: type(of: error)))
@@ -325,10 +325,7 @@ final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
             do {
                 for try await r in transcriber.results {
                     let text = String(r.text.characters)
-                    run.lock.lock()
-                    if r.isFinal { run.finalText += (run.finalText.isEmpty ? "" : " ") + text; run.volatileText = "" } else { run.volatileText = text }
-                    let all = run.finalText + (run.volatileText.isEmpty ? "" : (run.finalText.isEmpty ? "" : " ") + run.volatileText)
-                    run.lock.unlock()
+                    let all = run.accept(text, isFinal: r.isFinal)
                     onPartial(all)
                 }
             } catch {
@@ -384,8 +381,15 @@ final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
             results?.cancel()
             await analyzer.cancelAndFinishNow()
         }
-        lock.lock(); defer { lock.unlock() }
-        return finalText + (volatileText.isEmpty ? "" : (finalText.isEmpty ? "" : " ") + volatileText)
+        return lock.withLock { finalText + (volatileText.isEmpty ? "" : (finalText.isEmpty ? "" : " ") + volatileText) }
+    }
+
+    /// Records one result under the lock and returns everything heard so far. Synchronous, so it is safe from async code.
+    fileprivate func accept(_ text: String, isFinal: Bool) -> String {
+        lock.withLock {
+            if isFinal { finalText += (finalText.isEmpty ? "" : " ") + text; volatileText = "" } else { volatileText = text }
+            return finalText + (volatileText.isEmpty ? "" : (finalText.isEmpty ? "" : " ") + volatileText)
+        }
     }
 
     func cancel() {
