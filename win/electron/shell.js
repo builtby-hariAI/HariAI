@@ -44,7 +44,7 @@ const scrub = (s) => String(s || '').split(os.userInfo().username).join('<user>'
 
 function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pcm, exec, send = () => {}, clipboard, openUrl = () => {},
   appVersion = '0.1.0', getUpdater = () => null, ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
-  pickPath = async () => null, voice = null, createBrain = (o) => getBrainSvc().createBrainServer(o), nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
+  pickPath = async () => null, voice = null, createBrain = (o) => getBrainSvc().createBrainServer(o), nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, applyTalkMode = () => {}, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // Nearby share (LAN + Tailscale file send). Off until the user switches it on; every offer asks; the listener runs only while the app is open.
   nearby = nearby || createNearbyService({ userDataDir: dataDir, deviceName: 'HariAI' });
@@ -273,6 +273,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         if (next.idleMinutes !== before.idleMinutes) runtime.setIdleMs(next.idleMinutes * 60000);
         // The global hotkey only exists while voice is on (it would otherwise take Ctrl+Space from every other app).
         const hk = (v) => (v.voice ? v.hotkey : '');
+        if (next.talkMode !== before.talkMode) applyTalkMode(next.talkMode);
         if (hk(next) !== hk(before)) { const ok = applyHotkey(hk(next)) !== false; next.hotkeyOk = hk(next) ? ok : true; }
         if (next.lanMode !== before.lanMode && brainServer) { await stopBrain(); if (next.homeBrain) await startBrain(); }
         const shown = view(next);

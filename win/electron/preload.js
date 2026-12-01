@@ -65,6 +65,6 @@ contextBridge.exposeInMainWorld('hari', {
     preview: call('persona:preview'), remove: call('persona:remove'), discard: call('persona:discard'), onProgress: listen('persona:progress'),
   },
   voiceSetup: { status: call('voice:setupStatus'), install: call('voice:setupInstall'), installNatural: call('voice:installNatural'), onProgress: listen('voice:install') },
-  events: { onAutoUnloaded: listen('ai:autoUnloaded'), onHotkey: listen('hotkey:toggle'), onAsk: listen('ask:prefill') },
+  events: { onAutoUnloaded: listen('ai:autoUnloaded'), onHotkey: listen('hotkey:toggle'), onHotkeyDown: listen('hotkey:down'), onHotkeyUp: listen('hotkey:up'), onAsk: listen('ask:prefill') },
   chat: { send: call('chat:send'), cancel: call('chat:cancel'), history: call('chat:history'), clear: call('chat:clear'), undo: call('chat:undo'), onEvent: listen('chat:event') },
 });

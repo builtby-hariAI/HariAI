@@ -155,6 +155,9 @@ export function mount(el, { api, onSetup, prefill: firstPrefill }) {
     orb = mountOrb(orbRoot, { api: window.hariVoice, cues: () => S.cues, mic: (cb) => window.createMicCapture(cb, { workletUrl }),
       onTranscript: (text) => sendText(text, { spoken: true }) });
     offs.push(api.events && api.events.onHotkey && api.events.onHotkey(() => orb && orb.toggle()));
+    // Hold to talk (hotkey or tray): down opens the mic, up closes it and sends. Nothing else ever opens it.
+    offs.push(api.events && api.events.onHotkeyDown && api.events.onHotkeyDown(() => orb && orb.holdStart()));
+    offs.push(api.events && api.events.onHotkeyUp && api.events.onHotkeyUp(() => orb && orb.holdEnd()));
   }
 
   // ---- start
