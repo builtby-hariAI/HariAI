@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wallpaper generator</title>
+<style>
+:root{--bg:#eef1fb;--tx:#141a3a;--a:#4257b3}
+:root[data-theme="dark"]{--bg:#181c3c;--tx:#eceefb;--a:#86b4e8}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 Inter,system-ui,sans-serif}
+#bar{position:fixed;top:8px;left:8px;z-index:2;opacity:.85}
+#bar a{display:inline-block;padding:6px 12px;border:1px solid var(--a);border-radius:8px;color:var(--a);text-decoration:none;cursor:pointer;background:var(--bg)}
+canvas{display:block;max-width:100vw;height:auto}
+body.cap #bar{display:none}
+</style>
+</head>
+<body>
+<div id="bar"><a id="dl" download="wallpaper.png">Download PNG</a></div>
+<canvas id="c"></canvas>
+<script>
+(function(){
+"use strict";
+var q=new URLSearchParams(location.search);
+var theme=q.get("theme")==="light"?"light":"dark";
+var W=clamp(parseInt(q.get("w"),10)||1280,320,7680);
+var H=clamp(parseInt(q.get("h"),10)||720,240,4320);
+var density=clamp(parseFloat(q.get("density"))||1,0.5,2);
+var seedStr=q.get("seed")||"1";
+document.documentElement.dataset.theme=theme;
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+// seeded PRNG: hash the seed to 32 bits, then mulberry32
+function hash(s){var h=2166136261>>>0;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+var st=hash(String(seedStr));
+function rnd(){st=(st+0x6D2B79F5)>>>0;var t=st;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;}
+function rr(a,b){return a+(b-a)*rnd();}
+
+var P=theme==="dark"?{bg:"#181c3c",a:[134,180,232],r:[227,154,120]}:{bg:"#eef1fb",a:[66,87,179],r:[179,89,58]};
+function rgba(c,o){return "rgba("+c[0]+","+c[1]+","+c[2]+","+o+")";}
+
+var cv=document.getElementById("c");cv.width=W;cv.height=H;
+var x=cv.getContext("2d");
+var L=Math.max(W,H),sc=W/1280;
+var mx=W*.06,my=H*.06;
+var cz={x0:W*.25,x1:W*.75,y0:H*.30,y1:H*.70};
+function inCentre(px,py){var pad=L*.02;return px>cz.x0-pad&&px<cz.x1+pad&&py>cz.y0-pad&&py<cz.y1+pad;}
+
+// 1 background
+x.fillStyle=P.bg;x.fillRect(0,0,W,H);
+
+// 2 haze
+var nA=Math.round(rr(3,5)*density),nR=Math.round(rr(1,2)*Math.sqrt(density));
+// haze is drawn small and scaled up: smooth, low detail, small files
+var hs=W>2000?.25:.5,hc=document.createElement("canvas");hc.width=Math.round(W*hs);hc.height=Math.round(H*hs);
+var hx=hc.getContext("2d");hx.scale(hs,hs);
+function blob(col,peak,rad){
+  var bx=rr(0,W),by=rr(0,H);
+  var g=hx.createRadialGradient(bx,by,0,bx,by,rad);
+  g.addColorStop(0,rgba(col,peak));g.addColorStop(.5,rgba(col,peak*.4));g.addColorStop(1,rgba(col,0));
+  hx.fillStyle=g;hx.fillRect(0,0,W,H);
+}
+for(var i=0;i<nA;i++)blob(P.a,rr(.08,.16),L*rr(.25,.55));
+for(i=0;i<nR;i++)blob(P.r,rr(.04,.08),L*rr(.2,.4));
+
+x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";x.drawImage(hc,0,0,W,H);
+
+// 3 grid, 6% accent
+var pitch=Math.max(8,Math.round(26*sc));
+x.strokeStyle=rgba(P.a,.06);x.lineWidth=Math.max(1,Math.round(sc));
+x.beginPath();
+for(var gx=0;gx<=W;gx+=pitch){x.moveTo(gx+.5,0);x.lineTo(gx+.5,H);}
+for(var gy=0;gy<=H;gy+=pitch){x.moveTo(0,gy+.5);x.lineTo(W,gy+.5);}
+x.stroke();
+
+// 4 accent lines and dots, kept out of margins and the centre zone
+function ok(px,py){return px>=mx&&px<=W-mx&&py>=my&&py<=H-my&&!inCentre(px,py);}
+var nLines=Math.round(rr(2,4)*density),drawn=0,tries=0;
+x.lineCap="round";x.lineJoin="round";
+while(drawn<nLines&&tries<200){
+  tries++;
+  var p0={x:rr(mx,W-mx),y:rr(my,H-my)},ang=rr(0,6.283),len=L*rr(.2,.4),bend=rr(-.5,.5);
+  var pts=[],good=true,n=40;
+  for(var k=0;k<=n;k++){var t=k/n,a=ang+bend*t;
+    var px=p0.x+Math.cos(ang)*len*t+Math.sin(ang)*len*bend*t*t*.5, py=p0.y+Math.sin(ang)*len*t-Math.cos(ang)*len*bend*t*t*.5;
+    if(!ok(px,py)){good=false;break;}pts.push([px,py]);}
+  if(!good)continue;
+  x.strokeStyle=rgba(P.a,rr(.10,.18));x.lineWidth=Math.max(1,sc*rr(1.2,2));
+  x.beginPath();x.moveTo(pts[0][0],pts[0][1]);for(k=1;k<pts.length;k++)x.lineTo(pts[k][0],pts[k][1]);x.stroke();
+  x.fillStyle=rgba(P.a,.12);x.beginPath();x.arc(pts[pts.length-1][0],pts[pts.length-1][1],3*sc,0,6.283);x.fill();
+  drawn++;
+}
+var nDots=Math.round(rr(4,8)*density);
+for(i=0;i<nDots;i++){var dx=rr(mx,W-mx),dy=rr(my,H-my);if(!ok(dx,dy))continue;x.fillStyle=rgba(P.a,.12);x.beginPath();x.arc(dx,dy,rr(1.5,3)*sc,0,6.283);x.fill();}
+
+// 4K only: snap channels to steps so PNG runs compress (keeps files small, no visible change)
+if(W>2000){var id=x.getImageData(0,0,W,H),d=id.data,q=6;for(var j=0;j<d.length;j+=4){d[j]=(d[j]/q+.5|0)*q;d[j+1]=(d[j+1]/q+.5|0)*q;d[j+2]=(d[j+2]/q+.5|0)*q;}x.putImageData(id,0,0);}
+
+// download
+var dl=document.getElementById("dl");
+dl.addEventListener("click",function(){
+  dl.href=cv.toDataURL("image/png");
+  dl.download="sig-"+theme+"-"+W+"x"+H+"-seed"+seedStr+".png";
+});
+window.wallpaperReady=true;
+})();
+</script>
+</body>
+</html>
