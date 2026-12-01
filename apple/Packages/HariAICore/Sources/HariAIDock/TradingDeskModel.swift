@@ -4,13 +4,21 @@ import Foundation
 // TRADING DESK: READ-ONLY market information. No positions, quantity, P&L, balances, accounts or orders exist in these
 // types, and nothing here places or suggests trades. Providers are protocols (stubs for now); no broker, no API keys.
 
-public struct DeskOptions: Equatable, Sendable {
+public struct DeskOptions: Equatable, Sendable, Codable {
     public var coreSymbols = ["SPY", "QQQ", "IWM", "NVDA", "AAPL", "TSLA", "VIX"]
     public var maxTiles = 12
     public var flashThresholdPercent = 2.0
     public var rotateSeconds = 8.0
     public var maxSignals = 3
     public init() {}
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: Keys.self)
+        func v<T: Decodable>(_ k: Keys, _ def: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? def }
+        coreSymbols = v(.coreSymbols, coreSymbols); maxTiles = v(.maxTiles, maxTiles)
+        flashThresholdPercent = v(.flashThresholdPercent, flashThresholdPercent); rotateSeconds = v(.rotateSeconds, rotateSeconds)
+        maxSignals = v(.maxSignals, maxSignals)
+    }
+    private enum Keys: String, CodingKey { case coreSymbols, maxTiles, flashThresholdPercent, rotateSeconds, maxSignals }
 }
 
 public struct DeskQuote: Equatable, Sendable {

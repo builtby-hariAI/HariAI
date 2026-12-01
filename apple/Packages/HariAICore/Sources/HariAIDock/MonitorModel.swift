@@ -26,6 +26,13 @@ public struct MonitorOptions: Equatable, Sendable, Codable {
     public init(tempWarn: TempWarnLevel = .c85, driveFull: DriveFullLevel = .p90, autoSwitchOnGaming: Bool = true) {
         self.tempWarn = tempWarn; self.driveFull = driveFull; self.autoSwitchOnGaming = autoSwitchOnGaming
     }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: Keys.self)
+        tempWarn = (try? c.decodeIfPresent(TempWarnLevel.self, forKey: .tempWarn)) ?? .c85
+        driveFull = (try? c.decodeIfPresent(DriveFullLevel.self, forKey: .driveFull)) ?? .p90
+        autoSwitchOnGaming = (try? c.decodeIfPresent(Bool.self, forKey: .autoSwitchOnGaming)) ?? true
+    }
+    private enum Keys: String, CodingKey { case tempWarn, driveFull, autoSwitchOnGaming }
 }
 
 public struct MonitorApp: Equatable, Sendable { public var name: String; public var percent: Int?

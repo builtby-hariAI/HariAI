@@ -36,6 +36,29 @@ public struct HomeHubOptions: Equatable, Codable, Sendable {
     public var rainAlertPercent = 50
     public var eventFlashMinutes = 10
     public init() {}
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: Keys.self)
+        use24Hour = (try? c.decodeIfPresent(type(of: use24Hour).self, forKey: .use24Hour)) ?? use24Hour
+        useFahrenheit = (try? c.decodeIfPresent(type(of: useFahrenheit).self, forKey: .useFahrenheit)) ?? useFahrenheit
+        showWeather = (try? c.decodeIfPresent(type(of: showWeather).self, forKey: .showWeather)) ?? showWeather
+        showMacPC = (try? c.decodeIfPresent(type(of: showMacPC).self, forKey: .showMacPC)) ?? showMacPC
+        showMarkets = (try? c.decodeIfPresent(type(of: showMarkets).self, forKey: .showMarkets)) ?? showMarkets
+        showHeadlines = (try? c.decodeIfPresent(type(of: showHeadlines).self, forKey: .showHeadlines)) ?? showHeadlines
+        showTodos = (try? c.decodeIfPresent(type(of: showTodos).self, forKey: .showTodos)) ?? showTodos
+        showCalendar = (try? c.decodeIfPresent(type(of: showCalendar).self, forKey: .showCalendar)) ?? showCalendar
+        marketsAlwaysOn = (try? c.decodeIfPresent(type(of: marketsAlwaysOn).self, forKey: .marketsAlwaysOn)) ?? marketsAlwaysOn
+        tickers = (try? c.decodeIfPresent(type(of: tickers).self, forKey: .tickers)) ?? tickers
+        futures = (try? c.decodeIfPresent(type(of: futures).self, forKey: .futures)) ?? futures
+        vixAlertAbove = (try? c.decodeIfPresent(type(of: vixAlertAbove).self, forKey: .vixAlertAbove)) ?? vixAlertAbove
+        headlineCount = (try? c.decodeIfPresent(type(of: headlineCount).self, forKey: .headlineCount)) ?? headlineCount
+        headlineRotateSeconds = (try? c.decodeIfPresent(type(of: headlineRotateSeconds).self, forKey: .headlineRotateSeconds)) ?? headlineRotateSeconds
+        todoCount = (try? c.decodeIfPresent(type(of: todoCount).self, forKey: .todoCount)) ?? todoCount
+        hourlyCount = (try? c.decodeIfPresent(type(of: hourlyCount).self, forKey: .hourlyCount)) ?? hourlyCount
+        dailyCount = (try? c.decodeIfPresent(type(of: dailyCount).self, forKey: .dailyCount)) ?? dailyCount
+        rainAlertPercent = (try? c.decodeIfPresent(type(of: rainAlertPercent).self, forKey: .rainAlertPercent)) ?? rainAlertPercent
+        eventFlashMinutes = (try? c.decodeIfPresent(type(of: eventFlashMinutes).self, forKey: .eventFlashMinutes)) ?? eventFlashMinutes
+    }
+    private enum Keys: String, CodingKey { case use24Hour, useFahrenheit, showWeather, showMacPC, showMarkets, showHeadlines, showTodos, showCalendar, marketsAlwaysOn, tickers, futures, vixAlertAbove, headlineCount, headlineRotateSeconds, todoCount, hourlyCount, dailyCount, rainAlertPercent, eventFlashMinutes }
 }
 
 // MARK: Provider data and protocols (stubs below; the Mac app supplies real ones)

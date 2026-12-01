@@ -13,15 +13,17 @@ struct DockFaceView: View {
     let store: DockStore
     @State private var down = false
     private let t = DockTheme.current
+    /// Night mode shows no face; the face pacer pauses (HariFace night: true).
+    private var night: Bool { frame.screen == .night }
 
     var body: some View {
         Group {
             if frame.face == .listening || frame.face == .speaking {
                 TimelineView(.animation(minimumInterval: 1.0 / t.activeFaceFPS)) { _ in
-                    HariFace(state: frame.face, brain: frame.faceBrain, level: store.controller.faceLevel)
+                    HariFace(state: frame.face, brain: frame.faceBrain, level: store.controller.faceLevel, night: night)
                 }
             } else {
-                HariFace(state: frame.face, brain: frame.faceBrain, level: 0)
+                HariFace(state: frame.face, brain: frame.faceBrain, level: 0, night: night)
             }
         }
         .contentShape(Rectangle())

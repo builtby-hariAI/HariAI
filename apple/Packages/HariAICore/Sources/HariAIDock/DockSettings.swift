@@ -6,7 +6,8 @@ import HariAICore
 // dock's full user options, so it is `DockUserSettings` to avoid a clash. Merge the old one in later if wanted.
 
 /// What the dock screen shows. The four slots of the day plan.
-public enum DockSlot: String, Codable, CaseIterable, Sendable { case home, desk, evening, free }
+/// `monitor` is never chosen by the schedule: only a manual override (iPad `dock/screen`, hotkey) or the PC-started-gaming auto-switch shows it.
+public enum DockSlot: String, Codable, CaseIterable, Sendable { case home, desk, evening, free, monitor }
 public enum DockTransition: String, Codable, CaseIterable, Sendable { case fade, slide }
 /// `automatic`: dense while typing or talking, big (far) when idle; on workdays between `autoDenseStart` and `autoDenseEnd` always dense.
 public enum DockTextSize: String, Codable, CaseIterable, Sendable { case automatic, far, near, dense }
@@ -14,20 +15,8 @@ public enum DockVoiceOutput: String, Codable, CaseIterable, Sendable { case macB
 public enum DockTalkKey: String, Codable, CaseIterable, Sendable { case rightOption }       // DockInputController default, hold to talk
 public enum DockMicrophone: String, Codable, CaseIterable, Sendable { case none, available }
 
-// MARK: placeholders, one per screen branch
-
-/// Filled by the home hub screen branch (feat/dock-home). Add fields with defaults and decode them with `decodeIfPresent`.
-public struct HomeHubOptions: Codable, Equatable, Sendable {
-    public init() {}
-}
-/// Filled by the monitor screen branch (feat/dock-monitor). Same rule as above.
-public struct MonitorOptions: Codable, Equatable, Sendable {
-    public init() {}
-}
-/// Filled by the trading desk screen branch (feat/dock-desk). Same rule as above.
-public struct DeskOptions: Codable, Equatable, Sendable {
-    public init() {}
-}
+// HomeHubOptions (HomeHubModel.swift), MonitorOptions (MonitorModel.swift) and DeskOptions (TradingDeskModel.swift) are the one
+// source of truth for each screen's options; DockUserSettings below holds them. Each decodes tolerantly (bad key = its default).
 
 /// The day plan. All times are minutes after local midnight.
 public struct DockScheduleConfig: Codable, Equatable, Sendable {
@@ -48,6 +37,8 @@ public struct DockScheduleConfig: Codable, Equatable, Sendable {
     public var autoDenseEnd = 16 * 60
 
     public init() {}
+    /// The state machine's night window (dim start to off end) so `DockScreen.night` and the day plan agree.
+    public var nightSchedule: NightSchedule { NightSchedule(enabled: true, startMinute: dimAt, endMinute: offEnd) }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: Keys.self)
         func m(_ k: Keys, _ def: Int) -> Int { Self.clampMinute((try? c.decodeIfPresent(Int.self, forKey: k)) ?? def) }
@@ -77,9 +68,9 @@ public struct DockUserSettings: Codable, Equatable, Sendable {
     public var talkKey = DockTalkKey.rightOption
     /// No microphone yet (a USB mic comes later). The dock shows "No microphone" and the talk key shows that state.
     public var microphone = DockMicrophone.none
-    public var homeHub = HomeHubOptions()      // filled by its screen branch
-    public var monitor = MonitorOptions()      // filled by its screen branch
-    public var desk = DeskOptions()            // filled by its screen branch
+    public var homeHub = HomeHubOptions()      // HomeHubModel.swift
+    public var monitor = MonitorOptions()      // MonitorModel.swift
+    public var desk = DeskOptions()            // TradingDeskModel.swift
 
     public init() {}
 
