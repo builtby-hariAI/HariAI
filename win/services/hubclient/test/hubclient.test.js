@@ -446,3 +446,16 @@ test('hub secrets are sealed with the OS crypt (DPAPI via safeStorage); plain fi
   p.set('x', 'v'); assert.equal(p.get('x'), 'v');
   s.delete('hub-token'); assert.equal(s.get('hub-token'), null);
 });
+
+test('L7: icacls grants the current user by SID, not the USERNAME env var; no SID means no grant', () => {
+  const { restrict } = require('../secrets');
+  const calls = [];
+  const exec = (cmd, args) => { calls.push([cmd, ...args]); return cmd === 'whoami' ? '"PC/hari","S-1-5-21-111-222-333-1001"\r\n' : ''; };
+  const saved = process.env.USERNAME; process.env.USERNAME = '';
+  try {
+    assert.equal(restrict('/x.secret', { platform: 'win32', exec }), true);
+    const ic = calls.find((c) => c[0] === 'icacls');
+    assert.ok(ic.includes('*S-1-5-21-111-222-333-1001:F'));
+    assert.equal(restrict('/x.secret', { platform: 'win32', exec: () => { throw new Error('no whoami'); } }), false);
+  } finally { if (saved === undefined) delete process.env.USERNAME; else process.env.USERNAME = saved; }
+});

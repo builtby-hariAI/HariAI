@@ -33,7 +33,6 @@
   "setup.ui.import.body": "Paste the setup text you exported on another device. You will be asked before anything about sharing changes.",
   "setup.ui.import.label": "Setup text",
   "setup.ui.import.go": "Use this setup",
-  "setup.ui.import.confirm": "This setup changes who this PC talks to or shares with ({what}). Continue?",
 
   "setup.ui.pair.title": "Find your main device",
   "setup.ui.pair.body": "Both devices show 6 digits. Type the digits shown on the main device here to make sure you are talking to the right one.",

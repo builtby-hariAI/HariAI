@@ -24,7 +24,7 @@ async function rig(o = {}) {
   const events = []; const gm = { on: !!o.gameOn, isOn() { return this.on; } };
   let disk = o.disk === undefined ? 100e9 : o.disk;
   const mgr = createModelManager({
-    runtime, fetch: gated, gameMode: gm, journalPath: o.journalPath, verification: { tags: {} },
+    runtime, fetch: gated, gameMode: gm, journalPath: o.journalPath, verification: o.verification || { tags: { [MODEL]: { ok: true, digest: 'c'.repeat(64) } } },
     retry: { max: 3, baseMs: 10, capMs: 40, ...(o.retry || {}) }, stallMs: o.stallMs || 400, gameModePollMs: 15,
     expectedDigests: o.expectedDigests, activeModel: o.activeModel,
     findOllama: () => 'C:\\fake\\ollama.exe',

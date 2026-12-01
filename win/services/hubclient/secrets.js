@@ -9,11 +9,22 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { Sealer } = require('../../electron/atrest');
 
-function restrict(file) {
+// The current user's SID from `whoami /user /fo csv /nh` -> "DOMAIN\user","S-1-5-21-...". Independent of the USERNAME env var.
+function currentSid(exec = execFileSync) {
   try {
-    if (process.platform === 'win32') execFileSync('icacls', [file, '/inheritance:r', '/grant:r', `${process.env.USERNAME}:F`], { stdio: 'ignore' });
-    else fs.chmodSync(file, 0o600);
-  } catch { /* best effort */ }
+    const m = /"(S-1-[0-9-]+)"/.exec(String(exec('whoami', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true })));
+    return m ? m[1] : null;
+  } catch { return null; }
+}
+function restrict(file, { platform = process.platform, exec = execFileSync } = {}) {
+  try {
+    if (platform === 'win32') {
+      const sid = currentSid(exec);
+      if (!sid) return false; // never grant to an empty or guessed name
+      exec('icacls', [file, '/inheritance:r', '/grant:r', `*${sid}:F`], { stdio: 'ignore' });
+    } else fs.chmodSync(file, 0o600);
+    return true;
+  } catch { return false; /* best effort */ }
 }
 
 // {get(name) -> string|null, set(name, value), delete(name)}
@@ -37,4 +48,4 @@ function fileSecrets(dataDir, { crypt = null } = {}) {
   return api;
 }
 
-module.exports = { fileSecrets };
+module.exports = { fileSecrets, restrict, currentSid };

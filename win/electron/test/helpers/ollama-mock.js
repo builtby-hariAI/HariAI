@@ -4,6 +4,7 @@ const http = require('node:http');
 const { EventEmitter } = require('node:events');
 
 /** Mock Ollama on a random 127.0.0.1 port. `reply` is the chat text. Records every request path. */
+const pinned = (() => { try { const { buildCatalog, loadVerification } = require('../../../ai/models/src/catalog'); return Object.fromEntries(buildCatalog({ verification: loadVerification() }).map((r) => [r.id, r.digest])); } catch { return {}; } })();
 async function startOllamaMock({ reply = 'Hello from the mock', models = ['mock:1b'] } = {}) {
   const seen = [];
   const bodies = [];
@@ -16,7 +17,7 @@ async function startOllamaMock({ reply = 'Hello from the mock', models = ['mock:
       bodies.push(json);
       res.setHeader('content-type', 'application/x-ndjson');
       if (req.url === '/api/version') return res.end(JSON.stringify({ version: '0.0.0-mock' }));
-      if (req.url === '/api/tags') return res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
+      if (req.url === '/api/tags') return res.end(JSON.stringify({ models: models.map((name) => ({ name, digest: pinned[name] || '' })) }));
       if (req.url === '/api/generate') return res.end(JSON.stringify({ done: true }));
       if (req.url === '/api/show') return models.includes(json.model || json.name) ? res.end(JSON.stringify({ details: { family: 'mock' } })) : (res.statusCode = 404, res.end('{}'));
       if (req.url === '/api/pull') {

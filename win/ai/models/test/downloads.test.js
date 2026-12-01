@@ -228,7 +228,7 @@ test('start needs a user action, a known model, and only one download at a time'
     await assert.rejects(r.mgr.downloads.start(MODEL), (e) => e.code === 'not_user_action');
     await assert.rejects(r.mgr.download('nope:1b'), (e) => e.code === 'unknown_model');
     const p = r.mgr.download(MODEL);
-    await assert.rejects(r.mgr.download('qwen3:4b'), (e) => e.code === 'busy');
+    await assert.rejects(r.mgr.download('qwen3:4b', { allowUnverified: true }), (e) => e.code === 'busy');
     assert.equal(r.mgr.download(MODEL), p === undefined ? null : r.mgr.downloads.running.promise); // same model: joins
     await r.mgr.cancel(); await p;
   } finally { await r.close(); }
@@ -292,5 +292,26 @@ test('stale abort reason: after a Game Mode pause, a later failing attempt is co
     assert.ok(res instanceof Error && /retries/.test(res.message), String(res && res.message));
     assert.ok(r.mock.pulls <= 5, `pulls=${r.mock.pulls}`);
     assert.equal(r.events.at(-1).state, 'error');
+  } finally { await r.close(); }
+});
+
+test('M3: catalog digests are pinned; a model without one needs the unverified confirmation (off by default)', async () => {
+  const { buildCatalog, loadVerification } = require('../src/catalog');
+  const rows = buildCatalog({ verification: loadVerification() });
+  assert.ok(rows.length > 0 && rows.every((x) => /^[0-9a-f]{64}$/.test(x.digest)), 'every shipped catalog entry has a sha256 manifest digest');
+  const r = await rig({ verification: { tags: {} } });
+  try {
+    await assert.rejects(r.mgr.download(MODEL), (e) => e.code === 'unverified_confirm_required' && /unverified model/.test(e.message));
+    assert.equal(r.mock.pulls, 0);
+    assert.equal(r.events.at(-1).code, 'unverified_confirm_required');
+    assert.equal((await r.mgr.download(MODEL, { allowUnverified: true })).state, 'done');
+  } finally { await r.close(); }
+});
+
+test('M3: a catalog-pinned digest is enforced after download and a mismatch deletes the model', async () => {
+  const r = await rig({ verification: { tags: { [MODEL]: { ok: true, digest: 'e'.repeat(64) } } } });
+  try {
+    await assert.rejects(r.mgr.download(MODEL), (e) => e.code === 'digest_mismatch' && /removed/.test(e.message));
+    assert.equal(r.mock.models.has(MODEL), false);
   } finally { await r.close(); }
 });

@@ -92,11 +92,17 @@ class DownloadManager {
 
   // ---- control -------------------------------------------------------------------------------------------------------------
   /** Start or resume a download. Resolves when done (or paused by cancel), rejects on a final error. */
-  start(modelId, { userAction } = {}) {
+  start(modelId, { userAction, allowUnverified } = {}) {
     if (userAction !== true) return Promise.reject(err('not_user_action', 'Downloads only start when you ask.'));
     const row = findEntry(this.catalog(), modelId);
     if (!row) return Promise.reject(err('unknown_model', `Unknown model: ${modelId}`));
     if (this.running && this.running.modelId === modelId) return this.running.promise;
+    // M3: a model with no pinned digest is only fetched after the user explicitly confirms "unverified model" (off by default).
+    if (!this._pinned(row) && allowUnverified !== true) {
+      const e = err('unverified_confirm_required', 'This model has no verified checksum, so its contents cannot be checked. Confirm "unverified model" to download it anyway.', { retryable: false });
+      this._emit({ modelId, state: 'error', received: 0, total: 0, status: '', error: e.message, code: e.code }, false);
+      return Promise.reject(e);
+    }
     if (this.running) return Promise.reject(err('busy', 'Another download is already running.'));
     let job = this.jobs.get(modelId);
     if (!job) { job = { modelId, received: 0, total: 0, layers: new Map(), fails: 0 }; this.jobs.set(modelId, job); }
@@ -238,6 +244,8 @@ class DownloadManager {
     return err('ollama', msg, { retryable: true }); // EOF, connection reset, timeouts
   }
 
+  _pinned(row) { return String((row && row.digest) || (row && this.expectedDigests[row.id]) || this.expectedDigests[row && row.id] || ''); }
+
   /** After the pull: /api/show must answer, /api/tags must list it, and a pinned digest (if any) must match. */
   async _verify(job) {
     const post = (p, body) => this.fetch(`${this.origin}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
@@ -250,7 +258,7 @@ class DownloadManager {
     const m = list.find((x) => x.name === job.modelId || x.model === job.modelId);
     if (!m) throw err('verify_failed', 'The model is not in Ollama\'s list after the download.', { retryable: true });
     job.digest = m.digest || '';
-    const want = String(this.expectedDigests[job.modelId] || '').toLowerCase().replace(/^sha256:/, '');
+    const want = String(this.expectedDigests[job.modelId] || this._pinned(findEntry(this.catalog(), job.modelId)) || '').toLowerCase().replace(/^sha256:/, '');
     if (want) {
       // Fail closed: a pinned model with no reported digest, or one that differs anywhere (full sha256; a short pin is a prefix, 12+ hex), is removed.
       const have = String(job.digest || '').toLowerCase().replace(/^sha256:/, '');

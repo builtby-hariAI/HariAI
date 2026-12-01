@@ -15,7 +15,10 @@ async function verifyTags({ fetch = globalThis.fetch, ids, now = () => new Date(
       const r = await fetch(`${REGISTRY}/${p.ns}/${p.name}/manifests/${p.tag}`, {
         method: 'HEAD', headers: { accept: 'application/vnd.docker.distribution.manifest.v2+json' }, signal: AbortSignal.timeout(20000),
       });
-      tags[id] = { ok: r.status === 200, status: r.status, at: now() };
+      const h = (n) => (r.headers && r.headers.get ? r.headers.get(n) : '') || '';
+      const raw = h('docker-content-digest') || h('ollama-content-digest');
+      const m = /^(?:sha256:)?([0-9a-f]{64})$/i.exec(raw.trim());
+      tags[id] = { ok: r.status === 200, status: r.status, ...(m ? { digest: m[1].toLowerCase() } : {}), at: now() };
     } catch (e) { tags[id] = { ok: false, status: 0, error: String(e.message || e), at: now() }; }
   }
   return { checkedAt: now(), method: 'HTTP HEAD registry.ollama.ai manifests', tags };

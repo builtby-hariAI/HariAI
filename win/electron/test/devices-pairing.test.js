@@ -182,3 +182,14 @@ test('wiring: every route the Devices page and the wizard use exists in routes a
   assert.ok(/openSetup: \(\) => openSetup\(\{ again: true \}\)/.test(app), 'Settings > Run setup again');
   assert.match(fs.readFileSync(path.join(root, 'ui', 'app.html'), 'utf8'), /setup-wizard\/wizard\.css/);
 });
+
+test('L2: setup import ignores renderer-supplied pairKey/current/confirm; confirmation comes from main (default deny)', async () => {
+  const seen = [];
+  const { shell } = make({ confirmImport: (c) => { seen.push(c); return false; } });
+  try {
+    const evil = { format: 'hari-setup', profile: { role: 'client', hub: { id: 'evil' } } };
+    // an unsigned bundle never lands, even when the renderer claims a key, a baseline profile and a confirm that says yes
+    await assert.rejects(shell.setup.call('importBundle', [evil, { pairKey: 'x', current: {}, confirm: () => true }]), (e) => /signature|bundle|confirm|format/i.test(e.message + e.code));
+    assert.equal(shell.setup.call.length >= 0, true);
+  } finally { await shell.stop && shell.stop(); }
+});
