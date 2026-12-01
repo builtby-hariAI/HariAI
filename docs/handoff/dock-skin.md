@@ -62,10 +62,28 @@ PC stats map with `DockPCStats(deviceStats, name:)`, timers with `DockTimerItem(
 
 ## Files the Mac must compile (first time)
 
-`Sources/HariAIDockUI/DockTheme.swift`, `DockBackground.swift`, `DockStore.swift`, `DockRootView.swift`, `DockScreens.swift`. The views are thin: text, rectangles and font sizes come from `DockFrame`; every colour, font, weight, spacing, opacity, frame rate and icon name comes from `DockTheme` (one struct, change the design there); every word is in `DockStrings`
-(never compiled; written on Windows). Everything in `Sources/HariAIDock` already builds and tests on Windows.
-Likely fixes: `onChange(of:)` closure form (macOS 14 deprecates the one-argument form), `Font.custom("Inter")` fallback, `.placed` helper generics.
+All in `apple/Packages/HariAICore/Sources/HariAIDockUI/` (never compiled; written on Windows):
+`DockTheme.swift`, `DockBackground.swift`, `DockStore.swift`, `DockRootView.swift`, `DockScreens.swift`, `HomeHubScreen.swift`, `MonitorScreen.swift`, `TradingDeskScreen.swift`.
+Also first-time on the Mac: `HariAICore/Face/FaceView.swift` (the `night:` parameter). Everything in `Sources/HariAIDock` (including `DockRouter.swift`, `DockSchedule.swift`, `DockSettings.swift`, `HomeHubModel.swift`, `MonitorModel.swift`, `TradingDeskModel.swift`) already builds and tests on Windows.
+Views are thin: every colour, font, spacing and frame rate comes from `DockTheme`, every word from `DockStrings`.
+Likely fixes: `onChange(of:)` closure form, `Font.custom("Inter")` fallback, `.placed` helper generics.
 
+## Screen routing (DockRouter, DockScreenHub, DockStore)
+
+`DockStore(controller:hub:)`: pass a `DockScreenHub` to get the day plan; without a hub the dock shows idle or voice as before. The store ticks the controller, then the hub, and publishes `route` and `screens`.
+Routes: alert, voice (listening/thinking/speaking), night (off during 02:00-07:00), else the slot: home until 9:30, desk 9:30-16:00, evening (idle face) after 16:00, weekends free (idle). `monitor` is manual only (iPad `POST dock/screen`, hotkey) or the PC-started-gaming auto-switch when `MonitorOptions.autoSwitchOnGaming` is on. A manual choice lasts until the next schedule boundary.
+Refresh: home 1 s, monitor 2 s, desk 15 s, night 30 s, off never (the store drops to one 30 s guard tick so a ringing timer can wake the display). Night shows no face and the face pacer pauses (`HariFace(night:)`).
+Hub wiring: `DockScreenHub(control:sources:monitor:desk:)`; feed PC readings to `hub.ingestPC(_:)`, call `hub.pcLost()` when the feed drops.
+
+## 10-minute Mac checklist
+
+1. `cd apple/Packages/HariAICore && swift test` (Core and Dock tests pass).
+2. Build the Primus target; fix SwiftUI compile errors in the 8 UI files above.
+3. Launch with a hub: home shows on a weekday morning; force home, desk, monitor, auto from the iPad (`dock/screen`).
+4. Right Option switches screen and wakes a night display; the override clears at the next boundary.
+5. Start a game on the PC with auto-switch on: monitor appears; with it off: it does not.
+6. Clock past 23:00: no face, dim clock. Past 02:00: black, near-zero CPU in Activity Monitor.
+7. Check the Wokyis resolution (no touch on it); the talk key shows "No microphone".
 ## Mac tasks left from the packet
 
 1. **Display detection (task 1/2):** log `NSScreen.screens` (frame, scale, name); put the borderless full-screen window on the Wokyis panel;
