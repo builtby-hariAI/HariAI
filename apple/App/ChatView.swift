@@ -3,7 +3,6 @@ import SwiftUI
 import HariAICore
 
 struct ChatView: View {
-    @State private var held = false
     @EnvironmentObject var model: AppModel
     /// The dock screen uses bigger text (22 pt minimum on the 5-inch panel).
     var large = false
@@ -132,6 +131,7 @@ struct AddBrainCard: View {
 }
 
 struct InputBar: View {
+    @State private var held = false
     @EnvironmentObject var model: AppModel
     var large = false
 
