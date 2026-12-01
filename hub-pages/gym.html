@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gym</title>
 <link rel="stylesheet" href="signature.css">
+<link rel="stylesheet" href="signature-mini.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <style>
@@ -40,6 +41,16 @@ body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,-apple-sys
 .tip{font-size:21px;line-height:1.35;padding:8px 0;border-bottom:1px solid var(--line)}
 .tip:last-child{border-bottom:0}
 .warn{color:var(--rust)}
+/* mini: Today's focus list + day strip only; rest days show at most 5 stretches */
+html.mini .ttl{margin:0}
+html.mini .pill{padding:4px 14px}
+html.mini .grid.g3{display:none}
+html.mini .grid.g2{grid-template-columns:1fr}
+html.mini .grid.g2>.card:nth-child(2){display:none}
+html.mini .sess{font-size:32px;margin-bottom:8px}
+html.mini .sheet.two .num{font-size:30px}
+html.mini .sheet.two .ln{font-size:26px;padding:10px 0}
+html.mini .sheet.two .ln:nth-child(n+6){display:none}
 </style>
 </head>
 <body>

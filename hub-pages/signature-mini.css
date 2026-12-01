@@ -1,0 +1,17 @@
+/* signature-mini.css: large-type "mini" mode for the ~5 inch 1280x720 panel (viewed from ~2 ft).
+   The hub's Primus Screen adds class "mini" to <html> before load; every rule here sits under html.mini,
+   so pages look exactly the same without that class.
+   This file is meant to be merged into signature.css on the Mac hub; until then, pages link it after signature.css.
+   Page-specific mini tweaks (which cards to hide) stay inline in each page.
+   Use class .fine on any fine print or detail that should vanish in mini. */
+html.mini body{font-size:22px}
+html.mini .page{padding:20px 28px;gap:12px}
+html.mini .ttl{font-size:32px;line-height:1.1}
+html.mini .sub,html.mini .fine{display:none!important}
+html.mini .card{padding:12px 16px}
+html.mini .lab{font-size:20px}
+html.mini .num{font-size:48px;line-height:1.05}
+html.mini .ln{font-size:22px}
+html.mini .sub-s,html.mini .left{font-size:22px}
+html.mini .pill{font-size:22px;padding:4px 16px}
+html.mini .dot:not(circle){width:14px;height:14px}

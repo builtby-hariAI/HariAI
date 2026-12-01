@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="signature.css">
+<link rel="stylesheet" href="signature-mini.css">
 <style>
 /* small, token-based extras; the look lives in signature.css */
 .pm-head{display:flex;justify-content:space-between;align-items:flex-end}
@@ -19,6 +20,22 @@
 .pm-off .hint{font-size:24px;opacity:.7;margin-top:16px;max-width:760px}
 .pm-banner{margin-top:16px}
 [hidden]{display:none!important}
+/* mini: big calm offline state; CPU/GPU/RAM, drives and game banner only */
+html.mini .pm-off{height:520px}
+html.mini .pm-off .big{font-size:96px}
+html.mini .pm-off .big+.big{font-size:44px!important}
+html.mini .pm-off .hint{font-size:28px;max-width:900px}
+html.mini .pm-cols{gap:12px;margin-top:12px}
+html.mini .pm-cols:not([style]){grid-template-columns:repeat(3,1fr)}
+html.mini .pm-cols>.card:nth-child(4){display:none}
+html.mini .pm-cols[style]{grid-template-columns:1fr!important}
+html.mini .pm-cols[style]>.card:nth-child(2){display:none}
+html.mini #drives{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+html.mini .pm-banner{margin-top:12px}
+html.mini #gName{font-size:32px!important}
+html.mini .ln{gap:16px;align-items:baseline;flex-wrap:wrap}
+html.mini .pm-track{height:12px;margin:4px 0 6px}
+html.mini #warns{margin-top:8px}
 </style>
 </head>
 <body>

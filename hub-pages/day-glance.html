@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="signature.css">
+<link rel="stylesheet" href="signature-mini.css">
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden}
 .page{width:1280px;height:720px;padding:28px 36px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;color:var(--tx)}
@@ -20,6 +21,18 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden}
 .times .rust{color:var(--a2)}
 #sun svg{width:100%;height:150px;margin-top:6px}
 #sun .hz{stroke:var(--bd-strong);stroke-width:1}
+/* mini: 4 progress bars + week/quarter; sun times only when a location is set */
+html.mini .page{width:1280px;height:720px}
+html.mini .grid{gap:12px}
+html.mini .grid .left{display:none}
+html.mini .card .num{font-size:48px}
+html.mini .bar{height:14px;margin:8px 0 2px}
+html.mini .row{gap:12px}
+html.mini .big{font-size:56px}
+html.mini .times{gap:24px}
+html.mini .times .num{font-size:40px}
+html.mini .row .card .lab+.big+.left+.lab{margin-top:8px}
+html.mini #sun svg{height:110px}
 </style></head>
 <body><div class="page">
 <div><h1 class="ttl">Day at a glance</h1><p class="sub" id="d">-</p></div>
