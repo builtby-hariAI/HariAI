@@ -7,12 +7,18 @@ import Foundation
 public enum DeskFiles {
     public static let defaultTickers = ["SPY", "QQQ", "IWM", "VIX"]
     public static let maxAge: TimeInterval = 7 * 24 * 3600
-    static let forbiddenKeys: Set<String> = ["quantity", "qty", "shares", "cost", "equity", "pnl", "value", "balance"]
+    public static let maxFileBytes = 256 * 1024
+    static let forbiddenTokens = ["position", "quantity", "qty", "shares", "cost", "equity", "pnl", "profit", "loss", "value", "balance", "account", "order", "basis", "holding", "lot"]
+
+    static func isForbiddenKey(_ k: String) -> Bool {
+        let l = k.lowercased()
+        return forbiddenTokens.contains { l.contains($0) }
+    }
 
     /// True when any dictionary key anywhere in the JSON tree looks like a position field (case-insensitive).
     static func hasPositionKey(_ node: Any) -> Bool {
         if let d = node as? [String: Any] {
-            for (k, v) in d { if forbiddenKeys.contains(k.lowercased()) || hasPositionKey(v) { return true } }
+            for (k, v) in d { if isForbiddenKey(k) || hasPositionKey(v) { return true } }
         } else if let a = node as? [Any] {
             for v in a where hasPositionKey(v) { return true }
         }
@@ -36,7 +42,9 @@ public enum DeskFiles {
     }
 
     static func json(at url: URL) -> Any? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
+              size.intValue <= maxFileBytes,
+              let data = try? Data(contentsOf: url), data.count <= maxFileBytes else { return nil }
         return try? JSONSerialization.jsonObject(with: data)
     }
 }
@@ -50,8 +58,14 @@ public struct FileWatchlist: WatchlistProvider {
         self.url = url; self.maxAge = maxAge; self.now = now
     }
 
-    /// {"symbols":[...],"updated":"<iso>"}. Empty when missing, unreadable, older than maxAge, or any position-like key exists.
+    /// File symbols, or DeskFiles.defaultTickers when the file is missing, stale, refused or empty.
     public func symbols() -> [String] {
+        let s = fileSymbols()
+        return s.isEmpty ? DeskFiles.defaultTickers : s
+    }
+
+    /// {"symbols":[...],"updated":"<iso>"}. Empty when missing, unreadable, too big, older than maxAge, or any position-like key exists.
+    func fileSymbols() -> [String] {
         guard let root = DeskFiles.json(at: url), let obj = root as? [String: Any] else { return [] }
         if DeskFiles.hasPositionKey(root) { return [] }
         guard let u = obj["updated"] as? String, let updated = DeskFiles.parseISO(u) else { return [] }
@@ -70,7 +84,8 @@ public struct FileEarnings: EarningsProvider {
 
     /// {"earnings":[{"symbol","date":"yyyy-MM-dd","when":"bmo"|"amc"}]}. Dates are Eastern days. Empty when missing or unreadable.
     public func earnings(from: Date, to: Date) -> [DeskEarning] {
-        guard let obj = DeskFiles.json(at: url) as? [String: Any], let rows = obj["earnings"] as? [Any] else { return [] }
+        guard let root = DeskFiles.json(at: url), !DeskFiles.hasPositionKey(root),
+              let obj = root as? [String: Any], let rows = obj["earnings"] as? [Any] else { return [] }
         let cal = MarketClock.easternCalendar
         let f = DateFormatter()
         f.calendar = cal; f.timeZone = cal.timeZone; f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"

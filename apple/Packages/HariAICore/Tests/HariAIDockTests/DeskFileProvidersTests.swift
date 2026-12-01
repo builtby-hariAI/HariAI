@@ -25,18 +25,44 @@ final class DeskFileProvidersTests: XCTestCase {
         XCTAssertEqual(wl(u).symbols(), ["AMD", "MSFT", "NVDA"])
     }
     func testStale() {
-        XCTAssertEqual(wl(write(#"{"symbols":["AMD"],"updated":"\#(iso(8))"}"#)).symbols(), [])
+        XCTAssertEqual(wl(write(#"{"symbols":["AMD"],"updated":"\#(iso(8))"}"#)).symbols(), DeskFiles.defaultTickers)
         XCTAssertEqual(wl(write(#"{"symbols":["AMD"],"updated":"\#(iso(6.9))"}"#, "b.json")).symbols(), ["AMD"])
     }
-    func testMissing() { XCTAssertEqual(wl(dir.appendingPathComponent("nope.json")).symbols(), []) }
+    func testMissing() { XCTAssertEqual(wl(dir.appendingPathComponent("nope.json")).symbols(), DeskFiles.defaultTickers) }
 
     func testPositionKeyRefusesWholeFile() {
         for key in ["qty", "Shares", "cost", "equity", "PnL", "value", "balance", "quantity"] {
             let top = write(#"{"symbols":["AMD"],"updated":"\#(iso(0))","\#(key)":1}"#, "t.json")
-            XCTAssertEqual(wl(top).symbols(), [], key)
+            XCTAssertEqual(wl(top).symbols(), DeskFiles.defaultTickers, key)
             let nested = write(#"{"symbols":["AMD"],"updated":"\#(iso(0))","meta":[{"x":{"\#(key)":2}}]}"#, "n.json")
-            XCTAssertEqual(wl(nested).symbols(), [], key)
+            XCTAssertEqual(wl(nested).symbols(), DeskFiles.defaultTickers, key)
         }
+    }
+    func testTrickyPositionKeysRefused() {
+        for key in ["marketValue", "costBasis", "unrealizedPnL", "avgCost", "positionSize", "accountBalance", "orderId", "lots", "Holdings", "profit", "dayLoss"] {
+            let u = write(#"{"symbols":["AMD"],"updated":"\#(iso(0))","\#(key)":1}"#, "k.json")
+            XCTAssertEqual(wl(u).fileSymbols(), [], key)
+            XCTAssertEqual(wl(u).symbols(), DeskFiles.defaultTickers, key)
+        }
+    }
+    func testLegitKeysPass() {
+        let u = write(#"{"symbols":["AMD"],"updated":"\#(iso(0))","symbol":"x","date":"d","when":"amc","earnings":[]}"#, "l.json")
+        XCTAssertEqual(wl(u).symbols(), ["AMD"])
+    }
+    func testEarningsRefusesPositionKeys() {
+        let u = write(#"{"earnings":[{"symbol":"AAPL","date":"2026-12-01","costBasis":3}]}"#, "ep.json")
+        let from = Date(timeIntervalSince1970: 0), to = Date(timeIntervalSince1970: 4_000_000_000)
+        XCTAssertEqual(FileEarnings(url: u).earnings(from: from, to: to), [])
+    }
+    func testOversizedFileRefused() {
+        let pad = String(repeating: "A", count: DeskFiles.maxFileBytes + 10)
+        let u = write(#"{"symbols":["AMD"],"updated":"\#(iso(0))","note":"\#(pad)"}"#, "big.json")
+        XCTAssertEqual(wl(u).fileSymbols(), [])
+        XCTAssertEqual(wl(u).symbols(), DeskFiles.defaultTickers)
+    }
+    func testEmptyListFallsBack() {
+        let u = write(#"{"symbols":[],"updated":"\#(iso(0))"}"#, "em.json")
+        XCTAssertEqual(wl(u).symbols(), DeskFiles.defaultTickers)
     }
     func testEqualsSymbols() {
         let u = write(#"{"symbols":["es=f","NQ=F","SPY"],"updated":"\#(iso(0))"}"#)
