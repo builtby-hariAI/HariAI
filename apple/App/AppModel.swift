@@ -83,21 +83,44 @@ final class AppModel: ObservableObject {
         #endif
     }
 
+    /// Demo mode (launch flag --hariai-demo, HARIAI_DEMO=1 or the hariai.demo preference): fake data only. The real
+    /// factory is never called, so no real folder, store, keychain, reminders or network client is touched.
+    let isDemo: Bool
+    private let demoBrain: DemoBrain?
+
+    /// Builds the real stores. Only used when demo mode is off.
+    private struct RealFactory: RealServicesFactory {
+        func makePaths() -> AppPaths { let p = AppPaths.standard(); try? p.ensure(); return p }
+        func makeSettings(paths: AppPaths) -> SettingsStore { SettingsStore(url: paths.settingsFile) }
+        func makeMemory(paths: AppPaths) -> MemoryStore { MemoryStore(url: paths.memoryFile) }
+        func makeNotes(paths: AppPaths) -> NotesStore { NotesStore(dir: paths.notesDir) }
+        func makeActionLog(paths: AppPaths) -> ActionLog { ActionLog(url: paths.actionsLog) }
+        func makeTimerPersistence(paths: AppPaths) -> TimerPersistence { FileTimerPersistence(url: paths.timersFile) }
+        // Sync, hub and stats are created in configureSync, which returns early in demo mode.
+        func makeDevices(settings: SettingsStore, paths: AppPaths) -> AnyObject? { nil }
+    }
+
     init() {
-        let p = AppPaths.standard()
-        try? p.ensure()
-        paths = p
-        settings = SettingsStore(url: p.settingsFile)
-        memory = MemoryStore(url: p.memoryFile)
-        notes = NotesStore(dir: p.notesDir)
-        actionLog = ActionLog(url: p.actionsLog)
-        secrets = KeychainSecretStore(service: ProcessInfo.processInfo.environment["HARIAI_KEYCHAIN_SERVICE"] ?? "com.builtbyhari.hariai")
+        let services = AppWiring.build(demo: DemoMode.isOn(defaultsFlag: UserDefaults.standard.bool(forKey: "hariai.demo")), factory: RealFactory())
+        isDemo = services.isDemo
+        demoBrain = services.demo
+        paths = services.paths
+        settings = services.settings
+        memory = services.memory
+        notes = services.notes
+        actionLog = services.actionLog
+        secrets = services.isDemo ? (InMemorySecretStore() as SecretStore)
+            : KeychainSecretStore(service: ProcessInfo.processInfo.environment["HARIAI_KEYCHAIN_SERVICE"] ?? "com.builtbyhari.hariai")
         #if os(macOS) || os(iOS)
-        timers = TimerScheduler(alarm: AppleTimerAlarm(), notifier: UNTimerNotifier(),
-                                persistence: FileTimerPersistence(url: p.timersFile))
-        reminders = EventKitReminderStore()
+        if services.isDemo {
+            timers = TimerScheduler(alarm: NoTimerAlarm(), notifier: NoTimerNotifier(), persistence: services.timerPersistence)
+            reminders = InMemoryReminderStore()
+        } else {
+            timers = TimerScheduler(alarm: AppleTimerAlarm(), notifier: UNTimerNotifier(), persistence: services.timerPersistence)
+            reminders = EventKitReminderStore()
+        }
         #else
-        timers = TimerScheduler(alarm: NoTimerAlarm(), notifier: NoTimerNotifier(), persistence: FileTimerPersistence(url: p.timersFile))
+        timers = TimerScheduler(alarm: NoTimerAlarm(), notifier: NoTimerNotifier(), persistence: services.timerPersistence)
         reminders = InMemoryReminderStore()
         #endif
         widgets.onChange = { [weak self] list in Task { @MainActor in self?.cards = list } }
@@ -113,6 +136,19 @@ final class AppModel: ObservableObject {
     /// Build the brains this device can use right now. Missing parts are not errors: the chat shows an "add this" card.
     func rebuild() {
         let v = settings.values
+        if let demo = demoBrain {
+            // Demo mode: the demo brain is the only brain. No CLI, API, local model, hub or peer lookup.
+            let old = router
+            Task { await old.stopMonitoring() }
+            router = BrainRouter(brains: [.local: demo], order: [.local], mode: v.routeMode)
+            availableBrains = [.local]
+            let ctx = ToolContext(memory: memory, notes: notes, trasher: FileManagerTrasher(), host: UnsupportedHostActions(), widgets: widgets,
+                                  allowedShortcuts: { [] })
+            let confirmer = ModelConfirmer { [weak self] message in await self?.requestConfirmation(message) ?? false }
+            toolRunner = ToolRunner(tools: BuiltinTools.all(timers: timers, reminders: reminders), context: ctx, log: actionLog, confirmer: confirmer,
+                                    dryRun: { true }, undoHandlers: [:])
+            return
+        }
         var brains: [RouteTarget: Brain] = [:]
         #if os(macOS)
         let ollamaURL = URL(string: v.ollamaURL) ?? OllamaConfig().baseURL
@@ -340,6 +376,7 @@ final class AppModel: ObservableObject {
     // MARK: devices (off by default)
 
     func configureSync() async {
+        if isDemo { peers = []; syncStatus = ""; return }   // demo mode: no sync, hub or stats client is ever created
         let on = settings.values.devicesEnabled
         guard on else {
             if let s = sync { await s.disable() }

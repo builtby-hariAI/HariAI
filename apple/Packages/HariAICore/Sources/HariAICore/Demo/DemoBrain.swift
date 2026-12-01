@@ -2,15 +2,16 @@
 import Foundation
 
 /// Demo mode: the app shows made-up data so it can be filmed without private details.
-/// On when the setting `demoMode` is true, the launch flag `--hariai-demo` is given, or HARIAI_DEMO=1.
-/// While on, the app builds a `DemoBrain` and reads nothing from the real store (see DemoBrain).
+/// On when the launch flag `--hariai-demo` is given, HARIAI_DEMO=1, or the app preference `defaultsFlag` (UserDefaults
+/// key "hariai.demo") is true. None of these is read from the data folder, so deciding never touches real data.
+/// `AppWiring.build` then builds the demo services instead of the real ones.
 public enum DemoMode {
     public static let flag = "--hariai-demo"
 
-    public static func isOn(settings: SettingsValues = SettingsValues(),
+    public static func isOn(defaultsFlag: Bool = false,
                             environment: [String: String] = ProcessInfo.processInfo.environment,
                             arguments: [String] = CommandLine.arguments) -> Bool {
-        if settings.demoMode { return true }
+        if defaultsFlag { return true }
         if arguments.contains(flag) { return true }
         let v = environment["HARIAI_DEMO"]?.trimmingCharacters(in: .whitespaces).lowercased()
         return v == "1" || v == "true" || v == "yes"
@@ -57,7 +58,7 @@ public final class DemoBrain: Brain, DockMacStatsProvider, DockPCStatsProvider, 
         if q.contains("timer") { return "You have two timers running: Tea, 4 minutes left, and Laundry, 22 minutes left." }
         if q.contains("note") { return "Your latest note is Weekend plans. You also have Grocery list and Book ideas." }
         if q.contains("eat") || q.contains("food") || q.contains("calorie") || q.contains("lunch") { return "So far today you logged oatmeal, a chicken wrap and an apple, about 1,240 calories." }
-        if q.contains("stock") || q.contains("market") || q.contains("spy") || q.contains("index") { return "The S&P 500 index fund SPY is at 612.40, up 0.4 percent. These are sample quotes." }
+        if q.contains("stock") || q.contains("market") || q.contains("spy") || q.contains("index") { return "The sample index DEMO1 is at 612.40, up 0.4 percent. These are made-up demo quotes, not real prices." }
         if q.contains("hello") || q.contains("hi ") || q == "hi" || q.contains("who am i") { return "Hi Alex! What can I do for you today?" }
         return "Sure, Alex. This is a demo answer, so nothing here comes from your real data."
     }
@@ -90,7 +91,7 @@ public final class DemoBrain: Brain, DockMacStatsProvider, DockPCStatsProvider, 
             return .object(["place": .string("Demo City"), "temp_c": .number(18), "summary": .string("Partly cloudy"), "wind_kph": .number(11),
                             "week": .array(["Sun", "Mon", "Tue", "Wed", "Thu"].enumerated().map { .object(["day": .string($1), "high_c": .number(Double(19 + $0 % 3)), "low_c": .number(Double(11 + $0 % 2))]) })])
         case .markets:
-            return .object(["sample": .bool(true), "quotes": .array(Self.quotes.map {
+            return .object(["sample": .bool(true), "label": .string("Demo data"), "quotes": .array(Self.quotes.map {
                 .object(["symbol": .string($0.0), "name": .string($0.1), "price": .number($0.2), "change_pct": .number($0.3)])
             })])
         }
@@ -104,10 +105,10 @@ public final class DemoBrain: Brain, DockMacStatsProvider, DockPCStatsProvider, 
         ("Book ideas", "A short story about a lighthouse keeper who collects postcards."),
     ]
     static let food: [(String, String, Double)] = [("Breakfast", "Oatmeal with berries", 320), ("Lunch", "Chicken wrap", 640), ("Snack", "Apple", 95), ("Snack", "Yogurt", 185)]
-    /// Well-known index funds with made-up prices. Never positions, never P&L.
+    /// Clearly fictional symbols (no real ticker carries a made-up price). Never positions, never P&L.
     static let quotes: [(String, String, Double, Double)] = [
-        ("SPY", "S&P 500 index fund", 612.40, 0.4), ("QQQ", "Nasdaq 100 index fund", 538.15, 0.7),
-        ("DIA", "Dow Jones index fund", 441.90, 0.2), ("IWM", "Russell 2000 index fund", 231.35, -0.3),
+        ("DEMO1", "Demo Large Index (sample)", 612.40, 0.4), ("DEMO2", "Demo Tech Index (sample)", 538.15, 0.7),
+        ("DEMO3", "Demo Industrial Index (sample)", 441.90, 0.2), ("DEMO4", "Demo Small Cap Index (sample)", 231.35, -0.3),
     ]
 
     // MARK: dock providers

@@ -35,7 +35,6 @@ public struct SettingsValues: Codable, Equatable, Sendable {
     public var dryRun: Bool = false
     public var allowedShortcuts: [String] = []    // run_shortcut only runs these
     public var devicesEnabled: Bool = false       // off by default; the only thing that opens a listener
-    public var demoMode: Bool = false             // fake data for filming; never reads or writes real data (see DemoBrain)
     public var lanMode: Bool = false              // off by default; friends without Tailscale
     public var hubDeviceNames: [String] = []      // device names that are always a hub (set by the owner, not compiled in)
     public var synced: [String: SyncedSetting] = [:]
@@ -59,7 +58,6 @@ public struct SettingsValues: Codable, Equatable, Sendable {
         allowedShortcuts = try c.decodeIfPresent([String].self, forKey: .allowedShortcuts) ?? allowedShortcuts
         devicesEnabled = try c.decodeIfPresent(Bool.self, forKey: .devicesEnabled) ?? devicesEnabled
         lanMode = try c.decodeIfPresent(Bool.self, forKey: .lanMode) ?? lanMode
-        demoMode = try c.decodeIfPresent(Bool.self, forKey: .demoMode) ?? demoMode
         hubDeviceNames = try c.decodeIfPresent([String].self, forKey: .hubDeviceNames) ?? hubDeviceNames
         synced = try c.decodeIfPresent([String: SyncedSetting].self, forKey: .synced) ?? synced
     }

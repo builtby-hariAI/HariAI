@@ -38,8 +38,9 @@ final class DemoBrainTests: XCTestCase {
     func testMarketsAreIndexQuotesOnly() throws {
         let text = String(decoding: try DemoBrain().pageData(.markets).serialized(), as: UTF8.self).lowercased()
         let symbols = DemoBrain().pageData(.markets).object?["quotes"]?.array?.compactMap { $0.object?["symbol"]?.string }
-        XCTAssertEqual(symbols, ["SPY", "QQQ", "DIA", "IWM"])
-        for bad in ["position", "pnl", "p&l", "shares", "profit", "cost_basis"] { XCTAssertFalse(text.contains(bad), bad) }
+        XCTAssertEqual(symbols, ["DEMO1", "DEMO2", "DEMO3", "DEMO4"])
+        XCTAssertTrue(text.contains("demo data"))
+        for bad in ["spy", "qqq", "\"dia\"", "iwm", "position", "pnl", "p&l", "shares", "profit", "cost_basis"] { XCTAssertFalse(text.contains(bad), bad) }
     }
 
     func testDockAndStatsProviders() async {
@@ -55,45 +56,90 @@ final class DemoBrainTests: XCTestCase {
     }
 
     func testDemoModeSwitch() {
-        XCTAssertFalse(DemoMode.isOn(settings: SettingsValues(), environment: [:], arguments: []))
-        var s = SettingsValues(); s.demoMode = true
-        XCTAssertTrue(DemoMode.isOn(settings: s, environment: [:], arguments: []))
-        XCTAssertTrue(DemoMode.isOn(settings: SettingsValues(), environment: [:], arguments: ["app", "--hariai-demo"]))
-        XCTAssertTrue(DemoMode.isOn(settings: SettingsValues(), environment: ["HARIAI_DEMO": "1"], arguments: []))
-        XCTAssertFalse(DemoMode.isOn(settings: SettingsValues(), environment: ["HARIAI_DEMO": "0"], arguments: []))
+        XCTAssertFalse(DemoMode.isOn(environment: [:], arguments: []))
+        XCTAssertTrue(DemoMode.isOn(defaultsFlag: true, environment: [:], arguments: []))
+        XCTAssertTrue(DemoMode.isOn(environment: [:], arguments: ["app", "--hariai-demo"]))
+        XCTAssertTrue(DemoMode.isOn(environment: ["HARIAI_DEMO": "1"], arguments: []))
+        XCTAssertFalse(DemoMode.isOn(environment: ["HARIAI_DEMO": "0"], arguments: []))
     }
 
-    func testSettingsOldFileDecodesWithDemoOff() throws {
-        let v = try JSONDecoder().decode(SettingsValues.self, from: Data("{}".utf8))
-        XCTAssertFalse(v.demoMode)
+    func testDemoAnswerHasNoRealTicker() {
+        let a = DemoBrain.answer(for: "how are the markets")
+        XCTAssertTrue(a.contains("DEMO1"))
+        XCTAssertFalse(a.contains("SPY"))
     }
 
-    /// Real store with sentinel files: every demo call must leave it byte-for-byte unchanged and never read it.
-    func testRealStoreIsNeverTouched() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-store-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let paths = AppPaths(root: root)
-        try FileManager.default.createDirectory(at: paths.notesDir, withIntermediateDirectories: true)
-        try "SECRET-NOTE".write(to: paths.notesDir.appendingPathComponent("private.md"), atomically: true, encoding: .utf8)
-        try "SECRET-LOG\n".write(to: paths.actionsLog, atomically: true, encoding: .utf8)
-        try "SECRET-MEM".write(to: paths.memoryFile, atomically: true, encoding: .utf8)
-        func snapshot() throws -> [String: Data] {
-            var out: [String: Data] = [:]
-            for case let u as URL in FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)! {
-                var isDir: ObjCBool = false
-                if FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), !isDir.boolValue { out[u.path] = try Data(contentsOf: u) }
-            }
-            return out
+    /// Records every call that would touch real data or the network.
+    final class RecordingFactory: RealServicesFactory, @unchecked Sendable {
+        let root: URL
+        var calls: [String] = []
+        init(root: URL) { self.root = root }
+        func makePaths() -> AppPaths { calls.append("paths"); return AppPaths(root: root) }
+        func makeSettings(paths: AppPaths) -> SettingsStore { calls.append("settings"); return SettingsStore(url: paths.settingsFile) }
+        func makeMemory(paths: AppPaths) -> MemoryStore { calls.append("memory"); return MemoryStore(url: paths.memoryFile) }
+        func makeNotes(paths: AppPaths) -> NotesStore { calls.append("notes"); return NotesStore(dir: paths.notesDir) }
+        func makeActionLog(paths: AppPaths) -> ActionLog { calls.append("log"); return ActionLog(url: paths.actionsLog) }
+        func makeTimerPersistence(paths: AppPaths) -> TimerPersistence { calls.append("timers"); return FileTimerPersistence(url: paths.timersFile) }
+        func makeDevices(settings: SettingsStore, paths: AppPaths) -> AnyObject? { calls.append("devices"); return NSObject() }
+    }
+
+    private func fileState(_ root: URL) throws -> [String: Data] {
+        var out: [String: Data] = [:]
+        guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return out }
+        for case let u as URL in e {
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), !isDir.boolValue { out[u.path] = try Data(contentsOf: u) }
         }
-        let before = try snapshot()
+        return out
+    }
 
-        let b = DemoBrain()
-        var replies = try await b.complete(BrainRequest(messages: [.user("show my notes and weather")]))
-        b.log(ActionRecord(action: "add_note", target: "n", brain: "local", result: "ok"))
-        for p in DemoPage.allCases { replies += String(decoding: try b.pageData(p).serialized(), as: UTF8.self) }
-        _ = await b.snapshot()
+    /// Build the app wiring with demo on over a data folder holding a sentinel: nothing real is built, read, written or opened.
+    func testDemoWiringNeverTouchesRealStoreOrNetwork() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-real-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let real = AppPaths(root: root)
+        try FileManager.default.createDirectory(at: real.notesDir, withIntermediateDirectories: true)
+        try "SECRET-NOTE".write(to: real.notesDir.appendingPathComponent("private.md"), atomically: true, encoding: .utf8)
+        try "SECRET-LOG\n".write(to: real.actionsLog, atomically: true, encoding: .utf8)
+        try "SECRET-MEM".write(to: real.memoryFile, atomically: true, encoding: .utf8)
+        try "{\"assistantName\":\"SECRETNAME\"}".write(to: real.settingsFile, atomically: true, encoding: .utf8)
+        let before = try fileState(root)
 
-        XCTAssertEqual(try snapshot(), before)
-        XCTAssertFalse(replies.contains("SECRET"))
+        let factory = RecordingFactory(root: root)
+        let services = AppWiring.build(demo: true, factory: factory)
+        XCTAssertTrue(services.isDemo)
+        XCTAssertEqual(factory.calls, [], "no real store, path or client may be constructed in demo mode")
+        XCTAssertNil(AppWiring.devices(services, factory: factory), "no sync, hub or stats client in demo mode")
+        XCTAssertEqual(factory.calls, [])
+
+        // The demo stores are not the real ones and exist nowhere on disk yet.
+        XCTAssertFalse(services.paths.root.path.hasPrefix(root.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: services.paths.root.path))
+        XCTAssertEqual(services.settings.values.assistantName, SettingsValues.defaultAssistantName)
+        XCTAssertEqual(services.memory.read(), "")
+        XCTAssertTrue(services.notes.list().isEmpty)
+        XCTAssertTrue(services.actionLog.records().isEmpty)
+        XCTAssertTrue(services.timerPersistence.load().isEmpty)
+
+        // Use the demo brain for everything the apps ask.
+        let demo = try XCTUnwrap(services.demo)
+        var out = try await demo.complete(BrainRequest(messages: [.user("show my notes")]))
+        for p in DemoPage.allCases { out += String(decoding: try demo.pageData(p).serialized(), as: UTF8.self) }
+        demo.log(ActionRecord(action: "x", target: "y", brain: "local", result: "ok"))
+        XCTAssertFalse(out.contains("SECRET"))
+        XCTAssertEqual(try fileState(root), before, "real data folder must be byte-for-byte unchanged")
+        XCTAssertEqual(factory.calls, [])
+    }
+
+    /// Sanity: with demo off the same wiring does use the real factory (so the test above can fail).
+    func testRealWiringUsesFactoryWhenDemoOff() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-off-\(UUID().uuidString)", isDirectory: true)
+        let factory = RecordingFactory(root: root)
+        let services = AppWiring.build(demo: false, factory: factory)
+        XCTAssertFalse(services.isDemo)
+        XCTAssertNil(services.demo)
+        XCTAssertEqual(factory.calls, ["paths", "settings", "memory", "notes", "log", "timers"])
+        XCTAssertNotNil(AppWiring.devices(services, factory: factory))
+        XCTAssertEqual(factory.calls.last, "devices")
     }
 }
