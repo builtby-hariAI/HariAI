@@ -33,7 +33,8 @@ body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,-apple-sys
 .sheet.two{grid-template-columns:1fr 1fr}
 .ln{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:20px;padding:6px 0;border-bottom:1px solid var(--line)}
 .grid.g3 .ln{font-size:18px;padding:4px 0}
-.sheet.two .ln{font-size:23px;padding:9px 0}
+.sheet.two .ln{font-size:18px;padding:5px 0;white-space:nowrap}
+.sheet.two .ln span:first-child{overflow:hidden;text-overflow:ellipsis}
 .num{font-variant-numeric:tabular-nums;font-weight:600;color:var(--accent);white-space:nowrap}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-right:10px;vertical-align:middle}
 .tip{font-size:21px;line-height:1.35;padding:8px 0;border-bottom:1px solid var(--line)}

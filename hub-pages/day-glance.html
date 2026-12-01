@@ -102,7 +102,7 @@ function isoWeek(dt){var d=new Date(Date.UTC(dt.getFullYear(),dt.getMonth(),dt.g
 
 function loc(){
  try{
-  var o=JSON.parse(localStorage.hariLocation);
+  var o=JSON.parse(localStorage.hariLocation||localStorage.hariWxLoc||"null");
   if(!o||o.lat===null||o.lon===null||o.lat===""||o.lon===""||typeof o.lat==="boolean"||typeof o.lon==="boolean")return null;
   var la=Number(o.lat),lo=Number(o.lon);
   if(isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180)return{lat:la,lon:lo};
