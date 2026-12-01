@@ -30,9 +30,10 @@ public enum SettingsControl: Hashable, Sendable {
     public var rows: Int {
         switch self {
         case .personaNotes, .syncStatus, .dataNote: return 2
-        case .apiKey, .allowedShortcuts: return 2
+        case .apiKey, .allowedShortcuts, .ollamaURL: return 2
         case .showPairingCode: return 2
         case .pairWithDevice: return 3
+        case .lanMode: return 2   // toggle plus its one-line note
         default: return 1
         }
     }
@@ -57,7 +58,7 @@ public enum SettingsLayout {
     public static let allTopics: [SettingsTopic] = [
         .init(id: .assistantName, title: "Name", symbol: "textformat"),
         .init(id: .personality, title: "Personality", symbol: "face.smiling"),
-        .init(id: .brain, title: "Brain", symbol: "brain"),
+        .init(id: .brain, title: "Brain", symbol: "brain.head.profile"),
         .init(id: .claudeCode, title: "Claude Code", symbol: "terminal"),
         .init(id: .claudeKey, title: "Claude key", symbol: "key"),
         .init(id: .localModel, title: "Local model", symbol: "cpu"),
@@ -110,7 +111,16 @@ public enum SettingsLayout {
             used += c.rows
         }
         if !current.isEmpty { result.append(current) }
+        for page in result {
+            // A page is either within capacity, or one oversized control that has a page to itself.
+            precondition(page.count == 1 || page.reduce(0, { $0 + $1.rows }) <= cap, "settings page overflows its capacity")
+        }
         return result.isEmpty ? [[]] : result
+    }
+
+    /// Index of the page that holds `control`, or nil when it is not in any page.
+    public static func pageIndex(of control: SettingsControl, in pages: [[SettingsControl]]) -> Int? {
+        pages.firstIndex(where: { $0.contains(control) })
     }
 }
 
@@ -153,4 +163,13 @@ public struct SettingsPager: Equatable, Sendable {
         pageCount = max(1, newCount)
         page = min(page, pageCount - 1)
     }
+
+    /// Same as `update(pageCount:)`, but the count comes from the pages themselves so the two can never disagree.
+    public mutating func update(pages: [[SettingsControl]]) { update(pageCount: pages.count) }
+
+    /// Same as `select(topic:pageCount:)`, with the count taken from `pages`.
+    public mutating func select(topic index: Int, pages: [[SettingsControl]]) { select(topic: index, pageCount: pages.count) }
+
+    /// Jump straight to a page (clamped), for example to keep a focused control on screen.
+    public mutating func show(page index: Int) { page = min(max(0, index), pageCount - 1) }
 }

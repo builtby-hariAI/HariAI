@@ -43,7 +43,7 @@ final class SettingsPagesTests: XCTestCase {
     }
 
     func testSplitsIntoPagesInOrder() {
-        let controls: [SettingsControl] = [.dryRun, .undoLast, .routeMode, .lanMode, .devicesEnabled]
+        let controls: [SettingsControl] = [.dryRun, .undoLast, .routeMode, .ollamaURL, .devicesEnabled]
         XCTAssertEqual(SettingsLayout.pages(controls, capacity: 2).map(\.count), [2, 2, 1])
         XCTAssertEqual(SettingsLayout.pages(controls, capacity: 5).count, 1)
     }
@@ -98,5 +98,88 @@ final class SettingsPagesTests: XCTestCase {
         var p = SettingsPager(topicCount: 2, pageCount: 3, page: 2)
         p.update(pageCount: 1)
         XCTAssertEqual(p.page, 0)
+    }
+
+    func testRowsNeverExceedCapacityUnlessAloneOnAPage() {
+        for cap in 1...8 {
+            for platform in [SettingsPlatform.mac, .ios] {
+                for t in SettingsLayout.topics(platform: platform) {
+                    let pages = SettingsLayout.pages(SettingsLayout.controls(for: t.id, platform: platform, peerCount: 5), capacity: cap)
+                    for p in pages {
+                        let rows = p.reduce(0) { $0 + $1.rows }
+                        XCTAssertTrue(rows <= cap || p.count == 1, "\(t.id) cap \(cap)")
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(SettingsLayout.pages([.pairWithDevice], capacity: 1), [[.pairWithDevice]])
+    }
+
+    func testPairingControlAndItsButtonShareAPage() {
+        // The host field, the pair button and the code + Confirm row are one control, so they can never be split.
+        for cap in 1...8 {
+            let pages = SettingsLayout.pages(SettingsLayout.controls(for: .pairing, platform: .ios), capacity: cap)
+            XCTAssertEqual(pages.filter { $0.contains(.pairWithDevice) }.count, 1)
+        }
+    }
+
+    func testPageIndexFindsTheControl() {
+        let pages = SettingsLayout.pages([.dryRun, .undoLast, .routeMode], capacity: 1)
+        XCTAssertEqual(SettingsLayout.pageIndex(of: .routeMode, in: pages), 2)
+        XCTAssertNil(SettingsLayout.pageIndex(of: .apiKey, in: pages))
+    }
+
+    func testPagerFollowsPagesAndShowClamps() {
+        var p = SettingsPager(topicCount: 2, pageCount: 1)
+        let three: [[SettingsControl]] = [[.dryRun], [.undoLast], [.routeMode]]
+        p.update(pages: three)
+        XCTAssertEqual(p.pageCount, 3)
+        p.show(page: 9); XCTAssertEqual(p.page, 2)
+        p.update(pages: [[.dryRun]]); XCTAssertEqual(p.page, 0)
+        p.select(topic: 1, pages: three); XCTAssertEqual(p.pageCount, 3); XCTAssertEqual(p.topicIndex, 1)
+    }
+
+    func testShortcutNamesAreValidated() {
+        let r = SettingsValidation.shortcutNames(from: " Morning Focus, Dark_Mode ,morning-1, Morning Focus,,bad/name, rm -rf; x, ")
+        XCTAssertEqual(r.accepted, ["Morning Focus", "Dark_Mode", "morning-1"])
+        XCTAssertEqual(r.rejected, ["bad/name", "rm -rf; x"])
+    }
+
+    func testShortcutNamesCapLengthAndCount() {
+        let long = String(repeating: "a", count: 61)
+        let ok = String(repeating: "a", count: 60)
+        let r = SettingsValidation.shortcutNames(from: "\(long),\(ok)")
+        XCTAssertEqual(r.accepted, [ok]); XCTAssertEqual(r.rejected, [long])
+        let many = (0..<60).map { "s\($0)" }.joined(separator: ",")
+        let m = SettingsValidation.shortcutNames(from: many)
+        XCTAssertEqual(m.accepted.count, 50)
+        XCTAssertEqual(m.rejected.count, 10)
+        XCTAssertEqual(SettingsValidation.shortcutNames(from: "").accepted, [])
+    }
+
+    func testOllamaURLMustBeHTTPWithAHost() {
+        XCTAssertEqual(SettingsValidation.ollamaURL(" http://127.0.0.1:11434 "), "http://127.0.0.1:11434")
+        XCTAssertEqual(SettingsValidation.ollamaURL("https://example.com"), "https://example.com")
+        for bad in ["", "   ", "127.0.0.1:11434", "ftp://host", "file:///etc/passwd", "http://", "http:// bad host", "javascript:alert(1)", "localhost"] {
+            XCTAssertNil(SettingsValidation.ollamaURL(bad), bad)
+        }
+    }
+
+    func testPersonaNotesAreCapped() {
+        let long = String(repeating: "x", count: 2500)
+        XCTAssertEqual(SettingsValidation.personaNotes(long).count, 2000)
+        XCTAssertEqual(SettingsValidation.personaNotes("hi"), "hi")
+        let store = SettingsStore(url: nil)
+        store.update { $0.personaNotes = long }
+        XCTAssertEqual(store.values.personaNotes.count, 2000)
+    }
+
+    func testPairHostAndCodeValidation() {
+        XCTAssertEqual(SettingsValidation.pairHost("  mac-mini.local \n"), "mac-mini.local")
+        XCTAssertTrue(SettingsValidation.isValidPairingCode("012345"))
+        for bad in ["", "12345", "1234567", "12a456", "12 456", "١٢٣٤٥٦"] {
+            XCTAssertFalse(SettingsValidation.isValidPairingCode(bad), bad)
+        }
+        XCTAssertEqual(SettingsValidation.pairingCodeInput("12-34 56 789"), "123456")
     }
 }
