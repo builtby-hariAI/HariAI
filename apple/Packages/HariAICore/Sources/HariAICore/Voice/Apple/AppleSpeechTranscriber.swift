@@ -18,6 +18,16 @@ public enum VoicePermissionError: Error, Equatable, Sendable {
     }
 }
 
+extension VoicePermissionError: VoiceReportableError {
+    public var voiceProblem: VoiceProblem {
+        switch self {
+        case .microphoneDenied, .speechDenied: return .permissionDenied
+        case .noRecogniser: return .other
+        }
+    }
+    public var voiceMessage: String { message }
+}
+
 public enum VoicePermissions {
     /// Shows the microphone and speech prompts the first time. Throws if the owner said no.
     public static func ensure() async throws {
@@ -56,6 +66,8 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
     private var run: RecognitionRun?
     private var legacyHeld = false
     private var meter = LevelMeter()
+    /// Bumped by every finish/cancel. A start that began before the bump is stale and tears itself down.
+    private var generation = 0
     private let legacy: IdleReleasingResource<SFSpeechRecognizer>
 
     public init(locale: Locale = Locale(identifier: "en-GB"), idleReleaseSeconds: TimeInterval = 120) {
@@ -76,6 +88,7 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
 
     public func start(onPartial: @escaping @Sendable (String) -> Void, onLevel: @escaping @Sendable (Float) -> Void) async throws {
         await cancel()
+        let myGeneration = currentGeneration()
         try await VoicePermissions.ensure()
         let newRun = try await makeRun(onPartial: onPartial)
 
@@ -103,12 +116,49 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
             onLevel(level)
         }
         if let reason = HariAICatchException({ input.installTap(onBus: 0, bufferSize: 4096, format: format, block: tap) }) {
-            NSLog("HariAI voice: microphone tap failed: %@", reason)
+            NSLog("Primus voice: stage=mic-tap failed: %@", reason)
             newRun.cancel(); releaseLegacy()
             throw VoiceStartError.noMicrophone
         }
-        do { engine.prepare(); try engine.start() } catch { input.removeTap(onBus: 0); newRun.cancel(); releaseLegacy(); throw error }
-        lock.lock(); self.engine = engine; self.run = newRun; lock.unlock()
+        do { engine.prepare(); try engine.start() } catch {
+            NSLog("Primus voice: stage=engine-start failed: %@", error.localizedDescription)
+            input.removeTap(onBus: 0); newRun.cancel(); releaseLegacy(); throw error
+        }
+        guard claim(engine: engine, run: newRun, generation: myGeneration) else {
+            // A cancel or a newer start happened while this one was suspended: do not take over the microphone.
+            input.removeTap(onBus: 0); engine.stop(); newRun.cancel(); releaseLegacy()
+            throw CancellationError()
+        }
+    }
+
+    private func currentGeneration() -> Int { lock.lock(); defer { lock.unlock() }; return generation }
+
+    private func claim(engine: AVAudioEngine, run: RecognitionRun, generation expected: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard generation == expected else { return false }
+        self.engine = engine; self.run = run
+        return true
+    }
+
+    /// Turns an audio file into text through the same recogniser the microphone uses. No microphone, no prompts.
+    /// Used by the self-test.
+    public func transcribe(fileAt url: URL) async throws -> String {
+        let file = try AVAudioFile(forReading: url)
+        let run = try await makeRun(onPartial: { _ in })
+        if run is LegacyRecognitionRun, SFSpeechRecognizer.authorizationStatus() != .authorized {
+            run.cancel(); releaseLegacy()
+            throw VoicePermissionError.speechDenied
+        }
+        let frames: AVAudioFrameCount = 4096
+        while file.framePosition < file.length {
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames) else { break }
+            try file.read(into: buffer, frameCount: frames)
+            if buffer.frameLength == 0 { break }
+            run.append(buffer)
+        }
+        let text = await run.finish()
+        releaseLegacy()
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public func finish() async -> String {
@@ -129,6 +179,7 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
 
     private func takeActive() -> (AVAudioEngine?, RecognitionRun?) {
         lock.lock(); defer { lock.unlock() }
+        generation += 1
         let r = (engine, run); engine = nil; run = nil
         return r
     }
@@ -140,13 +191,26 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
 
     private func makeRun(onPartial: @escaping @Sendable (String) -> Void) async throws -> RecognitionRun {
         #if compiler(>=6.2)
+        var modernError: Error?
         if #available(macOS 26.0, iOS 26.0, *) {
-            if let modern = try? await ModernRecognitionRun.make(locale: locale, onPartial: onPartial) { return modern }
+            do { return try await ModernRecognitionRun.make(locale: locale, onPartial: onPartial) }
+            catch {
+                NSLog("Primus voice: stage=recogniser-modern failed (%@): %@", String(describing: type(of: error)), error.localizedDescription)
+                modernError = error
+            }
         }
+        #else
+        let modernError: Error? = nil
         #endif
-        let recogniser = try legacy.acquire()
-        lock.lock(); legacyHeld = true; lock.unlock()
-        return LegacyRecognitionRun(recogniser: recogniser, onPartial: onPartial)
+        do {
+            let recogniser = try legacy.acquire()
+            lock.lock(); legacyHeld = true; lock.unlock()
+            return LegacyRecognitionRun(recogniser: recogniser, onPartial: onPartial)
+        } catch {
+            NSLog("Primus voice: stage=recogniser-legacy failed (%@)", String(describing: type(of: error)))
+            // The first failure is the more useful one to show (a model download, say), so it wins.
+            throw modernError ?? error
+        }
     }
 }
 
@@ -210,6 +274,7 @@ final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
     private let lock = NSLock()
     private var finalText = ""
     private var volatileText = ""
+    private var droppedFrames = 0
     static let finishTimeoutNanos: UInt64 = 5_000_000_000
 
     private init(analyzer: SpeechAnalyzer, input: AsyncStream<AnalyzerInput>.Continuation, format: AVAudioFormat) {
@@ -237,13 +302,19 @@ final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
                     run.lock.unlock()
                     onPartial(all)
                 }
-            } catch {}
+            } catch {
+                NSLog("Primus voice: stage=results failed (%@)", String(describing: type(of: error)))
+            }
         }
         return run
     }
 
     func append(_ buffer: AVAudioPCMBuffer) {
-        guard let converted = convert(buffer) else { return }
+        guard let converted = convert(buffer) else {
+            lock.lock(); droppedFrames += 1; let n = droppedFrames; lock.unlock()
+            if n == 1 || n % 50 == 0 { NSLog("Primus voice: stage=convert dropped audio buffers (count %d)", n) }
+            return
+        }
         input.yield(AnalyzerInput(buffer: converted))
     }
 

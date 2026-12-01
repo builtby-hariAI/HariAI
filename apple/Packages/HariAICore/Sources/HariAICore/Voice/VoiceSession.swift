@@ -15,13 +15,21 @@ public actor VoiceSession {
     private let events: VoiceEventHub
     private var brainTask: Task<Void, Never>?
     private var speakTask: Task<Void, Never>?
-    /// True while `transcriber.start` is suspended (permission prompt, model download). A release in that window must not leave the mic open.
-    private var starting = false
+    /// The turn whose `transcriber.start` is suspended (permission prompt, model download), if any.
+    /// A release in that window must not leave the mic open. Tracked per turn, so a stale start finishing
+    /// late can never be mistaken for the newer turn's.
+    private var startingTurn: Int?
+    /// Starts run one after another: a new turn's start waits for the previous (stale) one to finish and clean up.
+    private var lastStart: Task<Void, Never>?
+    private let startTimeout: TimeInterval
+    private let finishTimeout: TimeInterval
 
     public init(transcriber: SpeechTranscribing, speaker: SpeechSpeaking, cues: CuePlaying = SilentCuePlayer(),
                 gate: SoundCueGate = SoundCueGate(), events: VoiceEventHub = VoiceEventHub(),
-                spokenLimit: (sentences: Int, chars: Int)? = (3, 360), ask: @escaping Ask) {
+                spokenLimit: (sentences: Int, chars: Int)? = (3, 360),
+                startTimeout: TimeInterval = 30, finishTimeout: TimeInterval = 10, ask: @escaping Ask) {
         machine.spokenLimit = spokenLimit
+        self.startTimeout = startTimeout; self.finishTimeout = finishTimeout
         self.transcriber = transcriber; self.speaker = speaker; self.cues = cues
         self.gate = gate; self.events = events; self.ask = ask
     }
@@ -46,16 +54,21 @@ public actor VoiceSession {
 
     public func pressUp() async {
         guard machine.phase == .listening else { return }
-        if starting {
-            // Released before listening really began: abandon the turn; the start below closes the mic when it completes.
+        if startingTurn == machine.turn {
+            // Released before listening really began: abandon the turn; the start closes the mic when it completes.
             let fx = machine.handle(.cancel)
             await apply(fx)
             return
         }
         let turn = machine.turn
-        let text = await transcriber.finish()
+        let heard = await finishTranscriber()
         // A cancel and a new press may have happened while finishing: this transcript belongs to an old turn.
         guard machine.turn == turn, machine.phase == .listening else { return }
+        let text = heard ?? ""
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        NSLog("Primus voice: stage=transcribe chars=%d%@", trimmed.count, heard == nil ? " (timed out)" : "")
+        if heard == nil { events.send(.notice("Speech recognition took too long.")) }
+        else if trimmed.isEmpty { events.send(.notice("Didn't catch that.")) }
         events.send(.heard(text))
         let fx = machine.handle(.pressUp(transcript: text))
         await apply(fx, alreadyStopped: true)
@@ -72,28 +85,17 @@ public actor VoiceSession {
             case .cue(let c):
                 if gate.shouldPlay(c, paused: machine.isPaused) { cues.play(c) }
             case .startListening:
-                let hub = events
                 let myTurn = machine.turn
-                starting = true
-                do {
-                    try await transcriber.start(onPartial: { hub.send(.partialText($0)) }, onLevel: { hub.send(.micLevel($0)) })
-                    starting = false
-                } catch {
-                    starting = false
-                    if error as? VoiceStartError == .noMicrophone { hub.send(.problem(.noMicrophone)) }
-                    guard machine.turn == myTurn else { return }
-                    let more = machine.handle(.failed)
-                    await apply(more)
-                    return
+                let previous = lastStart
+                startingTurn = myTurn
+                let task = Task { [weak self] in
+                    await previous?.value
+                    await self?.runStart(turn: myTurn)
                 }
-                if machine.turn != myTurn || machine.phase != .listening {
-                    // Released or cancelled while the recogniser was starting: close the microphone now.
-                    await transcriber.cancel()
-                    hub.send(.micLevel(0))
-                    return
-                }
+                lastStart = task
+                await task.value
             case .stopListening:
-                if !alreadyStopped { _ = await transcriber.finish() }
+                if !alreadyStopped { _ = await finishTranscriber() }
                 events.send(.micLevel(0))
             case .discardAudio:
                 await transcriber.cancel()
@@ -107,7 +109,7 @@ public actor VoiceSession {
                         await self?.replyArrived(reply, turn: turn)
                     } catch {
                         if Task.isCancelled { return }
-                        await self?.brainFailed(turn: turn)
+                        await self?.brainFailed(turn: turn, error: error)
                     }
                 }
             case .cancelBrain:
@@ -130,13 +132,71 @@ public actor VoiceSession {
         events.send(.phase(machine.phase))
     }
 
+    /// Starts the recogniser for `turn`, bounded by a timeout, and reports every outcome on screen.
+    private func runStart(turn: Int) async {
+        defer { if startingTurn == turn { startingTurn = nil } }
+        // Released or replaced before this start even began: nothing to open.
+        guard machine.turn == turn, machine.phase == .listening else { return }
+        let hub = events
+        let transcriber = self.transcriber
+        let result: Result<Void, Error>? = await VoiceTimeout.run(startTimeout) {
+            do {
+                try await transcriber.start(onPartial: { hub.send(.partialText($0)) }, onLevel: { hub.send(.micLevel($0)) })
+                return .success(())
+            } catch { return .failure(error) }
+        }
+        let current = machine.turn == turn && machine.phase == .listening
+        switch result {
+        case .success?:
+            if !current {
+                // Released or cancelled while the recogniser was starting: close the microphone now.
+                await transcriber.cancel()
+                hub.send(.micLevel(0))
+            }
+        case .failure(let error)?:
+            NSLog("Primus voice: stage=start failed (%@)", String(describing: type(of: error)))
+            guard current else { return }
+            let reportable = error as? VoiceReportableError
+            hub.send(.problem(reportable?.voiceProblem ?? .other))
+            hub.send(.notice(reportable?.voiceMessage ?? "Speech recognition couldn't start: \(error.localizedDescription)"))
+            await failTurn()
+        case nil:
+            NSLog("Primus voice: stage=start timed out after %.0fs", startTimeout)
+            await transcriber.cancel()
+            hub.send(.micLevel(0))
+            guard current else { return }
+            hub.send(.problem(.other))
+            hub.send(.notice("Speech recognition didn't start in time."))
+            await failTurn()
+        }
+    }
+
+    private func failTurn() async {
+        let more = machine.handle(.failed)
+        await apply(more)
+    }
+
+    /// `finish` with a time limit: nil means the recogniser never answered and has been shut down.
+    private func finishTranscriber() async -> String? {
+        let transcriber = self.transcriber
+        let text = await VoiceTimeout.run(finishTimeout) { await transcriber.finish() }
+        if text == nil {
+            NSLog("Primus voice: stage=finish timed out after %.0fs", finishTimeout)
+            await transcriber.cancel()
+        }
+        return text
+    }
+
     private func replyArrived(_ text: String, turn: Int) async {
         let fx = machine.handle(.reply(text: text, turn: turn))
         await apply(fx)
     }
 
-    private func brainFailed(turn: Int) async {
+    private func brainFailed(turn: Int, error: Error) async {
         guard machine.turn == turn, machine.phase == .thinking else { return }
+        NSLog("Primus voice: stage=ask failed (%@)", String(describing: type(of: error)))
+        let why = error.localizedDescription
+        events.send(.notice(why.isEmpty ? "Couldn't answer." : "Couldn't answer: \(why)"))
         let fx = machine.handle(.failed)
         await apply(fx)
     }

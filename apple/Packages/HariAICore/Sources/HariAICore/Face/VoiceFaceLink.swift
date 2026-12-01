@@ -48,7 +48,7 @@ public final class VoiceFaceLink: @unchecked Sendable {
         case .micLevel(let v): mic = FaceLevel.normalize(Double(v))
         case .outputLevel(let v): out = FaceLevel.normalize(Double(v))
         case .paused(let on): paused = on
-        case .partialText, .heard, .problem: lock.unlock(); return
+        case .partialText, .heard, .problem, .notice: lock.unlock(); return
         }
         let o = compute()
         lock.unlock()

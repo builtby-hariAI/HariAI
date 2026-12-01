@@ -43,6 +43,8 @@ public enum VoiceEvent: Equatable, Sendable {
     case paused(Bool)
     /// Listening could not start (no microphone, permission off). The face stays idle; show `message`.
     case problem(VoiceProblem)
+    /// A plain message for the screen: nothing heard, a timeout, a failed answer. Never carries what the owner said.
+    case notice(String)
 }
 
 /// Fan-out for voice events so the face, the dock and the log can all listen.

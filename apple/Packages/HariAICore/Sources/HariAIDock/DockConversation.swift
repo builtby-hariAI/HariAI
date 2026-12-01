@@ -29,6 +29,7 @@ public struct DockConversation: Equatable, Sendable {
             if p == .listening { transcript = ""; reply = ""; caption = nil; captionUntil = nil }
         case .partialText(let t), .heard(let t): transcript = t
         case .problem(let p): setCaption(Self.message(p), for: Self.noticeCaptionSeconds, now: now)
+        case .notice(let text): setCaption(text, for: Self.noticeCaptionSeconds, now: now)
         case .micLevel, .outputLevel, .paused: break
         }
     }

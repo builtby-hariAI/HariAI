@@ -10,6 +10,45 @@ public enum VoiceProblem: String, Equatable, Sendable { case noMicrophone, permi
 /// Thrown by a transcriber before it touches the audio hardware.
 public enum VoiceStartError: Error, Equatable, Sendable { case noMicrophone }
 
+/// An error that knows how to describe itself on screen. Messages never carry what the owner said.
+public protocol VoiceReportableError: Error {
+    var voiceProblem: VoiceProblem { get }
+    var voiceMessage: String { get }
+}
+
+extension VoiceStartError: VoiceReportableError {
+    public var voiceProblem: VoiceProblem { .noMicrophone }
+    public var voiceMessage: String { "No microphone found." }
+}
+
+/// Runs an async job against a clock. Returns nil when the clock wins; the job is then abandoned (it cannot be forced to stop).
+enum VoiceTimeout {
+    private final class Gate<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cont: CheckedContinuation<T?, Never>?
+        init(_ c: CheckedContinuation<T?, Never>) { cont = c }
+        func resume(_ v: T?) {
+            lock.lock(); let c = cont; cont = nil; lock.unlock()
+            c?.resume(returning: v)
+        }
+    }
+
+    static func run<T: Sendable>(_ seconds: TimeInterval, _ op: @escaping @Sendable () async -> T) async -> T? {
+        await withCheckedContinuation { (c: CheckedContinuation<T?, Never>) in
+            let gate = Gate<T>(c)
+            let timer = Task {
+                try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+                gate.resume(nil)
+            }
+            Task {
+                let v = await op()
+                timer.cancel()
+                gate.resume(v)
+            }
+        }
+    }
+}
+
 public enum SoundCue: String, Equatable, Sendable { case listenStart, listenStop, cancelled, error, timerSet }
 
 public enum PTTEvent: Equatable, Sendable {
