@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DEFAULTS = Object.freeze({
-  name: '', theme: 'system', showBuiltByHari: true, channel: 'stable', firstRunDone: false,
+  name: '', theme: 'system', showBuiltByHari: true, channel: '', firstRunDone: false,
   aiModelId: '', aiFlavor: 'standard', voice: false, idleMinutes: 10,
   // Claude is optional and off. mode 'cli' = the user's own logged-in `claude -p`; 'key' = their own API key.
   claudeEnabled: false, claudeMode: 'cli', claudeModel: 'default', brain: 'local',
@@ -25,7 +25,7 @@ function normalize(s = {}) {
   const o = { ...DEFAULTS };
   for (const k of Object.keys(s || {})) if (KEYS.has(k)) o[k] = s[k];
   if (!THEMES.includes(o.theme)) o.theme = DEFAULTS.theme;
-  if (!CHANNELS.includes(o.channel)) o.channel = DEFAULTS.channel;
+  if (!CHANNELS.includes(o.channel)) o.channel = '';   // '' = no explicit choice yet: a pre-release build follows Beta, a stable build follows Stable (see effectiveChannel)
   if (!FLAVORS.includes(o.aiFlavor)) o.aiFlavor = DEFAULTS.aiFlavor;
   if (!['cli', 'key'].includes(o.claudeMode)) o.claudeMode = 'cli';
   if (!['local', 'claude'].includes(o.brain)) o.brain = 'local';
@@ -86,4 +86,10 @@ class KeyVault {
   }
   clear() { try { fs.unlinkSync(this.file); } catch { /* none */ } }
 }
-module.exports = { DEFAULTS, normalize, SettingsStore, KeyVault };
+/** The channel actually followed: an explicit saved choice wins; with none, a pre-release version (has a '-') follows Beta, otherwise Stable. */
+function effectiveChannel(channel, version) {
+  if (channel === 'stable' || channel === 'beta') return channel;
+  return String(version || '').includes('-') ? 'beta' : 'stable';
+}
+
+module.exports = { DEFAULTS, normalize, SettingsStore, KeyVault, effectiveChannel };

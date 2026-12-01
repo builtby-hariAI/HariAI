@@ -122,3 +122,24 @@ test('signed mode: the kit downloads only after verification (autoDownload off);
   assert.equal(updates.devPublicKey({ ...e, HARIAI_DEV: '1' }), null);
   assert.equal(updates.devPublicKey({ ...e, HARIAI_DEV: '1', HARIAI_DEV_UPDATE_URL: 'http://127.0.0.1:1/' }), 'K');
 });
+
+test('default channel: pre-release version with no saved choice follows Beta; an explicit choice always wins', () => {
+  const run = (version, channel) => { const au = fakeAu(); const c = updates.start({ publicKey: KEY, version, settings: fakeSettings(channel), link: fakeLink(), userData: tmp(), autoUpdater: au, env: { HARIAI_NO_UPDATE_CHECK: '1' } }); const st = c.state(); c.stop(); return { au, st }; };
+  let r = run('0.1.0-beta.1', '');
+  assert.equal(r.au.channel, 'beta'); assert.equal(r.st.channel, 'beta');
+  r = run('0.1.0', '');
+  assert.equal(r.au.channel, 'latest'); assert.equal(r.st.channel, 'latest');
+  r = run('0.1.0-beta.1', 'stable');
+  assert.equal(r.au.channel, 'latest'); assert.equal(r.st.channel, 'latest');
+  r = run('0.1.0', 'beta');
+  assert.equal(r.au.channel, 'beta'); assert.equal(r.st.channel, 'beta');
+});
+
+test('settings: no saved channel stays unset and Settings shows the channel actually followed', async () => {
+  const dir = tmp();
+  const sh = (v) => createShell({ dataDir: dir, appVersion: v, pcm: fakeLink(), platform: () => ({}), findExe: () => null });
+  assert.equal((await sh('0.1.0-beta.1').settings.get()).channel, 'beta');
+  assert.equal((await sh('0.1.0').settings.get()).channel, 'stable');
+  const b = sh('0.1.0-beta.1'); assert.equal((await b.settings.set({ channel: 'stable' })).channel, 'stable');
+  assert.equal((await sh('0.1.0-beta.1').settings.get()).channel, 'stable', 'explicit choice persists and wins');
+});

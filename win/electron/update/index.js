@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createUpdater, createFileLogger } = require('../../vendor/hari-app-kit/packages/updater/src');
 const config = require('./config');
+const { effectiveChannel } = require('../settings');
 const logs = require('./logs');
 
 /**
@@ -25,7 +26,7 @@ function start(opts) {
   const logDir = path.join(opts.userData, 'logs');
   logs.cleanOldLogs(logDir);
   const logFile = path.join(logDir, 'updater.log');
-  const betaOn = () => opts.settings.get().channel === 'beta';
+  const betaOn = () => effectiveChannel(opts.settings.get().channel, opts.version) === 'beta';   // explicit choice wins; none + pre-release version = Beta
 
   const st = { checking: false, available: null, ready: null, error: null, paused: false, beta: betaOn(), channel: betaOn() ? 'beta' : 'latest', lastCheck: null };
   const view = () => {

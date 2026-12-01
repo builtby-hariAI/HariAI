@@ -11,7 +11,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ActionLog } = require('../ai/core/src/actions');
-const { SettingsStore, KeyVault } = require('./settings');
+const { SettingsStore, KeyVault, effectiveChannel } = require('./settings');
 const { OllamaRuntime, findOllama } = require('./runtime');
 const { makeBrain } = require('./brains');
 const aiSetup = require('./aisetup');
@@ -50,6 +50,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   nearby = nearby || createNearbyService({ userDataDir: dataDir, deviceName: 'HariAI' });
   if (typeof nearby.on === 'function') nearby.on((e) => send('nearby:event', e));
   const settings = new SettingsStore(path.join(dataDir, 'settings.json'));
+  const view = (s) => ({ ...s, channel: effectiveChannel(s.channel, appVersion) });   // Settings shows the channel actually followed
   const vault = new KeyVault(path.join(dataDir, 'claude.key'), crypt || { available: () => false, encrypt: () => Buffer.alloc(0), decrypt: () => '' });
   const link = pcm || new PcManagerLink();
   const runtime = new OllamaRuntime({
@@ -264,18 +265,19 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       copyText(text) { if (clipboard) clipboard.writeText(String(text)); },
     },
     settings: {
-      get: async () => settings.get(),
+      get: async () => view(settings.get()),
       async set(patch) {
         const before = settings.get();
         const next = settings.set(patch);
-        if (next.channel !== before.channel) { const u = getUpdater(); if (u) u.setBeta(next.channel === 'beta'); } // Beta opt-in re-checks on the other channel
+        if (next.channel !== before.channel) { const u = getUpdater(); if (u) u.setBeta(effectiveChannel(next.channel, appVersion) === 'beta'); } // Beta opt-in re-checks on the other channel
         if (next.idleMinutes !== before.idleMinutes) runtime.setIdleMs(next.idleMinutes * 60000);
         // The global hotkey only exists while voice is on (it would otherwise take Ctrl+Space from every other app).
         const hk = (v) => (v.voice ? v.hotkey : '');
         if (hk(next) !== hk(before)) { const ok = applyHotkey(hk(next)) !== false; next.hotkeyOk = hk(next) ? ok : true; }
         if (next.lanMode !== before.lanMode && brainServer) { await stopBrain(); if (next.homeBrain) await startBrain(); }
-        send('settings:changed', next);
-        return next;
+        const shown = view(next);
+        send('settings:changed', shown);
+        return shown;
       },
     },
     gamemode: { status: async () => link.refresh(true) },
@@ -285,7 +287,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       onChange: () => () => {}, // replaced by the preload bridge in the window
     },
     report: {
-      collect: async () => ({ version: appVersion, channel: settings.get().channel, platform: process.platform, arch: process.arch,
+      collect: async () => ({ version: appVersion, channel: effectiveChannel(settings.get().channel, appVersion), platform: process.platform, arch: process.arch,
         ramGb: Math.round(os.totalmem() / 1024 ** 3), gameMode: link.isOn(), recentLog: logLines.slice(-40).join('\n') }),
     },
     diagnostics: {
