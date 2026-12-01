@@ -60,9 +60,9 @@ Task { while true { try? await Task.sleep(nanoseconds: 1_000_000_000); await inp
 Providers the app writes (cheap cached reads; `DockMacStatsProvider`, `DockPCStatsProvider`, `DockNowPlayingProvider`, `DockScheduleProvider`).
 PC stats map with `DockPCStats(deviceStats, name:)`, timers with `DockTimerItem(HariTimer)`; see `dock-model.md`.
 
-## Files the Mac must compile (first time)
+## Apple-only files (compiled and verified on the Mac)
 
-All in `apple/Packages/HariAICore/Sources/HariAIDockUI/` (never compiled; written on Windows):
+All in `apple/Packages/HariAICore/Sources/HariAIDockUI/`. Written on Windows; compiled on macOS as-is on 2 Dec 2026 against 7d26b01 (374 tests, 0 failures, no changes needed):
 `DockTheme.swift`, `DockBackground.swift`, `DockStore.swift`, `DockRootView.swift`, `DockScreens.swift`, `HomeHubScreen.swift`, `MonitorScreen.swift`, `TradingDeskScreen.swift`.
 Also first-time on the Mac: `HariAICore/Face/FaceView.swift` (the `night:` parameter). Everything in `Sources/HariAIDock` (including `DockRouter.swift`, `DockSchedule.swift`, `DockSettings.swift`, `HomeHubModel.swift`, `MonitorModel.swift`, `TradingDeskModel.swift`) already builds and tests on Windows.
 Views are thin: every colour, font, spacing and frame rate comes from `DockTheme`, every word from `DockStrings`.
