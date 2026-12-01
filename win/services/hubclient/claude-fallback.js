@@ -13,7 +13,7 @@ function claudeFallback(brain, { timeoutMs = 120000 } = {}) {
       let timedOut = false;
       const timer = setTimeout(() => { timedOut = true; ac.abort(); }, timeoutMs);
       try {
-        for await (const ev of brain.chat({ messages, signal: ac.signal })) if (ev.type === 'token') yield ev.text;
+        for await (const ev of brain.chat({ messages: messages.map((m) => (m.role === 'system' ? m : { ...m, untrusted: true })), signal: ac.signal })) if (ev.type === 'token') yield ev.text;
         if (timedOut) throw new Error('claude_timeout');
       } finally { clearTimeout(timer); if (signal) signal.removeEventListener('abort', onAbort); }
     },
