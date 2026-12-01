@@ -15,6 +15,8 @@ struct SettingsView: View {
     @AppStorage("hari.settings.lanConfirmed") private var lanConfirmed = false
     @State private var pager: SettingsPager
     @State private var panelHeight: CGFloat = 0
+    /// Real height of each control of the open topic, measured by the hidden copy behind the panel.
+    @State private var measured: [SettingsControl: CGFloat] = [:]
     @State private var apiKey = ""
     @State private var shortcutsText = ""
     @State private var shortcutRejects: [String] = []
@@ -24,6 +26,8 @@ struct SettingsView: View {
     @State private var showLANConfirm = false
     @State private var previousFocus: Field?
     @FocusState private var focus: Field?
+    /// Focus target for the hidden measuring copy, so it never takes the cursor from the real text boxes.
+    @FocusState private var ghostFocus: Field?
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 44
     @ScaledMetric(relativeTo: .body) private var tileHeight: CGFloat = 52
 
@@ -63,14 +67,18 @@ struct SettingsView: View {
     private var topic: SettingsTopic { topics[min(pager.topicIndex, topics.count - 1)] }
     private var isEditing: Bool { focus != nil }
 
-    /// Rows that fit in the panel right now: its measured height divided by the (text-size scaled) row height, at least 1.
-    private var capacity: Int {
-        guard panelHeight > 0 else { return SettingsLayout.panelCapacity(platform) }
-        return max(1, Int(((panelHeight - 2 * panelPadding) / rowHeight).rounded(.down)))
-    }
+    /// Room for controls inside the panel right now (the keyboard shrinks the panel, so this shrinks too).
+    private var availableHeight: Double { Double(max(0, panelHeight - 2 * panelPadding)) }
 
+    /// Pages are split on measured control heights against the measured panel height. Until the first
+    /// measurement arrives, the old row-count estimate is used.
     private func pages(for index: Int) -> [[SettingsControl]] {
-        SettingsLayout.pages(SettingsLayout.controls(for: topics[index].id, platform: platform, peerCount: model.peers.count), capacity: capacity)
+        let controls = SettingsLayout.controls(for: topics[index].id, platform: platform, peerCount: model.peers.count)
+        guard panelHeight > 0 else {
+            return SettingsLayout.pages(controls, capacity: SettingsLayout.panelCapacity(platform))
+        }
+        return SettingsLayout.pages(controls, heights: measured.mapValues { Double($0) },
+                                    available: availableHeight, fallbackRowHeight: Double(rowHeight))
     }
     private var pages: [[SettingsControl]] { pages(for: min(pager.topicIndex, topics.count - 1)) }
 
@@ -101,7 +109,8 @@ struct SettingsView: View {
         }
         .onDisappear { saveShortcuts() }
         .onChangeOf(model.peers.count) { _ in repage() }
-        .onChangeOf(capacity) { _ in repage() }
+        .onChangeOf(panelHeight) { _ in repage() }
+        .onChangeOf(measured) { _ in repage() }
         .onChangeOf(focus) { new in
             if previousFocus == .shortcuts && new != .shortcuts { saveShortcuts() }
             previousFocus = new
@@ -170,8 +179,7 @@ struct SettingsView: View {
         let current = all[min(pager.page, all.count - 1)]
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(current, id: \.self) { control in
-                controlView(control)
-                    .frame(minHeight: rowHeight * CGFloat(control.rows), alignment: .center)
+                controlRow(control, measuring: false)
             }
             Spacer(minLength: 0)
         }
@@ -184,6 +192,7 @@ struct SettingsView: View {
                 .onAppear { panelHeight = g.size.height }
                 .onChangeOf(g.size.height) { panelHeight = $0 }
         })
+        .background(measuringCopy)
         // Swipe only on the empty panel background, and only for clearly horizontal drags, so text selection keeps working.
         .background(Rectangle().fill(Color.clear).contentShape(Rectangle()).simultaneousGesture(
             DragGesture(minimumDistance: 30).onEnded { v in
@@ -191,6 +200,33 @@ struct SettingsView: View {
                 guard abs(dx) > 60, abs(dx) > 2 * abs(dy) else { return }
                 flip(dx < 0 ? 1 : -1)
             }))
+    }
+
+    /// One control with the height the panel gives it: its natural height, at least one row.
+    private func controlRow(_ control: SettingsControl, measuring: Bool) -> some View {
+        controlView(control, measuring: measuring)
+            .frame(minHeight: rowHeight, alignment: .center)
+    }
+
+    /// An invisible copy of every control of the open topic, laid out at the panel's width, that reports each
+    /// control's real height. It is not hit-testable, hidden from accessibility, and uses its own focus state.
+    private var measuringCopy: some View {
+        let controls = SettingsLayout.controls(for: topic.id, platform: platform, peerCount: model.peers.count)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(controls, id: \.self) { control in
+                controlRow(control, measuring: true)
+                    .background(GeometryReader { g in
+                        Color.clear.preference(key: ControlHeightKey.self, value: [control: g.size.height])
+                    })
+            }
+        }
+        .padding(.horizontal, 14)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onPreferenceChange(ControlHeightKey.self) { measured = $0 }
     }
 
     private var pagerBar: some View {
@@ -215,7 +251,7 @@ struct SettingsView: View {
         .frame(minHeight: 36)
     }
 
-    /// Mac keys. Command+arrows and Control+Tab are switched off while a text box has focus, so they never fight editing.
+    /// Mac keys. Command+arrows are switched off while a text box has focus, so they never fight editing.
     /// Plain arrows are caught by `KeyCatcher`, which also stays out of the way of text editing.
     @ViewBuilder private var keyboardShortcuts: some View {
         #if os(macOS)
@@ -224,7 +260,6 @@ struct SettingsView: View {
             Button("") { flip(1) }.keyboardShortcut(.rightArrow, modifiers: .command)
             Button("") { moveTopic(-1) }.keyboardShortcut(.upArrow, modifiers: .command)
             Button("") { moveTopic(1) }.keyboardShortcut(.downArrow, modifiers: .command)
-            Button("") { moveTopic(1) }.keyboardShortcut(.tab, modifiers: .control)
         }
         .disabled(isEditing)
         .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
@@ -320,10 +355,11 @@ struct SettingsView: View {
         Text(text).font(.caption).foregroundColor(color)
     }
 
-    @ViewBuilder private func controlView(_ control: SettingsControl) -> some View {
+    @ViewBuilder private func controlView(_ control: SettingsControl, measuring: Bool) -> some View {
+        let focus = measuring ? $ghostFocus : $focus
         switch control {
         case .assistantName:
-            TextField("Name", text: nameBinding).textFieldStyle(.roundedBorder).focused($focus, equals: .name)
+            TextField("Name", text: nameBinding).textFieldStyle(.roundedBorder).focused(focus, equals: .name)
         case .personality:
             Picker("Personality", selection: binding(\.personality)) {
                 Text("Friendly, light roast").tag(Personality.friendlyRoast)
@@ -332,7 +368,7 @@ struct SettingsView: View {
         case .personaNotes:
             VStack(alignment: .leading, spacing: 4) {
                 caption("Extra persona notes (up to \(SettingsValidation.maxPersonaNotesLength) characters)")
-                TextField("Optional", text: notesBinding).textFieldStyle(.roundedBorder).focused($focus, equals: .notes)
+                TextField("Optional", text: notesBinding).textFieldStyle(.roundedBorder).focused(focus, equals: .notes)
             }
         case .routeMode:
             Picker("Use", selection: binding(\.routeMode)) {
@@ -346,18 +382,18 @@ struct SettingsView: View {
         case .useClaudeAPI:
             Toggle("Use my own Claude API key", isOn: binding(\.useClaudeAPI))
         case .apiKey:
-            apiKeyView
+            apiKeyView(focus)
         case .ollamaURL:
             let valid = SettingsValidation.ollamaURL(ollamaDraft) != nil
             VStack(alignment: .leading, spacing: 4) {
                 if valid { caption("Ollama address") } else { caption("Not saved: use http:// or https:// and a host", color: Signature.bad) }
-                TextField("http://127.0.0.1:11434", text: ollamaBinding).textFieldStyle(.roundedBorder).focused($focus, equals: .ollamaURL)
+                TextField("http://127.0.0.1:11434", text: ollamaBinding).textFieldStyle(.roundedBorder).focused(focus, equals: .ollamaURL)
                     #if os(iOS)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     #endif
             }
         case .ollamaModel:
-            TextField("Ollama model", text: binding(\.ollamaModel)).textFieldStyle(.roundedBorder).focused($focus, equals: .ollamaModel)
+            TextField("Ollama model", text: binding(\.ollamaModel)).textFieldStyle(.roundedBorder).focused(focus, equals: .ollamaModel)
         case .dryRun:
             Toggle("Dry run (describe actions, do nothing)", isOn: binding(\.dryRun))
         case .undoLast:
@@ -373,7 +409,7 @@ struct SettingsView: View {
                     caption("Removed (letters, numbers, space, _ and - only, 60 characters, 50 names): " + shortcutRejects.map { String($0.prefix(24)) }.joined(separator: ", "), color: Signature.bad)
                 }
                 TextField("Shortcut names", text: $shortcutsText).textFieldStyle(.roundedBorder)
-                    .focused($focus, equals: .shortcuts).onSubmit { saveShortcuts() }
+                    .focused(focus, equals: .shortcuts).onSubmit { saveShortcuts() }
             }
         case .devicesEnabled:
             Toggle("Connect my devices (off by default)", isOn: Binding(
@@ -398,7 +434,7 @@ struct SettingsView: View {
         case .showPairingCode:
             pairingCodeView
         case .pairWithDevice:
-            pairView
+            pairView(focus)
         case .dataNote:
             Text("Everything stays on your devices: memory.md, notes, actions.log.").font(.footnote).foregroundColor(Signature.muted)
         case .showDataFolder:
@@ -416,12 +452,12 @@ struct SettingsView: View {
         return model.peers.isEmpty ? "No paired devices yet." : "\(model.peers.count) paired."
     }
 
-    private var apiKeyView: some View {
+    private func apiKeyView(_ focus: FocusState<Field?>.Binding) -> some View {
         Group {
             if model.settings.values.useClaudeAPI {
                 VStack(alignment: .leading, spacing: 4) {
                     SecureField(model.hasAPIKey ? "Key saved (type to replace)" : "Paste your key", text: $apiKey)
-                        .textFieldStyle(.roundedBorder).focused($focus, equals: .key)
+                        .textFieldStyle(.roundedBorder).focused(focus, equals: .key)
                     HStack {
                         Button("Save key") { model.saveAPIKey(apiKey); apiKey = "" }.buttonStyle(QuietButtonStyle()).disabled(apiKey.isEmpty)
                         if model.hasAPIKey { Button("Remove key") { model.saveAPIKey("") }.buttonStyle(QuietButtonStyle()) }
@@ -459,12 +495,12 @@ struct SettingsView: View {
     #endif
 
     /// One control, so the address box, its button and the code row always sit on the same page.
-    private var pairView: some View {
+    private func pairView(_ focus: FocusState<Field?>.Binding) -> some View {
         let enabled = model.settings.values.devicesEnabled
         let cleanHost = SettingsValidation.pairHost(host)
         return VStack(alignment: .leading, spacing: 6) {
             TextField("Name or address of the device to join", text: $host).textFieldStyle(.roundedBorder)
-                .focused($focus, equals: .host).disabled(!enabled)
+                .focused(focus, equals: .host).disabled(!enabled)
                 #if os(iOS)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 #endif
@@ -474,7 +510,7 @@ struct SettingsView: View {
             if model.askingForCode {
                 HStack {
                     TextField("Type the 6-digit code it shows", text: codeBinding).textFieldStyle(.roundedBorder)
-                        .focused($focus, equals: .code)
+                        .focused(focus, equals: .code)
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
@@ -484,6 +520,14 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+}
+
+/// Carries each control's measured height up from the hidden measuring copy.
+private struct ControlHeightKey: PreferenceKey {
+    static var defaultValue: [SettingsControl: CGFloat] { [:] }
+    static func reduce(value: inout [SettingsControl: CGFloat], nextValue: () -> [SettingsControl: CGFloat]) {
+        value.merge(nextValue()) { $1 }
     }
 }
 
@@ -520,27 +564,30 @@ private struct KeyCatcher: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) { coordinator.remove() }
 
-    final class Coordinator {
+    @MainActor final class Coordinator {
         var parent: KeyCatcher
         weak var view: NSView?
         private var monitor: Any?
         init(_ p: KeyCatcher) { parent = p }
         func install() {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-                guard let self, let window = self.view?.window, e.window === window,
-                      e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-                      !(window.firstResponder is NSText) else { return e }
-                switch e.keyCode {
-                case 123: self.parent.onLeft(); return nil
-                case 124: self.parent.onRight(); return nil
-                case 126: self.parent.onUp(); return nil
-                case 125: self.parent.onDown(); return nil
-                default: return e
-                }
+                // AppKit calls local monitors on the main thread.
+                MainActor.assumeIsolated { self?.handle(e) ?? e }
+            }
+        }
+        private func handle(_ e: NSEvent) -> NSEvent? {
+            guard let window = view?.window, e.window === window,
+                  e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                  !(window.firstResponder is NSText) else { return e }
+            switch e.keyCode {
+            case 123: parent.onLeft(); return nil
+            case 124: parent.onRight(); return nil
+            case 126: parent.onUp(); return nil
+            case 125: parent.onDown(); return nil
+            default: return e
             }
         }
         func remove() { if let m = monitor { NSEvent.removeMonitor(m); monitor = nil } }
-        deinit { remove() }
     }
 }
 #endif

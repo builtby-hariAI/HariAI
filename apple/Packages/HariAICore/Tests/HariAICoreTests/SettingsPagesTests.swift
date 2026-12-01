@@ -182,4 +182,63 @@ final class SettingsPagesTests: XCTestCase {
         }
         XCTAssertEqual(SettingsValidation.pairingCodeInput("12-34 56 789"), "123456")
     }
+
+    // MARK: Paging on measured heights
+
+    func testMeasuredHeightsFillPagesInOrder() {
+        let cs: [SettingsControl] = [.assistantName, .personality, .routeMode, .dryRun]
+        let h: [SettingsControl: Double] = [.assistantName: 40, .personality: 40, .routeMode: 40, .dryRun: 40]
+        let pages = SettingsLayout.pages(cs, heights: h, available: 100, fallbackRowHeight: 44)
+        XCTAssertEqual(pages, [[.assistantName, .personality], [.routeMode, .dryRun]])
+    }
+
+    func testExactFitStaysOnOnePage() {
+        let cs: [SettingsControl] = [.dryRun, .undoLast]
+        let pages = SettingsLayout.pages(cs, heights: [.dryRun: 50, .undoLast: 50], available: 100, fallbackRowHeight: 44)
+        XCTAssertEqual(pages.count, 1)
+    }
+
+    func testTallControlAtLargeTextMovesToItsOwnPage() {
+        // Large text: the pairing control grows to 3 normal-size rows' worth while the rest stay small.
+        let cs: [SettingsControl] = [.showPairingCode, .pairWithDevice]
+        let h: [SettingsControl: Double] = [.showPairingCode: 60, .pairWithDevice: 150]
+        let pages = SettingsLayout.pages(cs, heights: h, available: 180, fallbackRowHeight: 44)
+        XCTAssertEqual(pages, [[.showPairingCode], [.pairWithDevice]])
+    }
+
+    func testOversizedSingleRowGetsOwnPageAndIsKept() {
+        let cs: [SettingsControl] = [.dryRun, .pairWithDevice, .undoLast]
+        let h: [SettingsControl: Double] = [.dryRun: 40, .pairWithDevice: 500, .undoLast: 40]
+        let pages = SettingsLayout.pages(cs, heights: h, available: 200, fallbackRowHeight: 44)
+        XCTAssertEqual(pages, [[.dryRun], [.pairWithDevice], [.undoLast]])
+        XCTAssertEqual(pages.flatMap { $0 }, cs)
+    }
+
+    func testKeyboardReducedHeightGivesMorePages() {
+        let cs: [SettingsControl] = [.useClaudeAPI, .apiKey]
+        let h: [SettingsControl: Double] = [.useClaudeAPI: 44, .apiKey: 110]
+        XCTAssertEqual(SettingsLayout.pages(cs, heights: h, available: 300, fallbackRowHeight: 44).count, 1)
+        // Keyboard up: only 120 points left.
+        let reduced = SettingsLayout.pages(cs, heights: h, available: 120, fallbackRowHeight: 44)
+        XCTAssertEqual(reduced, [[.useClaudeAPI], [.apiKey]])
+        // The 3-row pairing control alone still gets a page, even if the keyboard leaves less than its height.
+        XCTAssertEqual(SettingsLayout.pages([.pairWithDevice], heights: [.pairWithDevice: 150], available: 90, fallbackRowHeight: 44), [[.pairWithDevice]])
+    }
+
+    func testUnmeasuredControlsUseRowEstimate() {
+        // pairWithDevice = 3 rows * 40 = 120; apiKey = 2 rows * 40 = 80.
+        let pages = SettingsLayout.pages([.pairWithDevice, .apiKey], heights: [:], available: 150, fallbackRowHeight: 40)
+        XCTAssertEqual(pages, [[.pairWithDevice], [.apiKey]])
+    }
+
+    func testEmptyInputGivesOneEmptyPage() {
+        XCTAssertEqual(SettingsLayout.pages([], heights: [:], available: 100, fallbackRowHeight: 44), [[]])
+    }
+
+    func testZeroAvailableStillKeepsEveryControl() {
+        let cs: [SettingsControl] = [.dryRun, .undoLast]
+        let pages = SettingsLayout.pages(cs, heights: [.dryRun: 40, .undoLast: 40], available: 0, fallbackRowHeight: 44)
+        XCTAssertEqual(pages.flatMap { $0 }, cs)
+        XCTAssertEqual(pages.count, 2)
+    }
 }

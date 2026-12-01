@@ -118,6 +118,29 @@ public enum SettingsLayout {
         return result.isEmpty ? [[]] : result
     }
 
+    /// Split controls into pages using their measured heights (points) instead of a row-count guess.
+    /// A control with no measurement yet is estimated as `rows * fallbackRowHeight`. Each page holds as many
+    /// controls as fit in `available` points. A control taller than `available` gets a page of its own
+    /// (it is never split and never dropped). Always returns at least one page.
+    public static func pages(_ controls: [SettingsControl], heights: [SettingsControl: Double],
+                             available: Double, fallbackRowHeight: Double) -> [[SettingsControl]] {
+        var result: [[SettingsControl]] = []
+        var current: [SettingsControl] = []
+        var used = 0.0
+        for c in controls {
+            let h = max(0, heights[c] ?? Double(c.rows) * fallbackRowHeight)
+            if !current.isEmpty && used + h > available {
+                result.append(current)
+                current = []
+                used = 0
+            }
+            current.append(c)
+            used += h
+        }
+        if !current.isEmpty { result.append(current) }
+        return result.isEmpty ? [[]] : result
+    }
+
     /// Index of the page that holds `control`, or nil when it is not in any page.
     public static func pageIndex(of control: SettingsControl, in pages: [[SettingsControl]]) -> Int? {
         pages.firstIndex(where: { $0.contains(control) })
