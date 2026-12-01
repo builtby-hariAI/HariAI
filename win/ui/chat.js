@@ -123,7 +123,7 @@ export function mount(el, { api, onSetup, prefill: firstPrefill }) {
     if (!log.querySelector('.ch-msg')) log.textContent = '';
     input.value = ''; input.style.height = 'auto';
     userMsg(text);
-    S.spoken = spoken;
+    S.spoken = spoken; S.streamed = false;
     S.busy = true; S.id = uid(); S.text = ''; S.stick = true;
     S.bubble = botMsg('');
     S.bubble.parentNode.classList.add('ch-wait');
@@ -139,6 +139,8 @@ export function mount(el, { api, onSetup, prefill: firstPrefill }) {
     else if (ev.type === 'token') {
       if (!S.text) { S.bubble.textContent = ''; wrap.classList.remove('ch-wait'); }
       S.text += ev.text; S.bubble.append(document.createTextNode(ev.text)); scroll();
+    } else if (ev.type === 'speech') {
+      S.streamed = !!ev.streaming; // the engine reads the reply aloud as it is written; the orb plays the chunks
     } else if (ev.type === 'tool_start') {
       wrap.insertBefore(h('div', { class: 'ch-tool', 'data-id': ev.id }, t('chat.tool.run', { name: ev.name })), S.bubble); scroll();
     } else if (ev.type === 'tool_end') {
@@ -157,7 +159,7 @@ export function mount(el, { api, onSetup, prefill: firstPrefill }) {
       if (!S.text) { S.bubble.textContent = ev.text || ''; }
       say(live, t('chat.done'));
       const reply = S.text || ev.text || '';
-      if (S.spoken && orb) orb.say(reply);
+      if (S.spoken && orb && !S.streamed) orb.say(reply);
       finish(); refreshState();
     }
   }

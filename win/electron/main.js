@@ -94,7 +94,7 @@ function start() {
       }),
       crypt: { available: () => safeStorage.isEncryptionAvailable(), encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) },
       ollamaHost: process.env.HARIAI_OLLAMA_HOST || undefined, // local addresses only (checked by the brain)
-      clipboard, openUrl: (u) => osShell.openExternal(u), appVersion: app.getVersion(), send, getUpdater: () => updater, pcm: link, voice: voiceSvc, applyHotkey: (a) => applyHotkey(a), applyTalkMode: (m) => summon && summon.update({ talkMode: m }),
+      clipboard, openUrl: (u) => osShell.openExternal(u), appVersion: app.getVersion(), send, timersNotifier: require('../ai/timers').electronNotifier({ Notification: require('electron').Notification, shell: osShell }), getUpdater: () => updater, pcm: link, voice: voiceSvc, applyHotkey: (a) => applyHotkey(a), applyTalkMode: (m) => summon && summon.update({ talkMode: m }),
       confirmImport: (changes) => dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Cancel', 'Apply'], defaultId: 0, cancelId: 0, title: 'Import setup',
         message: 'This setup changes where this device sends data or who it talks to.', detail: (Array.isArray(changes) ? changes : []).join(', ') }) === 1,
       pickPath: async (kind) => {

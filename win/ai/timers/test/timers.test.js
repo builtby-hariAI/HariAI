@@ -9,8 +9,7 @@ const { createToolbox } = require('../../core/src/tools');
 const { ActionLog } = require('../../core/src/actions');
 const { createTimers } = require('../index');
 
-let createInstant = null; // lives on feat/s05-instant; the matching test runs once that branch is merged
-try { ({ createInstant } = require('../../instant')); } catch { /* not merged yet */ }
+const { createInstant } = require('../../instant');
 
 function rig(extra = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hari-timers-'));
@@ -130,7 +129,6 @@ test('timersProvider matches the instant-answers interface', async (t) => {
   assert.equal(await p.cancel(id), 1);
   await p.set({ seconds: 5, label: 'x' }); await p.set({ seconds: 9, label: 'y' });
   assert.equal(await p.cancel(null), 2);
-  if (!createInstant) return t.skip('win/ai/instant not merged yet');
   const inst = createInstant({ toolbox: { call: async () => ({ ok: false }), undo: async () => [] }, timers: p, now: () => new Date(r.clock.t) });
   assert.equal((await inst.answer('set a timer for 10 minutes')).intent, 'timer_set');
   assert.equal((await inst.answer('undo that')).intent, 'undo');

@@ -4,7 +4,7 @@
 // engine's idle timer, and stops everything when Game Mode turns on. `ipcMain` and `gameMode` are injected.
 const CH = {
   start: 'voice:start', audio: 'voice:audio', stop: 'voice:stop', cancel: 'voice:cancel', speak: 'voice:speak',
-  finish: 'voice:finish', chunk: 'voice:chunk', played: 'voice:played', stopSpeech: 'voice:stopspeech', status: 'voice:status', level: 'voice:level', state: 'voice:state', game: 'voice:gamemode',
+  finish: 'voice:finish', chunk: 'voice:chunk', speechDone: 'voice:speechdone', played: 'voice:played', stopSpeech: 'voice:stopspeech', status: 'voice:status', level: 'voice:level', state: 'voice:state', game: 'voice:gamemode',
 };
 
 /**
@@ -33,7 +33,8 @@ function registerVoiceIpc({ ipcMain, voice, send, gameMode }) {
   const onChunk = ({ wav }) => send(CH.chunk, new Uint8Array(wav));
   const onStopSpeech = () => send(CH.stopSpeech, null);
   const onPlayed = () => voice.speechPlayed && voice.speechPlayed();
-  voice.on('speech-chunk', onChunk); voice.on('speech-stop', onStopSpeech);
+  const onSpeechDone = () => send(CH.speechDone, null);
+  voice.on('speech-chunk', onChunk); voice.on('speech-stop', onStopSpeech); voice.on('speech-done', onSpeechDone);
   ipcMain.on(CH.played, onPlayed);
 
   const onLevel = (l) => send(CH.level, l);
@@ -51,7 +52,7 @@ function registerVoiceIpc({ ipcMain, voice, send, gameMode }) {
     dispose() {
       for (const c of [CH.start, CH.stop, CH.cancel, CH.speak, CH.finish, CH.status]) ipcMain.removeHandler && ipcMain.removeHandler(c);
       ipcMain.removeListener && ipcMain.removeListener(CH.audio, onAudio);
-      voice.off('speech-chunk', onChunk); voice.off('speech-stop', onStopSpeech);
+      voice.off('speech-chunk', onChunk); voice.off('speech-stop', onStopSpeech); voice.off('speech-done', onSpeechDone);
       ipcMain.removeListener && ipcMain.removeListener(CH.played, onPlayed);
       voice.off('level', onLevel); voice.off('state', onState);
       if (gameMode && gameMode.off) gameMode.off('change', onGame);

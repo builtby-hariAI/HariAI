@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('hari', {
   memory: { answer: call('memory:answer'), onAsk: listen('memory:ask'), list: call('memory:list'), edit: call('memory:edit'), forget: call('memory:forget'), clear: call('memory:clear'), onChange: listen('memory:changed') },
   pairing: { state: call('pairing:state'), host: call('pairing:host'), join: call('pairing:join'), confirm: call('pairing:confirm'), cancel: call('pairing:cancel'), onState: listen('pairing:state') },
   send: { answer: call('send:answer'), onAsk: listen('send:ask'), answerTool: call('tool:answer'), onToolAsk: listen('tool:ask') },
+  handoff: { enabled: call('handoff:enabled'), setEnabled: call('handoff:setEnabled'), continueList: call('handoff:continueList'), thread: call('handoff:thread'), onChange: listen('handoff:changed') },
   learned: { list: call('learned:list'), keep: call('learned:keep'), forget: call('learned:forget'), onChange: listen('learned:changed') },
   devices: { status: call('devices:status'), setHomeBrain: call('devices:setHomeBrain'), setLan: call('devices:setLan'), unpair: call('devices:unpair') },
   persona: {

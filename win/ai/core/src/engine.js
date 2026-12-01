@@ -32,10 +32,10 @@ function createEngine(cfg) {
   const gameMode = cfg.gameMode || createPcManagerGameMode(cfg.pcManager || {});
   const toolbox = createToolbox({
     platform: cfg.platform || createPlatform(), notes, memory, log, stats: cfg.stats, gameMode, nearby: cfg.nearby,
-    roots: cfg.roots, brain: brain.name, dryRun: cfg.dryRun, limits: cfg.limits, confirmMemory: cfg.confirmMemory, confirmSend: cfg.confirmSend,
+    roots: cfg.roots, timers: cfg.timers, brain: brain.name, dryRun: cfg.dryRun, limits: cfg.limits, confirmMemory: cfg.confirmMemory, confirmSend: cfg.confirmSend,
   });
   return {
-    brain, toolbox, memory, notes, log, gameMode,
+    brain, toolbox, memory, notes, log, gameMode, timers: cfg.timers || null,
     /** Stream events for one user turn. `history` = earlier {role, content} messages. */
     chat(text, history = [], signal, opts = {}) {
       const system = buildSystemPrompt({ name: cfg.userName, memoryFacts: memory.pick(text).map((m) => m.fact), spoken: !!opts.spoken,

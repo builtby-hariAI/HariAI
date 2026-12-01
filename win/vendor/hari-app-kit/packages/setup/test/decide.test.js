@@ -41,10 +41,12 @@ test('LAN opt-in adds LAN listeners; without Tailscale up and LAN off the hub bi
   assert.ok(d.cards.includes('add_tailscale'));
 });
 
-test('Hari PC connected: hub reachable -> uses home brain, sync client, no remote listeners, still PC Manager + Game Mode', () => {
-  const d = S.decide(hariPc(), PC, [hubPeer()]);
+test('Hari PC connected: Claude CLI is the default brain; hub reachable but Claude logged out -> home brain; sync client, no remote listeners, still PC Manager + Game Mode', () => {
+  const first = S.decide(hariPc(), PC, [hubPeer()]);
+  assert.equal(first.brain.use, 'claude-cli'); assert.equal(first.brain.reason, 'primary');
+  const d = S.decide(hariPc(), { ...PC, claudeCliLoggedIn: false }, [hubPeer()]);
   assert.equal(d.mode, 'connected'); assert.equal(d.hubReachable, true);
-  assert.equal(d.brain.use, 'home'); assert.equal(d.brain.via, 'hub');
+  assert.equal(d.brain.use, 'home'); assert.equal(d.brain.via, 'hub'); assert.equal(d.brain.reason, 'fallback');
   assert.equal(d.services.syncClient, true); assert.equal(d.services.syncServer, false); assert.equal(d.services.homeBrainServer, false);
   assert.equal(d.services.pcManager, true); assert.equal(d.services.gameModeWatcher, true);
   assert.equal(d.services.localModel, false);
@@ -66,7 +68,7 @@ test('Hari PC: local AI turns on only when enabled and hardware allows (full cit
 test('hub offline: connected PC falls back to local (Claude CLI), queues writes', () => {
   const d = S.decide(hariPc(), PC, [hubPeer({ online: false })]);
   assert.equal(d.mode, 'local-fallback'); assert.equal(d.queueWrites, true);
-  assert.equal(d.brain.use, 'claude-cli'); assert.equal(d.brain.reason, 'fallback');
+  assert.equal(d.brain.use, 'claude-cli'); assert.equal(d.brain.reason, 'primary');
   assert.equal(d.services.syncClient, false);
   assert.ok(d.cards.includes('hub_offline'));
   assert.ok(d.conflicts.some((c) => c.code === 'hub_offline'));
@@ -74,13 +76,13 @@ test('hub offline: connected PC falls back to local (Claude CLI), queues writes'
 
 test('hub offline with no local brain: read-only', () => {
   const p = hariPc(); p.brain.fallback = null;
-  const d = S.decide(p, PC, []);
+  const d = S.decide(p, { ...PC, claudeCliLoggedIn: false }, []);
   assert.equal(d.mode, 'read-only'); assert.equal(d.brain.use, null);
   assert.ok(d.cards.includes('add_model'));
   assert.ok(d.conflicts.some((c) => c.code === 'hub_unknown'));
 });
 
-test('hub up but its brain is not serving: connected uses fallback, hub data still syncs', () => {
+test('hub up but its brain is not serving: connected uses Claude CLI, hub data still syncs', () => {
   const d = S.decide(hariPc(), PC, [hubPeer({ brainServing: false })]);
   assert.equal(d.mode, 'connected'); assert.equal(d.brain.use, 'claude-cli'); assert.equal(d.services.syncClient, true);
 });

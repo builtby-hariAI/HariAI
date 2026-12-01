@@ -14,6 +14,7 @@ const LOG_DAYS_MAX = 365;
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const allSync = (v) => Object.fromEntries(SYNC_ITEMS.map((k) => [k, v]));
 
+// Voice is never always-on: no preset or default carries any listening option; the mic is used only when the user starts it (push-to-talk, hotkey, tap).
 // The only keys a profile may carry. Unknown keys are rejected by validate().
 function defaults() {
   return {
@@ -32,15 +33,17 @@ function defaults() {
 }
 
 // "Hari's setup": Mac mini is the hub, the PC is a connected device (still a full citizen: Game Mode,
-// PC Manager, local AI once enabled). Sync everything incl. personality. Claude CLI on. Local models off until enabled.
+// PC Manager, local AI once enabled). Sync everything incl. personality. Claude CLI first and on by default. Local models off until enabled.
 function hariPreset(deviceKind = 'pc') {
   const p = defaults();
   p.device.kind = deviceKind;
   p.role = deviceKind === 'mac' ? 'hub' : 'connected';
   p.sync = allSync(true);
+  // Claude (the logged-in `claude -p` CLI, never an API key) is always the default brain, enabled and first.
+  // Order: claude-cli, then the hub (home), then local only if the user enables it later.
   p.brain = deviceKind === 'mac'
     ? { primary: 'claude-cli', fallback: null, localModelEnabled: false, localModel: null, keyRef: null }
-    : { primary: 'home', fallback: 'claude-cli', localModelEnabled: false, localModel: null, keyRef: null };
+    : { primary: 'claude-cli', fallback: 'home', localModelEnabled: false, localModel: null, keyRef: null };
   p.updates = { channel: 'beta', daily: true };
   return p;
 }

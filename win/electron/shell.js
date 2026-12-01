@@ -44,7 +44,7 @@ const scrub = (s) => String(s || '').split(os.userInfo().username).join('<user>'
 
 function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pcm, exec, send = () => {}, clipboard, openUrl = () => {},
   appVersion = '0.1.0', getUpdater = () => null, ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
-  pickPath = async () => null, confirmImport = () => false, voice = null, createBrain = (o) => getBrainSvc().createBrainServer(o), nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, applyTalkMode = () => {}, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
+  pickPath = async () => null, confirmImport = () => false, voice = null, createBrain = (o) => getBrainSvc().createBrainServer(o), nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, timersNotifier = null, applyTalkMode = () => {}, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // Nearby share (LAN + Tailscale file send). Off until the user switches it on; every offer asks; the listener runs only while the app is open.
   nearby = nearby || createNearbyService({ userDataDir: dataDir, deviceName: 'HariAI' });
@@ -79,6 +79,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   const sendAsks = new Map(); // files waiting for the user's yes/no before they go to another device
   // Device sync is created only when the user starts pairing (opt-in). Tests inject syncFactory.
   let syncSvc = null;
+  const syncExists = () => !!(syncSvc || syncFactory || fs.existsSync(path.join(dataDir, 'sync')));
   const getSync = () => {
     if (syncSvc) return syncSvc;
     if (syncFactory) return (syncSvc = syncFactory());
@@ -87,7 +88,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       memoryPath: path.join(dataDir, 'memory.md'), notesDir: path.join(dataDir, 'notes'), transport: settings.get().lanMode ? 'lan' : 'tailscale', enabled: false,
       extensions: profile().role !== 'standalone', // tombstoned deletes, wipe and unpair notices: on for the hub/connected setup
       statsFeed: profile().role === 'connected' ? getStatsFeed() : null,
-      gameMode: () => link.isOn(), appVersion,
+      gameMode: () => link.isOn(), appVersion, onHandoff: () => send('handoff:changed', {}), // a paired device wrote in the shared thread: show text only, never speak
       settings: { allowlist: syncMod.DEFAULT_ALLOWLIST, get: () => settings.get(), apply: (p) => settings.set(p) } });
     return syncSvc;
   };
@@ -136,12 +137,22 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   const log = (m) => { logLines.push(`${new Date().toISOString()} ${scrub(m)}`); if (logLines.length > 200) logLines.shift(); };
   const claudeFound = () => (findClaude ? findClaude() : false);
 
+  // S13 timers and reminders: one instance for the whole run (they must keep ticking across engine rebuilds). The toast comes from main.js (electronNotifier);
+  // silent and no sound in Game Mode. Without a notifier (tests) nothing is started.
+  const timers = require('../ai/timers').createTimers({
+    file: path.join(dataDir, 'timers.json'), isGameMode: () => !!link.isOn(),
+    notify: (n) => { try { timersNotifier && timersNotifier.notify(n); } catch (e) { log(`timer toast failed: ${e.message}`); } },
+    playSound: () => { try { timersNotifier && timersNotifier.playSound && timersNotifier.playSound(); } catch { /* no sound */ } },
+    soundOn: () => settings.get().timerSound !== false,
+  });
+  if (timersNotifier) timers.start();
+
   // Instant intent layer (ai/instant). Rebuilt whenever the engine is rebuilt; any failure means "not handled" so the brain still answers.
   let instant = null; let instantFor = null;
   async function instantAnswer(text) {
     try {
       const eng = getEngine();
-      if (instantFor !== eng) { instant = require('../ai/instant').createInstant({ toolbox: eng.toolbox, log: eng.log, openUrl }); instantFor = eng; }
+      if (instantFor !== eng) { instant = require('../ai/instant').createInstant({ toolbox: eng.toolbox, log: eng.log, openUrl, timers: timers.timersProvider }); instantFor = eng; }
       return await instant.answer(text);
     } catch (e) { log(`instant skipped: ${e.message}`); return null; }
   }
@@ -172,7 +183,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     const brain = makeBrain(s, { ollamaHost, fetch, spawn, claudeTools: claudeToolsHandle(), claudeCwd: path.join(dataDir, 'claude-cwd'), key: s.brain === 'claude' && s.claudeMode === 'key' ? vault.get() : '' });
     engine = require('../ai/core/src/engine').createEngine({ // loaded on the first chat, not at startup
       dataDir, userName: s.name || undefined, model: s.aiModelId, host: ollamaHost, brain,
-      gameMode: link, platform: typeof platform === 'function' ? platform() : platform,
+      gameMode: link, timers, platform: typeof platform === 'function' ? platform() : platform,
       memoryIo: sealer.io(), dryRun, adopted: () => (sealer.active ? adopt.loadAdopted({ dataDir, crypt }) : { notes: [], facts: [] }), nearby: nearby.confirmedAgent || nearby, personality: readProfile,
       confirmMemory: (fact) => askMemory(fact), confirmSend: (info) => askSend(info), roots, assistantName: s.assistantName, roast: s.roast, tone: s.tone,
       stats: { get: async () => (await link.stats()) || { note: 'PC Manager is not running; basic info only.', ram_gb: Math.round(os.totalmem() / 1024 ** 3), cpus: os.cpus().length } },
@@ -311,6 +322,13 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         return shown;
       },
     },
+    /** Handoff (opt-in, off by default): one conversation shared with paired devices. The sync service is only touched once sync exists. */
+    handoff: {
+      enabled: async () => !!(syncExists() && getSync().handoff.enabled),
+      async setEnabled(on) { getSync().handoff.setEnabled(on === true); send('handoff:changed', {}); return getSync().handoff.enabled; },
+      continueList: async () => { try { return syncExists() && getSync().handoff.enabled ? await getSync().handoff.continueList() : []; } catch { return []; } },
+      thread: async (id) => { try { return syncExists() && getSync().handoff.enabled ? await getSync().handoff.thread(String(id)) : null; } catch { return null; } },
+    },
     gamemode: { status: async () => link.refresh(true) },
     updates: {
       getState: async () => { const u = getUpdater(); return u ? u.state() : { state: 'idle', paused: false }; },
@@ -392,7 +410,18 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       async send({ id, text, spoken = false }) {
         const clean = String(text || '').trim().slice(0, 8000);
         if (!clean) return;
-        const emit = (ev) => send('chat:event', { id, ev });
+        // Voice turn: the brain's text is read aloud sentence by sentence while it is still being written (barge-in cancels it).
+        let speech = null; let spokenFed = false;
+        const emit = (ev) => {
+          send('chat:event', { id, ev });
+          if (!speech) return;
+          if (ev.type === 'token') { spokenFed = true; speech.feed(ev.text); }
+          else if (ev.type === 'done') { if (!spokenFed && ev.text) speech.feed(ev.text); speech.end(); }
+          else if (ev.type === 'error') speech.cancel();
+        };
+        if (spoken === true && voice && voice.engine && voice.engine.speakStream) {
+          try { speech = voice.engine.speakStream({}); send('chat:event', { id, ev: { type: 'speech', streaming: true } }); } catch { speech = null; } // not armed / Game Mode: the page falls back to one-shot speech or silence
+        }
         const ctrl = new AbortController();
         aborts.set(id, ctrl);
         let answer = '';
@@ -444,7 +473,10 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
           const code = e.code === 'no_runtime' ? 'no_runtime' : 'brain';
           log(`chat failed: ${e.message}`);
           emit({ type: 'error', code, message: e.name === 'AbortError' ? 'Stopped.' : e.message });
-        } finally { releaseBusy(); aborts.delete(id); }
+        } finally { releaseBusy(); aborts.delete(id); if (speech && speech.state === 'open') { if (ctrl.signal.aborted) speech.cancel(); else speech.end(); } }
+        if (answer.trim() && syncExists()) { // handoff: record this turn in the shared thread (only when the user turned handoff on)
+          try { const h = getSync().handoff; if (h.enabled) { await h.send('main', { role: 'user', text: clean, pressed: spoken === true }); await h.send('main', { role: 'assistant', text: answer.slice(0, 8000) }); } } catch (e) { log(`handoff skipped: ${e.message}`); }
+        }
         return answer;
       },
     },
@@ -657,6 +689,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     /** Called on quit: stop what we started. */
     async shutdown() {
       closing = true;
+      try { timers.stop(); } catch { /* not running */ }
       for (const c of aborts.values()) c.abort();
       if (typeof nearby.shutdown === 'function') { try { await nearby.shutdown(); } catch { /* not running */ } }
       try { pairing.cancel(); if (syncSvc) await syncSvc.stop(); } catch { /* not started */ }
@@ -669,7 +702,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       await runtime.sleep();
     },
   };
-  return Object.assign(api, { _runtime: runtime, _settings: settings, _vault: vault, _sealer: sealer, _link: link, getEngine });
+  return Object.assign(api, { _runtime: runtime, _settings: settings, _vault: vault, _sealer: sealer, _link: link, _timers: timers, getEngine });
 }
 
 function createPlatformLazy() { return require('../ai/core/src/platform').createPlatform(); }

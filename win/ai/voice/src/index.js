@@ -191,7 +191,7 @@ class VoiceEngine extends EventEmitter {
     });
     this.stream = stream;
     const clear = () => { if (this.stream === stream) { this.stream = null; this.replyArmed = false; } };
-    stream.on('done', clear); stream.on('cancelled', () => { if (this.stream === stream) this.stream = null; });
+    stream.on('done', () => { clear(); this.emit('speech-done'); }); stream.on('cancelled', () => { if (this.stream === stream) this.stream = null; });
     stream.on('error', (e) => { if (e && e.code === 'GAME_MODE') return; this.emit('error', e); });
     return stream;
   }

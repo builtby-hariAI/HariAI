@@ -34,7 +34,9 @@ test('Hari preset: Mac hub, PC connected, sync all incl personality, Claude on, 
     assert.equal(p.brain.localModelEnabled, false);
     assert.equal(p.pcManager.enabled, true);
   }
-  assert.equal(pc.brain.primary, 'home');
+  assert.equal(pc.brain.primary, 'claude-cli'); assert.equal(pc.brain.fallback, 'home');
+  assert.equal(mac.brain.primary, 'claude-cli');
+  assert.equal(pc.brain.keyRef, null);
 });
 
 test('Friend preset: this PC is hub, no sync, Claude off, local model picker', () => {
@@ -137,4 +139,10 @@ test('store: atomic save, load, backup, corrupt/missing/too_new/invalid, migrate
   fs.writeFileSync(f, JSON.stringify({ version: 1, role: 'hub', brain: 'none' }));
   const l = S.loadProfile(f); assert.equal(l.migrated, true);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('no preset or default turns on always-on listening', () => {
+  for (const p of [S.defaults(), S.preset('friend'), S.preset('hari', { deviceKind: 'mac' }), S.preset('hari')]) {
+    assert.ok(!/always|listen|wake|hotword|continuous/i.test(JSON.stringify(Object.keys(p).concat(Object.keys(p.privacy), Object.keys(p.gameMode)))));
+  }
 });

@@ -97,6 +97,27 @@ export function mountOrb(root, o = {}) {
     if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
   }
 
+  // Streamed reply: the engine sends one sentence of audio at a time (chunk), waits for 'played', and says 'done' when the reply is over.
+  // Barge-in (stopspeech) clears the queue. The page never plays anything the engine did not send for a spoken question.
+  const queue = []; let playing = false;
+  function playNext() {
+    if (destroyed || playing || !queue.length) return;
+    playing = true;
+    const url = URL.createObjectURL(new Blob([queue.shift()], { type: 'audio/wav' }));
+    const a = new Audio(url); audio = a; audioUrl = url;
+    const next = () => { if (audio === a) { stopAudio(); } else URL.revokeObjectURL(url); playing = false; api.speechPlayed && api.speechPlayed(); playNext(); };
+    a.onended = next; a.onerror = next;
+    a.play().catch(next);
+  }
+  function onChunk(wav) {
+    if (destroyed) return;
+    if (machine.state === 'thinking') machine.replyStarted();
+    if (machine.state !== 'speaking') { api.speechPlayed && api.speechPlayed(); return; } // not a spoken turn here: skip it, do not stall the engine
+    queue.push(wav); playNext();
+  }
+  function onSpeechStop() { queue.length = 0; playing = false; stopAudio(); }
+  function onSpeechDone() { if (machine.state === 'speaking' || machine.state === 'thinking') machine.replyDone(); }
+
   async function begin() {
     message = '';
     try {
@@ -157,8 +178,11 @@ export function mountOrb(root, o = {}) {
   document.addEventListener('keyup', onKeyUp);
 
   const offs = [
+    api.onSpeechChunk && api.onSpeechChunk(onChunk),
+    api.onSpeechStop && api.onSpeechStop(onSpeechStop),
+    api.onSpeechDone && api.onSpeechDone(onSpeechDone),
     api.onLevel && api.onLevel((l) => root.style.setProperty('--level', String(Math.max(0, Math.min(1, l))))),
-    api.onGameMode && api.onGameMode((on) => { machine.setGameMode(on); if (on) { mic.stop(); stopAudio(); } }),
+    api.onGameMode && api.onGameMode((on) => { machine.setGameMode(on); if (on) { mic.stop(); onSpeechStop(); } }),
   ].filter(Boolean);
 
   render();

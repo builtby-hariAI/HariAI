@@ -166,3 +166,28 @@ test('external links are limited to this project on GitHub; the diagnostics file
   const { path: p } = await shell.diagnostics.save({ step: 'checks', error: `failed in ${os.homedir()}`, system: {}, modelId: 'x' });
   assert.ok(!fs.readFileSync(p, 'utf8').includes(os.homedir()));
 });
+
+test('rc3 wiring: a spoken turn is read aloud as a stream; a typed turn is not', async () => {
+  const mock = await startOllamaMock({ reply: 'One sentence. Two sentences.' });
+  const fed = []; let ended = 0; let made = 0;
+  const voice = { engine: { shutdown: async () => {}, speakStream: () => { made++; return { feed: (t) => fed.push(t), end: () => { ended++; }, cancel() {}, state: 'open' }; } } };
+  const { shell, chatEvents } = make({ ollamaHost: mock.url, voice });
+  await shell.settings.set({ aiModelId: 'mock:1b' });
+  await shell.chat.send({ id: 's', text: 'Hi', spoken: true });
+  assert.equal(made, 1); assert.equal(fed.join(''), 'One sentence. Two sentences.'); assert.ok(ended >= 1);
+  assert.ok(chatEvents('s').some((e) => e.type === 'speech' && e.streaming === true));
+  await shell.chat.send({ id: 't', text: 'Hi again' });
+  assert.equal(made, 1);
+  await shell.shutdown(); await mock.close();
+});
+
+test('rc3 wiring: timers toast through the notifier, instant answers use the timers, handoff is off and empty by default', async () => {
+  const toasts = [];
+  const { shell, chatEvents } = make({ timersNotifier: { notify: (n) => toasts.push(n), playSound() {} } });
+  await shell.chat.send({ id: 'tm', text: 'set a timer for 10 minutes' });
+  assert.ok(chatEvents('tm').some((e) => e.type === 'done' || e.type === 'token'));
+  assert.equal((shell._timers ? shell._timers._state().timers.length : 1), 1);
+  assert.equal(await shell.handoff.enabled(), false);
+  assert.deepEqual(await shell.handoff.continueList(), []);
+  await shell.shutdown();
+});

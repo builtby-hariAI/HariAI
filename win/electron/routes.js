@@ -87,6 +87,7 @@ function buildRoutes(s) {
     'pairing:cancel': () => s.pairing.cancel(),
     'send:answer': (id, yes) => s.send.answer(id, yes),
     'tool:answer': (id, yes) => s.send.answerTool(id, yes),
+    'handoff:enabled': () => s.handoff.enabled(), 'handoff:setEnabled': (on) => s.handoff.setEnabled(on), 'handoff:continueList': () => s.handoff.continueList(), 'handoff:thread': (id) => s.handoff.thread(id),
     'learned:list': () => s.learned.list(),
     'learned:keep': (id, text) => s.learned.keep(id, text),
     'learned:forget': (id) => s.learned.forget(id),
@@ -111,5 +112,5 @@ function buildRoutes(s) {
     'voice:installNatural': (o) => s.voice.installNatural(o),
   };
 }
-const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'learned:changed', 'send:ask', 'tool:ask', 'pairing:state', 'memory:changed', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'hotkey:down', 'hotkey:up', 'ask:prefill', 'updates:changed', 'setup:changed', 'nearby:event'];
+const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'learned:changed', 'send:ask', 'tool:ask', 'handoff:changed', 'pairing:state', 'memory:changed', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'hotkey:down', 'hotkey:up', 'ask:prefill', 'updates:changed', 'setup:changed', 'nearby:event'];
 module.exports = { buildRoutes, EVENTS };
