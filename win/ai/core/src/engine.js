@@ -38,7 +38,7 @@ function createEngine(cfg) {
     brain, toolbox, memory, notes, log, gameMode,
     /** Stream events for one user turn. `history` = earlier {role, content} messages. */
     chat(text, history = [], signal, opts = {}) {
-      const system = buildSystemPrompt({ name: cfg.userName, memoryFacts: memory.list().map((m) => m.fact), spoken: !!opts.spoken,
+      const system = buildSystemPrompt({ name: cfg.userName, memoryFacts: memory.pick(text).map((m) => m.fact), spoken: !!opts.spoken,
         personality: typeof cfg.personality === 'function' ? cfg.personality() : cfg.personality,
         assistantName: val(cfg.assistantName), roast: val(cfg.roast), tone: val(cfg.tone) });
       return runAgent({ brain, toolbox, system, messages: [...history, { role: 'user', content: text }], signal });
