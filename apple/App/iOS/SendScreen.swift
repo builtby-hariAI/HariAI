@@ -80,7 +80,6 @@ struct SendScreen: View {
         }
     }
 }
-#endif
 
 extension URL {
     /// Runs `body` with security-scoped access to this URL, and always releases it afterwards (also when `body` throws).
@@ -91,3 +90,4 @@ extension URL {
         return try body()
     }
 }
+#endif
