@@ -44,11 +44,12 @@ function createGate({ toolbox, confirm, confirmMs = 60000, maxAsks = 5 }) {
         async call(name, args) {
           const def = defs().find((d) => d.name === name);
           if (!def) return refuse(`unknown tool: ${String(name).slice(0, 60)}`);
-          if (toolbox.isPaused()) return refuse('Game Mode is on; actions are paused.');
           args = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
           const a = ann()[name] || {};
           const readOnly = a.readOnly === true || (name === 'game_mode' && args.action === 'status');
-          if (readOnly) return toolbox.call(name, args);
+          // Game Mode holds only local/heavy work: read-only tools (stats, recall, list timers...) still run; anything that changes something is refused before any question.
+          if (readOnly) return toolbox.call(name, args, { readOnlyInGameMode: true });
+          if (toolbox.isPaused()) return refuse('Game Mode is on; actions that change something are paused. Read-only tools still work.');
           // A changing tool. Bad input is refused before the user is bothered.
           const v = validate(def.parameters, args);
           if (!v.ok) return refuse(`invalid input: ${v.errors.join('; ')}`);

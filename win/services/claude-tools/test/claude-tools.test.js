@@ -95,12 +95,13 @@ test('text from another device cannot change anything without a yes on this PC',
   } finally { await r.cleanup(); }
 });
 
-test('Game Mode blocks changing tools before any question', async () => {
+test('Game Mode: read-only tools work, changing tools are refused before any question', async () => {
   const r = rig(); try {
     r.gameMode.set(true);
     const out = await r.run([{ name: 'add_note', args: { title: 'A', text: 'b' } }, { name: 'system_stats', args: {} }]);
     assert.match(byCall(out, 'add_note').text, /Game Mode/);
-    assert.equal(byCall(out, 'system_stats').error, true);
+    assert.equal(byCall(out, 'add_note').error, true);
+    assert.equal(byCall(out, 'system_stats').error, false); // read-only still works in Game Mode
     assert.equal(r.asks.length, 0);
   } finally { await r.cleanup(); }
 });

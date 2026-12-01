@@ -240,14 +240,14 @@ function createToolbox(o) {
     return false;
   }
 
-  async function call(name, args) {
+  async function call(name, args, opts = {}) {
     const t = byName.get(name);
     if (!t) return { ok: false, error: `unknown tool: ${name}` };
     args = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
     let target = '-';
     try { target = String(t.target(args) ?? '-').slice(0, 300); } catch { /* args invalid: validation below reports it */ }
     const rec = (result, undo, dry, tgt) => log.append({ action: name, target: tgt ?? target, brain, dry_run: !!dry, result }, undo);
-    if (isPaused() && !t.allowInGameMode) { rec('denied'); return { ok: false, error: 'Game Mode is on; actions are paused.' }; }
+    if (isPaused() && !t.allowInGameMode && !(opts.readOnlyInGameMode && t.annotations && t.annotations.readOnly === true)) { rec('denied'); return { ok: false, error: 'Game Mode is on; actions are paused.' }; }
     let size = 0;
     try { size = JSON.stringify(args).length; } catch { size = Infinity; }
     if (size > L.argBytes) { rec('error'); return { ok: false, error: 'invalid input: arguments are too large' }; }
