@@ -8,4 +8,5 @@ module.exports = {
   ...require('./store'),
   ...require('./interview'),
   ...require('./redact'),
+  ...require('./layers'),
 };
