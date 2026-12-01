@@ -29,7 +29,7 @@ public struct BriefingScreen: View {
                 ForEach(Array(c.rows.enumerated()), id: \.offset) { _, r in
                     HStack {
                         Text(r.label).font(t.font(20, t.captionWeight)).foregroundColor(t.text).lineLimit(1)
-                        Spacer(minLength: 8)
+                        Spacer(minLength: t.columnSpacing)
                         if !r.value.isEmpty {
                             Text(r.value).font(t.font(18, t.bodyWeight)).foregroundColor(t.muted).lineLimit(1)
                         }
@@ -43,7 +43,7 @@ public struct BriefingScreen: View {
     }
 
     private func card<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: t.columnSpacing) {
             Text(title).font(t.font(16, t.captionWeight)).foregroundColor(t.accent)
             content()
             Spacer(minLength: 0)
