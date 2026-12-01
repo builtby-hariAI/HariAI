@@ -80,15 +80,23 @@ public struct SpeechChunker {
         var c = Self.clean(Self.string(raw))
         while c.unicodeScalars.count > maxLength {
             let sc = Array(c.unicodeScalars)
-            var cut = -1
-            var i = maxLength
-            while i > 40 { if sc[i] == " " { cut = i; break }; i -= 1 }   // last space within the cap
-            if cut < 0 { cut = maxLength }
+            let cut = capCut(sc) ?? maxLength                       // no space at all: hard cut
             let head = Self.trim(Self.string(sc[0..<cut]))
             if !head.isEmpty { out.append(head) }
             c = Self.trim(Self.string(sc[cut...]))
         }
         if !c.isEmpty { out.append(c) }
+    }
+
+    /// Where to cut text longer than the cap: just after the LAST comma that fits (chunk keeps the comma),
+    /// else at the last space that fits. nil when there is neither (past the first 40 characters).
+    private func capCut(_ s: [Unicode.Scalar]) -> Int? {
+        guard s.count > maxLength else { return nil }
+        var i = maxLength - 1
+        while i > 40 { if s[i] == "," { return i + 1 }; i -= 1 }
+        i = maxLength
+        while i > 40 { if s[i] == " " { return i }; i -= 1 }
+        return nil
     }
 
     private mutating func drain(_ out: inout [String], final: Bool) {
@@ -120,33 +128,37 @@ public struct SpeechChunker {
             if !Self.isSpace(b[j]) { i = j; continue }             // 3.5, a.b, file.txt
             if c == "." || b[j - 1] == "." {
                 let before = Self.string(b[0...i])
-                if let word = Self.lastWord(before),
-                   Self.abbreviations.contains(word) || Self.abbreviations.contains(word.hasSuffix(".") ? String(word.dropLast()) : word) {
-                    i = j; continue
-                }
-                if Self.matches(Self.initialRx, before) { i = j; continue }       // "J. Smith"
-                if Self.matches(Self.listRx, before) { i = j; continue }          // "1. item"
                 var k = j
                 while k < b.count, Self.isSpace(b[k]) { k += 1 }
+                let word = Self.lastWord(before)
+                if let word = word,
+                   Self.abbreviations.contains(word) || Self.abbreviations.contains(word.hasSuffix(".") ? String(word.dropLast()) : word) {
+                    if word != "no" {
+                        i = j; continue
+                    }
+                    // "No. 5" is an abbreviation; "I said no. Then..." is a sentence end.
+                    if k >= b.count { return nil }
+                    if b[k] >= "0" && b[k] <= "9" { i = j; continue }
+                } else if Self.matches(Self.initialRx, before) {
+                    // "J. Smith": an upper-case initial (not the pronoun I) followed by a capitalised name.
+                    if k >= b.count { return nil }
+                    if b[k].properties.isUppercase { i = j; continue }
+                }
+                if Self.matches(Self.listRx, before) { i = j; continue }          // "1. item"
                 if k >= b.count { return nil }                     // next word is not here yet
                 let nl = b[j..<k].contains("\n")
                 if b[k] >= "a" && b[k] <= "z" && !nl { i = j; continue }          // "etc. and" keeps going
             }
             return j
         }
-        if b.count > maxLength {                                    // no punctuation for a long time
-            var cut = -1
-            var idx = maxLength
-            while idx > 40 { if b[idx] == " " { cut = idx; break }; idx -= 1 }
-            if cut > 40 { return cut + 1 }
-        }
+        if let cut = capCut(b) { return cut }                       // no sentence end for a long time
         return nil
     }
 
     // MARK: regex helpers
 
     private static func rx(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p) }
-    private static let initialRx = rx(#"(^|\s)[A-Za-z]\.$"#)
+    private static let initialRx = rx(#"(^|\s)[A-HJ-Z]\.$"#)
     private static let listRx = rx(#"(^|\n)\s*\d+\.$"#)
     private static let wordRx = rx(#"([A-Za-z.]+|\d+)\.$"#)
 

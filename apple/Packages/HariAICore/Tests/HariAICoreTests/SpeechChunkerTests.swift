@@ -84,4 +84,31 @@ final class SpeechChunkerTests: XCTestCase {
             XCTAssertEqual(run(c.input.map { String($0) }, max: fx.maxLen), c.expected, "chars: \(c.name)")
         }
     }
+
+    func testCapPrefersLastCommaOverLaterSpace() {
+        let lead = String(repeating: "w ", count: 50) + "end,"
+        let text = lead + " " + String(repeating: "word ", count: 100)
+        for out in [whole(text), run(text.map { String($0) })] {
+            XCTAssertEqual(out.first, lead)                       // cut right after the comma at index 103
+            XCTAssertTrue(out.allSatisfy { $0.count <= 400 })
+            XCTAssertEqual(out.dropFirst().joined(separator: " ").split(separator: " ").count, 100)
+        }
+    }
+    func testCapFallsBackToSpaceThenHardCut() {
+        let spaced = String(repeating: "word ", count: 120)
+        XCTAssertEqual(whole(spaced).first, String(repeating: "word ", count: 80).trimmingCharacters(in: .whitespaces))
+        XCTAssertEqual(whole(String(repeating: "x", count: 450)), [String(repeating: "x", count: 400), String(repeating: "x", count: 50)])
+    }
+    func testNoAbbreviationOnlyBeforeNumber() {
+        XCTAssertEqual(whole("I said no. Then he left."), ["I said no.", "Then he left."])
+        XCTAssertEqual(whole("See No. 5 today. Next."), ["See No. 5 today.", "Next."])
+    }
+    func testInitialsDoNotMergeOrSplitWrongly() {
+        XCTAssertEqual(whole("J. R. R. Tolkien wrote it. Next."), ["J. R. R. Tolkien wrote it.", "Next."])
+        XCTAssertEqual(whole("So did I. Then he left."), ["So did I.", "Then he left."])
+        // streaming: the initial waits for the next word instead of splitting early
+        var c = SpeechChunker()
+        XCTAssertEqual(c.feed("Then J. "), [])
+        XCTAssertEqual(c.feed("Smith left. Ok"), ["Then J. Smith left."])
+    }
 }

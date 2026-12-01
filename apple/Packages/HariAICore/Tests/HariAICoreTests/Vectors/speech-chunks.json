@@ -193,6 +193,71 @@
         "alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma,",
         "alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma, alpha beta gamma,"
       ]
+    },
+    {
+      "name": "cap splits at last comma, not last space",
+      "skipInNode": true,
+      "input": "w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w end, word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+      "expected": [
+        "w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w end,",
+        "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+        "word word word word word word word word word word word word word word word word word word word word"
+      ]
+    },
+    {
+      "name": "cap splits at last space when there is no comma",
+      "skipInNode": true,
+      "input": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word.",
+      "expected": [
+        "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+        "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word."
+      ]
+    },
+    {
+      "name": "cap hard cut only when there is no space",
+      "skipInNode": true,
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expected": [
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ]
+    },
+    {
+      "name": "No. as a word ends a sentence",
+      "skipInNode": true,
+      "input": "I said no. Then he left.",
+      "expected": [
+        "I said no.",
+        "Then he left."
+      ]
+    },
+    {
+      "name": "No. before a number is an abbreviation",
+      "skipInNode": true,
+      "input": "See No. 5 today. Next.",
+      "expected": [
+        "See No. 5 today.",
+        "Next."
+      ]
+    },
+    {
+      "name": "chained initials stay together",
+      "skipInNode": true,
+      "input": "J. R. R. Tolkien wrote it. Next.",
+      "expected": [
+        "J. R. R. Tolkien wrote it.",
+        "Next."
+      ]
+    },
+    {
+      "name": "pronoun I at sentence end splits",
+      "skipInNode": true,
+      "input": "So did I. Then he left.",
+      "expected": [
+        "So did I.",
+        "Then he left."
+      ]
     }
-  ]
+  ],
+  "note": "Cases with skipInNode are Apple-side rules the Node SentenceSplitter does not implement yet (comma-preferred cap cut, \"No.\" and initial handling)."
 }
