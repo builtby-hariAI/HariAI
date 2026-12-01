@@ -105,3 +105,13 @@ Hub wiring: `DockScreenHub(control:sources:monitor:desk:)`; feed PC readings to 
 - Hold the key and say "what time is it": listening, thinking, speaking in order. Tap while speaking stops it. Tap while idle then tap again sends.
 - Kill the `claude` login: the next ask shows "Switched to Home"; kill both: on-device answers.
 - Turn the PC off: its row shows "PC offline" after 60 s with dimmed last numbers or dashes, never 0. Turn stats sharing off on the PC: "Stats sharing off".
+
+## Free mode view (blind)
+
+Written on Windows without a compiler. File to compile: `apple/Packages/HariAICore/Sources/HariAIDockUI/FreeModeScreen.swift`
+(`FreeModeScreen(frame:)`, draws a `FreeModeFrame` from `FreeModeModel.build`; route is a TODO comment, not wired).
+
+Check on the Mac:
+1. Build the HariAIDockUI target in Xcode; fix any compile errors in that one file.
+2. Route it (TODO in the file), feed `FreeModeModel.build(now:sources:)` with stub sources, and screenshot at 1280x720: four cards, nothing clipped or scrolling.
+3. Turn each section off in `FreeModeOptions` and check the others stay put; with no sources, each card shows "Not connected".
