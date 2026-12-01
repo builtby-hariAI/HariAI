@@ -59,7 +59,7 @@ function freshDrafts() {
 }
 
 // ---- the decision engine ----------------------------------------------------------------------------------------
-// The kit (rc2) decide() already holds only the LOCAL model in Game Mode (localAiHeld); hub and Claude chat stay allowed.
+// The kit (rc2) decide() already holds only the LOCAL model in Game Mode (localAiHeld); hub and AI brain chat stay allowed.
 function decideForHost(profile, caps, peers) {
   const r = S.decide(clone(profile), caps || {}, peers || []);
   r.gameMode = { behavior: profile.gameMode.behavior, active: !!(caps && caps.gameModeActive), localAiHeld: r.localAiHeld === true };

@@ -95,7 +95,7 @@ function fakeClaudeProc(lines, code = 0) {
 }
 const delta = (text) => JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
 
-test('Claude CLI brain: streams text deltas from `claude -p`, no tools, no key', async () => {
+test('AI brain (CLI): streams text deltas from `claude -p`, no tools, no key', async () => {
   let args; let proc;
   const brain = new ClaudeCliBrain({ spawn: (bin, a) => { args = a; proc = fakeClaudeProc([JSON.stringify({ type: 'system' }), delta('Hi '), delta('there'), JSON.stringify({ type: 'result', is_error: false })]); return proc; } });
   let text = '';
@@ -113,9 +113,9 @@ test('Claude CLI brain: streams text deltas from `claude -p`, no tools, no key',
   assert.ok(args.join(' ').length < 1500, 'argv stays small however long the system text is');
 });
 
-test('Claude CLI brain: a failing CLI becomes a readable error', async () => {
+test('AI brain (CLI): a failing CLI becomes a readable error', async () => {
   const brain = new ClaudeCliBrain({ spawn: () => fakeClaudeProc([], 1) });
-  await assert.rejects(async () => { for await (const _ of brain.chat({ messages: [{ role: 'user', content: 'x' }] })); }, /Is Claude Code signed in/);
+  await assert.rejects(async () => { for await (const _ of brain.chat({ messages: [{ role: 'user', content: 'x' }] })); }, /Is the AI tool signed in/);
   const missing = new ClaudeCliBrain({ spawn: () => { const c = fakeClaudeProc([]); c.stdout = Readable.from([]); setImmediate(() => c.emit('error', Object.assign(new Error('x'), { code: 'ENOENT' }))); return c; } });
   await assert.rejects(async () => { for await (const _ of missing.chat({ messages: [{ role: 'user', content: 'x' }] })); }, /not found/);
 });
@@ -128,7 +128,7 @@ test('splitMessages puts earlier turns in the transcript', () => {
   assert.ok(r.prompt.endsWith('c'));
 });
 
-test('Claude key brain: sends the user key to the Messages API and streams SSE text', async () => {
+test('AI brain (own key): sends the user key to the Messages API and streams SSE text', async () => {
   let req;
   const sse = ['data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}}', '', 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"lo"}}', ''].join('\n');
   const fetch = async (url, o) => { req = { url, o }; return { ok: true, body: Readable.from([Buffer.from(sse)]) }; };
@@ -140,7 +140,7 @@ test('Claude key brain: sends the user key to the Messages API and streams SSE t
   assert.equal(req.o.headers['x-api-key'], 'sk-test');
   const failing = new ClaudeKeyBrain({ key: 'sk-test', model: 'm', fetch: async () => ({ ok: false, status: 401, text: async () => 'bad key sk-test' }) });
   await assert.rejects(async () => { for await (const _ of failing.chat({ messages: [{ role: 'user', content: 'x' }] })); }, (e) => /401/.test(e.message) && !e.message.includes('sk-test'));
-  await assert.rejects(async () => { for await (const _ of new ClaudeKeyBrain({ key: '', model: 'm' }).chat({ messages: [] })); }, /No Claude key/);
+  await assert.rejects(async () => { for await (const _ of new ClaudeKeyBrain({ key: '', model: 'm' }).chat({ messages: [] })); }, /No AI key/);
 });
 
 test('makeBrain: local unless Claude is both enabled and selected', () => {
@@ -193,7 +193,7 @@ test('PC Manager link: reads Game Mode through the discovery file; absent means 
   srv.closeAllConnections?.(); srv.close();
 });
 
-test('Claude CLI brain: huge system text stays off argv; device text is fenced as untrusted and cannot close the fence', async () => {
+test('AI brain (CLI): huge system text stays off argv; device text is fenced as untrusted and cannot close the fence', async () => {
   let args; let proc;
   const brain = new ClaudeCliBrain({ spawn: (_b, a) => { args = a; proc = fakeClaudeProc([JSON.stringify({ type: 'result', is_error: false })]); return proc; } });
   const big = 'persona '.repeat(10000);
@@ -207,7 +207,7 @@ test('Claude CLI brain: huge system text stays off argv; device text is fenced a
   assert.equal(seen[0].untrusted, undefined); assert.equal(seen[1].untrusted, true);
 });
 
-test('Claude CLI brain: one extra strict MCP config and allowed tools can be passed; default stays empty', async () => {
+test('AI brain (CLI): one extra strict MCP config and allowed tools can be passed; default stays empty', async () => {
   let args;
   const mk = (o) => new ClaudeCliBrain({ ...o, spawn: (_b, a) => { args = a; return fakeClaudeProc([JSON.stringify({ type: 'result', is_error: false })]); } });
   for await (const _ of mk({ mcpConfigPath: 'C:/x/hari-mcp.json', allowedTools: ['mcp__hari__open_app'] }).chat({ messages: [{ role: 'user', content: 'hi' }] })); // eslint-disable-line no-unused-vars

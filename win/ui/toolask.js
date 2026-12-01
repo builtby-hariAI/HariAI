@@ -1,5 +1,5 @@
 // Built by Hari - MIT License
-// "Let Claude do this?" confirm card for a changing tool. Nothing changes until the person presses Allow. Closing it, Escape or no answer = no.
+// "Let the AI brain do this?" confirm card for a changing tool. Nothing changes until the person presses Allow. Closing it, Escape or no answer = no.
 import { t } from './t.js';
 import { h } from './core.js';
 

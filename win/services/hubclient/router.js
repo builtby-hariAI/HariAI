@@ -42,7 +42,7 @@ const card = (reason, extra = {}) => {
 // localBrain is shorthand for fallbacks.local. gameMode: () => boolean (PC Manager's Game Mode or the full-screen check).
 // Order after the hub comes from the profile's brain list (primary, fallback): Hari's preset is home -> claude-cli,
 // and 'local' is appended last only when localModelEnabled. A brain the profile does not list is never used.
-// Game Mode holds only the GPU-heavy local model (and PC voice processing); the hub and Claude CLI (cloud) are allowed.
+// Game Mode holds only the GPU-heavy local model (and PC voice processing); the hub and AI brain (cloud) are allowed.
 function createRouter({ profile, hub, localBrain = null, fallbacks = {}, gameMode = () => false } = {}) {
   const getProfile = typeof profile === 'function' ? profile : () => profile;
   const brains = { ...fallbacks, ...(localBrain ? { local: localBrain } : {}) };

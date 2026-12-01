@@ -75,7 +75,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   let dryRun = false;
   let brainServer = null; let brainErr = ''; let hubControl = null;
   const asks = new Map(); // memory facts waiting for the user's yes/no
-  const toolAsks = new Map(); // changing tools Claude asked for, waiting for the user's yes/no
+  const toolAsks = new Map(); // changing tools the AI brain asked for, waiting for the user's yes/no
   const sendAsks = new Map(); // files waiting for the user's yes/no before they go to another device
   // Device sync is created only when the user starts pairing (opt-in). Tests inject syncFactory.
   let syncSvc = null;
@@ -157,7 +157,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     } catch (e) { log(`instant skipped: ${e.message}`); return null; }
   }
 
-  // S15: Claude's tools = this engine's toolbox (same registry, limits, journal and undo) behind a local MCP server. The engine is read lazily.
+  // S15: the AI brain's tools = this engine's toolbox (same registry, limits, journal and undo) behind a local MCP server. The engine is read lazily.
   let claudeTools = null;
   function claudeToolsHandle() {
     return { forRequest: (o) => {
@@ -165,7 +165,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       return claudeTools.forRequest(o);
     } };
   }
-  /** Confirm card for a changing tool Claude wants to use. No answer in time means no. */
+  /** Confirm card for a changing tool the AI brain wants to use. No answer in time means no. */
   function askTool({ tool, args, remote }) {
     const id = 't' + (++askSeq);
     return new Promise((resolve) => {
@@ -441,7 +441,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
             return answer;
           }
           const s = settings.get();
-          // Connected PC (Hari's setup): hub first, then Claude CLI, then local only if enabled. Game Mode holds only the local AI.
+          // Connected PC (Hari's setup): hub first, then AI brain, then local only if enabled. Game Mode holds only the local AI.
           if (profile().role === 'connected' && profileStore.brainOrder()[0] === 'hub') {
             await link.refresh(true);
             const h = getHubClient().ask([...history.slice(-MAX_HISTORY), { role: 'user', content: clean }], { userInitiated: true });

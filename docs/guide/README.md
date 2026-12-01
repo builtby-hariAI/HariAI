@@ -11,7 +11,7 @@ Plain-English help for HariAI. Built by Hari.
 7. [Devices and Tailscale](devices-tailscale.md)
 8. [Phone page on iPhone](phone-page-iphone.md)
 9. [Nearby share](nearby-share.md)
-10. [Claude (optional)](claude-optional.md)
+10. [AI brain (optional)](claude-optional.md)
 11. [Game Mode](game-mode.md)
 12. [Privacy](privacy.md)
 13. [Get help from Claude Code](get-help-claude-code.md)

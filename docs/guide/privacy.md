@@ -7,7 +7,7 @@
 - The AI model.
 
 ## Leaves your device only if you choose
-- Claude questions, if you turn Claude on.
+- AI brain questions, if you turn the AI brain on.
 - A problem report, if you send one.
 
 ## Logs

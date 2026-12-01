@@ -1,7 +1,7 @@
 // Built by Hari - MIT License
 'use strict';
 /**
- * Persona layers (S11). Three layers feed whichever brain is used (Claude first):
+ * Persona layers (S11). Three layers feed whichever brain is used (AI brain first):
  *   1. default  - built-in HariAI persona (tiny text)
  *   2. pack     - optional shareable pack: STYLE AND TONE ONLY, never personal facts
  *   3. profile  - the user's private personality.md (never exported, never in a pack)

@@ -6,11 +6,18 @@
  * window opens the setup wizard. The wizard saves the real profile through the setup host (then reload()). HARIAI_PRESET=hari|friend
  * on first start counts as a chosen setup and is saved. apply('hari'|'friend') saves too. Nothing here touches the network.
  */
+const fs = require('node:fs');
 const path = require('node:path');
 const setup = require('../vendor/hari-app-kit/packages/setup/src');
 
 const FILE = 'setup-profile.json';
 const PRESETS_OK = ['hari', 'friend'];
+const FLAVOR_FILE = path.join(__dirname, '..', 'build-flavor.json');
+
+/** The preset baked into this build, or null (missing/unreadable/unknown value = no flavour). */
+function bakedFlavor(file = FLAVOR_FILE) {
+  try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); return PRESETS_OK.includes(j && j.preset) ? j.preset : null; } catch { return null; }
+}
 
 /** Brain order for this profile: hub first when connected, then claude-cli, then local only if enabled. */
 function brainOrder(p) {
@@ -25,14 +32,14 @@ function brainOrder(p) {
 /** A connected preset needs a hub record; until this PC is paired with the real one it points at a placeholder (hubclient treats it as unpaired). */
 function withHub(p, hub) { if (p.role === 'connected' && !p.hub) p.hub = hub || { id: 'unpaired-hub', tailscaleName: null, lanAddress: null }; return p; }
 
-function createProfileStore({ dataDir, env = process.env }) {
+function createProfileStore({ dataDir, env = process.env, flavorFile }) {
   const file = path.join(dataDir, FILE);
   let profile = null; let source = 'file'; let needs = false;
   const r = setup.loadProfile(file);
   if (r.profile) { profile = r.profile; if (r.migrated) setup.saveProfile(file, profile); }
   else {
     const chosen = PRESETS_OK.includes(String(env.HARIAI_PRESET));
-    const want = chosen ? String(env.HARIAI_PRESET) : 'friend';
+    const want = chosen ? String(env.HARIAI_PRESET) : (bakedFlavor(flavorFile) || 'friend');
     profile = withHub(setup.preset(want, { deviceKind: 'pc' })); source = 'preset:' + want + (r.reason && r.reason !== 'missing' ? ' (' + r.reason + ')' : '');
     if (chosen) { try { setup.saveProfile(file, profile); } catch { /* read-only disk: keep it in memory */ } }
     else needs = true; // nobody has set this PC up yet: the window shows the setup wizard
@@ -58,4 +65,4 @@ function createProfileStore({ dataDir, env = process.env }) {
   };
 }
 
-module.exports = { createProfileStore, brainOrder, FILE };
+module.exports = { createProfileStore, brainOrder, bakedFlavor, FILE };

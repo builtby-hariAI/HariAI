@@ -216,7 +216,7 @@ function createBrainServer(opts) {
   function refusal() {
     if (!appOpen()) return [503, 'app_closed'];
     // Game Mode on this hub holds only requests that would run its LOCAL model (the GPU). A model that sets `local: false`
-    // (Claude-routed) may still be served. Unknown means local.
+    // (AI-brain-routed) may still be served. Unknown means local.
     if (gameMode() && model.local !== false) return [503, 'game_mode'];
     return null;
   }

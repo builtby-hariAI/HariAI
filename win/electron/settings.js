@@ -6,7 +6,7 @@ const path = require('node:path');
 const DEFAULTS = Object.freeze({
   name: '', theme: 'system', showBuiltByHari: true, channel: '', firstRunDone: false,
   aiModelId: '', aiFlavor: 'standard', voice: false, idleMinutes: 10,
-  // Claude is optional and off. mode 'cli' = the user's own logged-in `claude -p`; 'key' = their own API key.
+  // The AI brain is optional and off. mode 'cli' = the user's own logged-in `claude -p`; 'key' = their own API key.
   claudeEnabled: false, claudeMode: 'cli', claudeModel: 'default', brain: 'local',
   // Home brain (a paired phone asks this PC), LAN mode, global push-to-talk hotkey, soft sound cues (one mute switch).
   homeBrain: false, lanMode: false, hotkey: 'Control+Space', talkMode: 'hold', soundCues: true,
@@ -38,7 +38,7 @@ function normalize(s = {}) {
   o.hotkey = HOTKEY.test(String(o.hotkey)) ? String(o.hotkey) : DEFAULTS.hotkey;
   o.talkMode = o.talkMode === 'tap' ? 'tap' : 'hold';   // hold the key to talk (default) or tap once to start and again to stop
   o.claudeEnabled = o.claudeEnabled === true;
-  if (!o.claudeEnabled && o.brain === 'claude') o.brain = 'local'; // Claude off means local only
+  if (!o.claudeEnabled && o.brain === 'claude') o.brain = 'local'; // AI brain off means local only
   o.name = String(o.name || '').slice(0, 40);
   o.assistantName = String(o.assistantName || '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 30) || DEFAULTS.assistantName;
   o.roast = o.roast !== false;
@@ -68,7 +68,7 @@ class SettingsStore {
   }
 }
 
-/** Claude API key, encrypted with the OS (Electron safeStorage). Never in settings.json, never logged. */
+/** AI API key, encrypted with the OS (Electron safeStorage). Never in settings.json, never logged. */
 class KeyVault {
   /** @param {string} file @param {{encrypt:(s:string)=>Buffer, decrypt:(b:Buffer)=>string, available:()=>boolean}} crypt */
   constructor(file, crypt) { this.file = file; this.crypt = crypt; }

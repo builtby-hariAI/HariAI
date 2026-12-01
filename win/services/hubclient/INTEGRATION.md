@@ -17,7 +17,7 @@ Client a PC uses when its setup profile says `role: "connected"` (device-roles: 
 ## Rules kept
 - Loopback in tests only; no Ollama (mock models); no push; nothing starts by itself (no timers, no polling, `ask` throws unless `userInitiated === true`).
 - Hub first. Hub offline, busy, not serving or failing before the first word: the PC's own brain only if enabled and Game Mode allows it, else the "Mac is offline" card. A stream that breaks after words is not replayed anywhere (`interrupted` with the partial text).
-- Game Mode on this PC (decided by the lead): `pause` and `light` hold only the PC's LOCAL AI (and voice processing on the PC). Hub chat and Claude CLI (cloud) stay allowed, since they do not use this GPU. Local AI is blocked unless `gameMode.behavior` is `ignore`.
+- Game Mode on this PC (decided by the lead): `pause` and `light` hold only the PC's LOCAL AI (and voice processing on the PC). Hub chat and the AI brain (cloud) stay allowed, since they do not use this GPU. Local AI is blocked unless `gameMode.behavior` is `ignore`.
 - Fallback order comes from the profile's brain list: hub first, then `brain.primary`/`brain.fallback` (Hari's preset: home -> `claude-cli`), then `local` only if `localModelEnabled`. A brain the profile does not list is never used (tested). `claude-cli` reuses `electron/brains.js` ClaudeCliBrain (logged-in `claude -p`, `shell:false`, empty app-data cwd via `ensureEmptyCwd`, no API key); wrap it with `claudeFallback(brain, {timeoutMs})` from `claude-fallback.js` and pass it as `claudeBrain`. `own-key` is not offered by this router.
 - Discovery refuses a hub whose whois node id or login differs from the record made at pairing (`identity_mismatch`), and one it cannot verify.
 

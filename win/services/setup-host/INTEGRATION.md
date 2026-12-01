@@ -37,7 +37,7 @@ IPC: expose `view, next, back, scan, chooseRole, chooseSimple, chooseHari, setTr
 - **Mac mini is Hari's hub.** "Hari's setup" makes this PC a connected device, picks the one main device found, and still requires the 6-digit check.
 - **Friends: this PC does everything.** The role screen's simple choice uses the kit's `friend` preset (this PC is the main device, local model, nothing shared). The model is the model manager's Standard recommendation.
 - **Game Mode pause/light holds only the local AI.** The vendored engine pauses the whole assistant on `pause`; `decideForHost` runs it as `light` (blocks only the local model) and reports the real setting. Claude CLI, own key and the hub brain keep working.
-- **Brain order comes from the profile**: hub, then Claude CLI, local only if enabled. The kit profile has a primary and one fallback, so "hub, CLI, local" as three steps is not expressible yet; the screens offer main + back-up.
+- **Brain order comes from the profile**: hub, then the AI brain, local only if enabled. The kit profile has a primary and one fallback, so "hub, CLI, local" as three steps is not expressible yet; the screens offer main + back-up.
 - **Personality sync is a separate opt-in** in every path (switch on the sync screen and the review screen). Presets never turn it on; the host forces it off unless the switch was used, and never for a standalone device.
 
 ## Known gaps (kit side, then drop the matching host code)

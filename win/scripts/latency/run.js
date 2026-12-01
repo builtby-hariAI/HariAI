@@ -4,7 +4,7 @@
 // Latency harness: `npm run latency` runs N scripted turns on fake engines and prints p50/p95 per stage.
 //   --turns N          turns per brain (default 20)
 //   --out FILE         JSONL of per-turn marks (default <tmp>/hariai-latency.jsonl); durations only
-//   --brain claude-cli OPT-IN real Claude Code CLI as the brain (STT/TTS stay fake). Off by default; never used in tests.
+//   --brain claude-cli OPT-IN real AI CLI as the brain (STT/TTS stay fake). Off by default; never used in tests.
 //   --claude-bin PATH  claude executable (default "claude")
 //   --real-delays      fake delays at typical real-world values instead of tiny ones
 const fs = require('node:fs');
@@ -58,11 +58,11 @@ async function main(argv) {
   if (arg('--brain') === 'claude-cli') {
     const cwd = path.join(work, 'claude-cwd'); fs.mkdirSync(cwd);
     profiles.push({ id: 'claude-cli', real: { bin: arg('--claude-bin', 'claude'), cwd } });
-  } else profiles.push({ id: 'claude-cli' });   // fake brain with claude-like delay, so the budget row still prints
+  } else profiles.push({ id: 'claude-cli' });   // fake brain with cloud-like delay, so the budget row still prints
   for (const pr of profiles) {
     const { recs, overhead } = await runBrain({ profile: pr.id, turns, clip, timer, realDelays, real: pr.real });
     const s = summarize(recs);
-    console.log(`\n== ${pr.id} (${pr.real ? 'REAL claude CLI' : 'fake engines'}, ${recs.length} turns) ==`);
+    console.log(`\n== ${pr.id} (${pr.real ? 'REAL AI CLI' : 'fake engines'}, ${recs.length} turns) ==`);
     console.log('stage'.padEnd(26) + 'p50 ms'.padStart(9) + 'p95 ms'.padStart(9) + 'budget'.padStart(9));
     for (const st of STAGES) {
       const v = s[st.name]; if (!v) continue;

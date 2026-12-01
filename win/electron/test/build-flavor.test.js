@@ -1,0 +1,50 @@
+// Built by Hari - MIT License
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createProfileStore, bakedFlavor } = require('../setupprofile');
+
+function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-flavor-')); }
+function flavor(dir, v) { const f = path.join(dir, 'build-flavor.json'); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); return f; }
+
+test('the shipped build-flavor.json is the public (friend) default', () => {
+  assert.equal(bakedFlavor(), 'friend');
+});
+
+test('baked flavour sets the first-run preset; wizard still shows (needsSetup)', () => {
+  const d = tmp();
+  const s = createProfileStore({ dataDir: d, env: {}, flavorFile: flavor(d, { preset: 'hari' }) });
+  assert.equal(s.source(), 'preset:hari');
+  assert.equal(s.get().brain.primary, 'claude-cli');
+  assert.equal(s.needsSetup(), true);
+  assert.equal(fs.existsSync(s.file), false);
+});
+
+test('HARIAI_PRESET beats the baked flavour; a saved profile beats both', () => {
+  const d = tmp();
+  const s = createProfileStore({ dataDir: d, env: { HARIAI_PRESET: 'friend' }, flavorFile: flavor(d, { preset: 'hari' }) });
+  assert.equal(s.source(), 'preset:friend');
+  const again = createProfileStore({ dataDir: d, env: {}, flavorFile: flavor(d, { preset: 'hari' }) });
+  assert.equal(again.source(), 'file');
+  assert.equal(again.get().brain.primary, s.get().brain.primary);
+});
+
+test('missing, broken or unknown flavour falls back to friend', () => {
+  for (const v of [null, '{nope', { preset: 'admin' }, {}]) {
+    const d = tmp();
+    const f = v === null ? path.join(d, 'none.json') : flavor(d, v);
+    assert.equal(bakedFlavor(f), null);
+    assert.equal(createProfileStore({ dataDir: d, env: {}, flavorFile: f }).source(), 'preset:friend');
+  }
+});
+
+test('the wizard can change the preset after a flavoured first run', () => {
+  const d = tmp();
+  const s = createProfileStore({ dataDir: d, env: {}, flavorFile: flavor(d, { preset: 'friend' }) });
+  s.apply('hari');
+  assert.equal(s.source(), 'preset:hari');
+  assert.equal(s.needsSetup(), false);
+});

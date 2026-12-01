@@ -1,5 +1,5 @@
 // Built by Hari - MIT License
-// HariAI's AI plugin for the kit's first run + Settings: the AI tab (model, idle time, voice) and the optional Claude section.
+// HariAI's AI plugin for the kit's first run + Settings: the AI tab (model, idle time, voice) and the optional AI brain section.
 import { t } from './t.js';
 import { mountDevices } from './devices.js';
 import { mountPersona } from './persona.js';
@@ -72,7 +72,7 @@ export function createAiPlugin({ api, openWizard, openNearby, openSetup }) {
       pane.append(h('label', { class: 'hu-field' }, h('span', {}, t('voice.talkmode')), tm), h('p', { class: 'hu-hint' }, t('voice.talkmode.hint')));
       pane.append(toggle(t('voice.cues'), S.soundCues !== false, (v) => save({ soundCues: v }), t('voice.cues.hint')));
 
-      // Claude (optional, off)
+      // AI brain (optional, off)
       const box = h('div');
       const draw = async () => {
         box.textContent = '';

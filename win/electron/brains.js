@@ -26,7 +26,7 @@ function splitMessages(messages) {
 }
 
 /**
- * Claude through the user's own logged-in Claude Code CLI (`claude -p`): their subscription, never an API key.
+ * The AI brain through the user's own logged-in AI CLI (`claude -p`): their subscription, never an API key.
  * Text only unless `tools` is given (S15: HariAI's own tools through a local MCP server, with confirm and undo). Same brain interface as OllamaBrain.
  */
 class ClaudeCliBrain {
@@ -65,7 +65,7 @@ class ClaudeCliBrain {
       if (!line.trim()) return;
       let j; try { j = JSON.parse(line); } catch { return; }
       if (j.type === 'stream_event' && j.event && j.event.type === 'content_block_delta' && j.event.delta && j.event.delta.type === 'text_delta') yield { type: 'token', text: j.event.delta.text };
-      else if (j.type === 'result' && j.is_error) failed = new Error(String(j.result || 'Claude returned an error').slice(0, 300));
+      else if (j.type === 'result' && j.is_error) failed = new Error(String(j.result || 'The AI tool returned an error').slice(0, 300));
     };
     child.stdout.setEncoding('utf8');
     for await (const chunk of child.stdout) {
@@ -76,18 +76,18 @@ class ClaudeCliBrain {
     yield* parse(buf);
     const code = await exited;
     if (signal && signal.aborted) return;
-    if (failed && failed.code === 'ENOENT') throw new Error('The Claude Code command (claude) was not found. Install it and sign in, or use your own key.');
+    if (failed && failed.code === 'ENOENT') throw new Error('The AI tool command (claude) was not found. Install it and sign in, or use your own key.');
     if (failed) throw failed;
-    if (code !== 0) throw new Error(`Claude exited with code ${code}. ${errText.trim().slice(0, 200)} Is Claude Code signed in?`);
+    if (code !== 0) throw new Error(`The AI tool exited with code ${code}. ${errText.trim().slice(0, 200)} Is the AI tool signed in?`);
     yield { type: 'done' };
   }
 }
 
-/** Claude through the user's own API key (Anthropic Messages, streaming). Text only. */
+/** The AI brain through the user's own API key (Anthropic Messages, streaming). Text only. */
 class ClaudeKeyBrain {
   constructor({ key, model, fetch = globalThis.fetch, base = 'https://api.anthropic.com' }) { this.name = 'cloud'; this.key = key; this.model = model; this.fetch = fetch; this.base = base; }
   async *chat({ messages, signal }) {
-    if (!this.key) throw new Error('No Claude key saved. Add it in Settings > Claude.');
+    if (!this.key) throw new Error('No AI key saved. Add it in Settings > AI brain.');
     const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
     const msgs = messages.filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => ({ role: m.role, content: String(m.content || '') })).filter((m) => m.content);
     const res = await this.fetch(`${this.base}/v1/messages`, {
@@ -95,14 +95,14 @@ class ClaudeKeyBrain {
       headers: { 'content-type': 'application/json', 'x-api-key': this.key, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: this.model, max_tokens: 2048, stream: true, system, messages: msgs }),
     });
-    if (!res.ok) throw new Error(`Claude error ${res.status}: ${(await res.text()).slice(0, 200).split(this.key).join('***')}`);
+    if (!res.ok) throw new Error(`AI error ${res.status}: ${(await res.text()).slice(0, 200).split(this.key).join('***')}`);
     const dec = new TextDecoder();
     let buf = '';
     const parse = function* (line) {
       if (!line.startsWith('data:')) return;
       let j; try { j = JSON.parse(line.slice(5)); } catch { return; }
       if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta') yield { type: 'token', text: j.delta.text };
-      else if (j.type === 'error') throw new Error(String((j.error && j.error.message) || 'Claude error'));
+      else if (j.type === 'error') throw new Error(String((j.error && j.error.message) || 'AI error'));
     };
     for await (const chunk of res.body) {
       buf += dec.decode(chunk, { stream: true });
@@ -123,7 +123,7 @@ function ensureEmptyCwd(dir) {
   return dir;
 }
 
-/** Pick the brain for the current settings. Claude only when the user turned it on. */
+/** Pick the brain for the current settings. The AI brain only when the user turned it on. */
 function makeBrain(settings, { ollamaHost, fetch, spawn, key, claudeCwd, claudeTools } = {}) {
   if (settings.brain === 'claude' && settings.claudeEnabled) {
     if (settings.claudeMode === 'key') return new ClaudeKeyBrain({ key, model: settings.claudeModel === 'default' ? KEY_DEFAULT_MODEL : settings.claudeModel, fetch });

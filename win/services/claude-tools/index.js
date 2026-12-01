@@ -1,7 +1,7 @@
 // Built by Hari - MIT License
 'use strict';
 /**
- * S15: HariAI's tools for the Claude brain. See docs/claude-tools.md.
+ * S15: HariAI's tools for the AI brain. See docs/claude-tools.md.
  *   const tools = createClaudeTools({ toolbox, confirm, dir });          // once per engine
  *   const run = await tools.forRequest({ origin: 'local' | 'remote' });  // per chat request -> { args, env?, cleanup }
  */
@@ -14,7 +14,7 @@ const { createBroker } = require('./broker');
 const SERVER = 'hariai';
 const STDIO = path.join(__dirname, 'stdio.js');
 
-/** Claude's name for one of our tools. */
+/** The CLI's name for one of our tools. */
 const claudeToolName = (n) => `mcp__${SERVER}__${n}`;
 
 /**

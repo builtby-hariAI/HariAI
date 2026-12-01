@@ -1,7 +1,7 @@
 // Built by Hari - MIT License
 'use strict';
 /**
- * The gate between Claude and HariAI's toolbox (S15). Claude never gets anything the toolbox does not already have.
+ * The gate between the AI brain and HariAI's toolbox (S15). The AI brain never gets anything the toolbox does not already have.
  * Read-only tools run straight away. Every changing tool asks the user first (the app's confirm card); no answer in time = no.
  * Text that came from another device (origin 'remote') can only use read-only tools, unless the user says yes on this PC.
  * The toolbox keeps doing its own checks: schema, size limits, rate cap, Game Mode, journal and undo.
@@ -33,7 +33,7 @@ function createGate({ toolbox, confirm, confirmMs = 60000, maxAsks = 5 }) {
   }
 
   return {
-    /** What Claude may see: the same names, descriptions and schemas as the local AI. */
+    /** What the AI brain may see: the same names, descriptions and schemas as the local AI. */
     list: () => { const a = ann(); return defs().map((d) => ({ ...d, readOnly: !!(a[d.name] && a[d.name].readOnly) })); },
     /** A per-request handle: one origin, one ask budget. */
     session(origin = 'local') {
