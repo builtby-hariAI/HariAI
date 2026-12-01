@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mac history</title>
+<script>
+document.documentElement.dataset.theme = localStorage.hariTheme==="dark"?"dark":"light";
+</script>
+<link rel="stylesheet" href="signature.css">
+<link rel="stylesheet" href="signature-mini.css">
+<script>if(/[?&]mini=1/.test(location.search))document.documentElement.classList.add("mini")</script>
+<style>
+html,body{overflow:hidden}
+.page{height:100%;min-height:0}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--gap);flex:none}
+.tools{display:flex;align-items:center;gap:8px}
+.chips{display:flex;gap:6px}
+.chip{font:600 12px/1 var(--font);color:var(--mu);background:transparent;border:1px solid var(--bd);
+  border-radius:var(--br);padding:7px 12px;cursor:pointer;font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"]{background:var(--a);border-color:var(--a);color:var(--on);
+  box-shadow:0 0 var(--glow) color-mix(in srgb,var(--a) 45%,transparent)}
+.pill{color:var(--tx);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.warn{color:var(--a2);background:color-mix(in srgb,var(--a2) 16%,transparent)}
+.charts{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:var(--gap)}
+.charts .card{min-height:0;gap:6px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex:none}
+.cur{display:flex;align-items:baseline;gap:14px;white-space:nowrap}
+.cur .num small{font-size:12px;font-weight:600;color:var(--mu);margin-left:2px}
+.cur .num.b{color:var(--a2)}
+.stats{display:flex;gap:14px;color:var(--mu);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats b{color:var(--tx);font-weight:600;margin-left:4px}
+.stats.two{display:grid;grid-template-columns:auto auto;gap:0 14px;justify-items:end;line-height:1.35}
+[hidden]{display:none!important}
+.key{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--a);margin-right:5px}
+.key.b{background:var(--a2)}
+.sheet{position:relative;flex:1;min-height:0;border:1px solid var(--bd);border-radius:var(--br);overflow:hidden;
+  background-color:color-mix(in srgb,var(--sf2) 35%,transparent)}
+.sheet svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ln.b{stroke:var(--a2);stroke-width:1.8;filter:drop-shadow(0 0 var(--glow) color-mix(in srgb,var(--a2) 70%,transparent))}
+.dot{filter:drop-shadow(0 0 var(--glow) var(--a))}
+.dot.b{fill:var(--a2);filter:drop-shadow(0 0 var(--glow) var(--a2))}
+.pt{fill:var(--a)} .pt.b{fill:var(--a2)}
+.ax{position:absolute;left:6px;font-size:10px;line-height:1;color:var(--mu);font-variant-numeric:tabular-nums;
+  background:color-mix(in srgb,var(--sf) 75%,transparent);padding:2px 4px;border-radius:4px;pointer-events:none}
+.ax.hi{top:5px} .ax.lo{bottom:5px}
+.empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;
+  color:var(--mu);font-size:13px;padding:0 20px}
+.sheet.is-empty .empty{display:flex}
+.sheet.is-empty .ax{display:none}
+.xr{display:flex;justify-content:space-between;color:var(--mu);font-size:10px;line-height:1;flex:none;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="head">
+    <div>
+      <h1 class="ttl">Mac history</h1>
+      <p class="sub" id="sub">Sampled every 5 s while this page is open</p>
+    </div>
+    <div class="tools">
+      <span class="pill" id="power" hidden></span>
+      <span class="pill" id="status">Loading</span>
+      <div class="chips" role="group" aria-label="Time window">
+        <button class="chip" type="button" data-win="600">10 min</button>
+        <button class="chip" type="button" data-win="3600">1 h</button>
+        <button class="chip" type="button" data-win="86400">24 h</button>
+      </div>
+    </div>
+  </div>
+  <div class="charts" id="charts"></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- history store (pure functions, no DOM) ---------- */
+/*HISTORY-CORE-START*/
+var KEY="hariHistoryV1";
+var RAW_S=3600;        // keep full 5 s detail for the last hour
+var MAX_S=86400;       // keep at most 24 h
+var BUCKET_S=60;       // older points are averaged into 1 min buckets
+var MAX_CHARS=1000000; // about 1 MB of localStorage
+var NF=6;              // sample = [tSec, cpu%, tempC, ram%, downBps, upBps]
+
+function r1(v){return Math.round(v*10)/10;}
+function num(v){return typeof v==="number"&&isFinite(v)?v:null;}
+
+function clean(list){
+  var out=[];
+  if(!Array.isArray(list))return out;
+  for(var i=0;i<list.length;i++){
+    var s=list[i];
+    if(!Array.isArray(s)||typeof s[0]!=="number"||!isFinite(s[0]))continue;
+    var row=[Math.round(s[0])];
+    for(var k=1;k<NF;k++)row.push(num(s[k]));
+    out.push(row);
+  }
+  out.sort(function(a,b){return a[0]-b[0];});
+  return out;
+}
+
+// Average samples into fixed time buckets. Running it again on its own output changes nothing.
+function bucketize(list,size){
+  var out=[],cur=null,sum,cnt;
+  function flush(){
+    if(cur===null)return;
+    var row=[cur*size+Math.floor(size/2)];
+    for(var k=1;k<NF;k++){
+      if(!cnt[k])row.push(null);
+      else{var a=sum[k]/cnt[k];row.push(k>=4?Math.round(a):r1(a));}
+    }
+    out.push(row);
+  }
+  for(var i=0;i<list.length;i++){
+    var s=list[i],b=Math.floor(s[0]/size);
+    if(b!==cur){flush();cur=b;sum=[0,0,0,0,0,0];cnt=[0,0,0,0,0,0];}
+    for(var k=1;k<NF;k++)if(s[k]!==null&&s[k]!==undefined){sum[k]+=s[k];cnt[k]++;}
+  }
+  flush();
+  return out;
+}
+
+// Drop anything older than 24 h, keep the last hour raw, average the rest into buckets.
+function compact(list,now,size){
+  size=size||BUCKET_S;
+  var old=[],recent=[];
+  for(var i=0;i<list.length;i++){
+    var t=list[i][0];
+    if(t<now-MAX_S||t>now+120)continue;
+    if(t<now-RAW_S)old.push(list[i]);else recent.push(list[i]);
+  }
+  return bucketize(old,size).concat(recent);
+}
+
+function encode(list){return JSON.stringify({v:1,s:list});}
+
+// Compact, then coarsen further until the saved text fits under the size cap.
+function fit(list,now,maxChars){
+  maxChars=maxChars||MAX_CHARS;
+  var out=compact(list,now,BUCKET_S),size=BUCKET_S;
+  while(encode(out).length>maxChars&&size<3600){size*=2;out=compact(out,now,size);}
+  size=10;
+  while(encode(out).length>maxChars&&size<=3600){out=bucketize(out,size);size*=2;}
+  while(encode(out).length>maxChars&&out.length>1)out=out.slice(Math.ceil(out.length/10));
+  return out;
+}
+
+function decode(text){
+  try{var o=JSON.parse(text);return clean(o&&o.s);}catch(e){return [];}
+}
+
+function windowStats(list,k,t0){
+  var mn=Infinity,mx=-Infinity,sum=0,n=0,last=null;
+  for(var i=0;i<list.length;i++){
+    var s=list[i],v=s[k];
+    if(s[0]<t0||v===null)continue;
+    if(v<mn)mn=v;if(v>mx)mx=v;sum+=v;n++;last=v;
+  }
+  return n?{min:mn,max:mx,avg:sum/n,n:n,last:last}:null;
+}
+/*HISTORY-CORE-END*/
+
+/* ---------- storage ---------- */
+var mem=[];
+function load(){
+  try{var t=localStorage.getItem(KEY);if(t)return decode(t);}catch(e){}
+  return mem;
+}
+function save(list){
+  mem=list;
+  var text=encode(list);
+  try{localStorage.setItem(KEY,text);}
+  catch(e){
+    // Storage full or blocked: retry once at half the size, then carry on in memory.
+    try{mem=fit(list,nowS(),Math.floor(text.length/2));localStorage.setItem(KEY,encode(mem));}catch(e2){}
+  }
+  return text.length;
+}
+function nowS(){return Math.round(Date.now()/1000);}
+
+/* ---------- formatting ---------- */
+function fmtPct(v){return v===null||v===undefined?"–":(v>=99.95?"100":v.toFixed(1));}
+function fmtInt(v){return v===null||v===undefined?"–":String(Math.round(v));}
+function fmtTemp(v){return v===null||v===undefined?"–":v.toFixed(1);}
+function fmtRate(v){
+  if(v===null||v===undefined)return ["–",""];
+  if(v>=1048576)return [(v/1048576).toFixed(v>=10485760?0:1),"MB/s"];
+  if(v>=1024)return [(v/1024).toFixed(v>=102400?0:1),"KB/s"];
+  return [String(Math.round(v)),"B/s"];
+}
+function rateText(v){var r=fmtRate(v);return r[1]?r[0]+" "+r[1]:r[0];}
+
+/* ---------- charts ---------- */
+var SVGNS="http://www.w3.org/2000/svg";
+var CHARTS=[
+  {id:"cpu", title:"CPU load", unit:"%",  series:[1], fmt:fmtPct, range:function(){return [0,100];}, ax:function(v){return Math.round(v)+"%";}},
+  {id:"temp",title:"CPU temperature", unit:"°C", series:[2], fmt:fmtTemp,
+    range:function(mn,mx){var lo=Math.floor(mn-3),hi=Math.ceil(mx+3);if(hi-lo<10){var m=(hi+lo)/2;lo=Math.floor(m-5);hi=lo+10;}return [lo,hi];},
+    ax:function(v){return Math.round(v)+"°C";}},
+  {id:"ram", title:"Memory", unit:"%", series:[3], fmt:fmtInt, range:function(){return [0,100];}, ax:function(v){return Math.round(v)+"%";}},
+  {id:"net", title:"Network", unit:"", series:[4,5], names:["Down","Up"], rate:true,
+    range:function(mn,mx){return [0,Math.max(1024,mx*1.15)];}, ax:rateText}
+];
+var win=600;
+try{var w=+sessionStorage.getItem("hariHistoryWin");if(w===600||w===3600||w===86400)win=w;}catch(e){}
+
+function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
+function svg(tag,attrs){var n=document.createElementNS(SVGNS,tag);for(var k in attrs)n.setAttribute(k,attrs[k]);return n;}
+
+function build(){
+  var host=document.getElementById("charts");
+  CHARTS.forEach(function(c){
+    var card=el("div","card");
+    var top=el("div","top");
+    var left=el("div");
+    left.appendChild(el("div","lab",c.title));
+    var cur=el("div","cur");
+    c.curEls=c.series.map(function(k,i){
+      var n=el("div","num"+(i?" b":""));
+      var val=el("span","", "–"),u=el("small","",c.unit);
+      if(c.names){var key=el("span","key"+(i?" b":""));n.appendChild(key);}
+      n.appendChild(val);n.appendChild(u);cur.appendChild(n);
+      return {val:val,unit:u};
+    });
+    left.appendChild(cur);top.appendChild(left);
+    var stats=el("div","stats"+(c.names?" two":""));
+    c.statEls=[];
+    var labels=c.names?["Avg down","Max down","Avg up","Max up"]:["Min","Avg","Max"];
+    labels.forEach(function(l){
+      var s=el("span","",l),b=el("b","","–");s.appendChild(b);stats.appendChild(s);c.statEls.push(b);
+    });
+    top.appendChild(stats);card.appendChild(top);
+    var sheet=el("div","sheet is-empty");
+    c.sheet=sheet;
+    c.svg=svg("svg",{"aria-hidden":"true"});
+    sheet.appendChild(c.svg);
+    c.hi=el("span","ax hi","");c.lo=el("span","ax lo","");
+    sheet.appendChild(c.hi);sheet.appendChild(c.lo);
+    sheet.appendChild(el("div","empty","Collecting… keep this page open for a few minutes"));
+    card.appendChild(sheet);
+    var xr=el("div","xr");
+    c.x0=el("span","","");c.x1=el("span","","now");
+    xr.appendChild(c.x0);xr.appendChild(c.x1);card.appendChild(xr);
+    host.appendChild(card);
+  });
+}
+
+function winLabel(){return win===600?"10 min ago":win===3600?"1 h ago":"24 h ago";}
+
+function drawChart(c,list,now){
+  var t0=now-win;
+  var pts=[];
+  for(var i=0;i<list.length;i++)if(list[i][0]>=t0)pts.push(list[i]);
+  var st=c.series.map(function(k){return windowStats(pts,k,t0);});
+
+  // current value and min / avg / max
+  var latest=list.length?list[list.length-1]:null;
+  var fresh=latest&&now-latest[0]<=30;
+  c.series.forEach(function(k,i){
+    var v=fresh?latest[k]:null;
+    if(c.rate){var r=fmtRate(v);c.curEls[i].val.textContent=r[0];c.curEls[i].unit.textContent=r[1];}
+    else c.curEls[i].val.textContent=c.fmt(v);
+  });
+  if(c.rate){
+    c.statEls[0].textContent=st[0]?rateText(st[0].avg):"–";
+    c.statEls[1].textContent=st[0]?rateText(st[0].max):"–";
+    c.statEls[2].textContent=st[1]?rateText(st[1].avg):"–";
+    c.statEls[3].textContent=st[1]?rateText(st[1].max):"–";
+  }else{
+    var u=c.unit==="%"?"%":"°";
+    c.statEls[0].textContent=st[0]?c.fmt(st[0].min)+u:"–";
+    c.statEls[1].textContent=st[0]?c.fmt(st[0].avg)+u:"–";
+    c.statEls[2].textContent=st[0]?c.fmt(st[0].max)+u:"–";
+  }
+  c.x0.textContent=winLabel();
+
+  var total=0;st.forEach(function(s){if(s)total=Math.max(total,s.n);});
+  while(c.svg.firstChild)c.svg.removeChild(c.svg.firstChild);
+  c.sheet.classList.toggle("is-empty",total<2);
+  if(total<2)return;
+
+  var W=c.sheet.clientWidth,H=c.sheet.clientHeight;
+  if(W<10||H<10)return;
+  c.svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  var mn=Infinity,mx=-Infinity;
+  st.forEach(function(s){if(s){mn=Math.min(mn,s.min);mx=Math.max(mx,s.max);}});
+  var rg=c.range(mn,mx),lo=rg[0],hi=rg[1];
+  c.hi.textContent=c.ax(hi);c.lo.textContent=c.ax(lo);
+  var padT=8,padB=6,padR=9;
+  function X(t){return Math.max(0,(t-t0)/win*(W-padR));}
+  function Y(v){return padT+(1-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo))*(H-padT-padB);}
+  var gap=Math.max(120,win/20); // a longer silence than this breaks the line
+
+  var defs=svg("defs",{});
+  var gid="g-"+c.id;
+  var grad=svg("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"});
+  var s1=svg("stop",{offset:"0"}),s2=svg("stop",{offset:"1"});
+  s1.style.stopColor="var(--a)";s1.style.stopOpacity="0.32";
+  s2.style.stopColor="var(--a)";s2.style.stopOpacity="0";
+  grad.appendChild(s1);grad.appendChild(s2);defs.appendChild(grad);c.svg.appendChild(defs);
+
+  // draw the second series first so the accent line sits on top
+  for(var si=c.series.length-1;si>=0;si--){
+    var k=c.series[si],segs=[],seg=null,prev=null;
+    for(var j=0;j<pts.length;j++){
+      var p=pts[j];if(p[k]===null)continue;
+      if(prev===null||p[0]-prev>gap){seg=[];segs.push(seg);}
+      seg.push([X(p[0]),Y(p[k])]);prev=p[0];
+    }
+    var b=si?" b":"";
+    segs.forEach(function(sg){
+      if(sg.length<2){c.svg.appendChild(svg("circle",{"class":"pt"+b,cx:sg[0][0].toFixed(1),cy:sg[0][1].toFixed(1),r:"1.6"}));return;}
+      var d="M"+sg.map(function(q){return q[0].toFixed(1)+" "+q[1].toFixed(1);}).join("L");
+      if(si===0)c.svg.appendChild(svg("path",{d:d+"L"+sg[sg.length-1][0].toFixed(1)+" "+H+"L"+sg[0][0].toFixed(1)+" "+H+"Z",fill:"url(#"+gid+")",stroke:"none"}));
+      c.svg.appendChild(svg("path",{"class":"ln"+b,d:d}));
+    });
+    if(segs.length){
+      var ls=segs[segs.length-1],lp=ls[ls.length-1];
+      c.svg.appendChild(svg("circle",{"class":"dot"+b,cx:lp[0].toFixed(1),cy:lp[1].toFixed(1),r:si?"3.5":"4.5"}));
+    }
+  }
+}
+
+var hist=[];
+function render(){
+  var now=nowS();
+  CHARTS.forEach(function(c){try{drawChart(c,hist,now);}catch(e){}});
+  var n=hist.length,sub=document.getElementById("sub");
+  if(n){
+    var span=now-hist[0][0];
+    var age=span>=5400?(span/3600).toFixed(1)+" h":span>=90?Math.round(span/60)+" min":span+" s";
+    sub.textContent="Sampled every 5 s while this page is open · "+n+" points saved over "+age;
+  }else sub.textContent="Sampled every 5 s while this page is open";
+}
+
+function setWin(w){
+  win=w;
+  try{sessionStorage.setItem("hariHistoryWin",String(w));}catch(e){}
+  var chips=document.querySelectorAll(".chip");
+  for(var i=0;i<chips.length;i++)chips[i].setAttribute("aria-pressed",String(+chips[i].dataset.win===win));
+  render();
+}
+
+function setStatus(text,warn){
+  var s=document.getElementById("status");
+  s.textContent=text;s.classList.toggle("warn",!!warn);
+}
+
+/* ---------- sampling ---------- */
+var busy=false;
+function sample(){
+  if(busy)return;busy=true;
+  fetch("../api/mac",{cache:"no-store"}).then(function(r){
+    if(!r.ok)throw new Error("http "+r.status);
+    return r.json();
+  }).then(function(j){
+    if(!j||!j.ok||!j.data)throw new Error("no data");
+    var d=j.data,cpu=d.cpu||{},ram=d.ram||{},net=d.network||{},pw=d.power||{};
+    var row=[nowS(),num(cpu.load),num(cpu.packageTemp),num(ram.loadPct),num(net.downBps),num(net.upBps)];
+    var list=load();                       // re-read so a second open copy does not get overwritten
+    var last=list.length?list[list.length-1][0]:0;
+    if(row[0]-last>=4)list.push(row);
+    hist=fit(list,row[0]);
+    save(hist);
+    var p=document.getElementById("power"),w=num(pw.systemW);
+    if(w===null)p.hidden=true;else{p.hidden=false;p.textContent=w.toFixed(1)+" W";}
+    setStatus("Live",false);
+    render();
+  }).catch(function(){
+    setStatus(hist.length?"Offline · showing saved history":"Offline",true);
+    render();
+  }).then(function(){busy=false;});
+}
+
+/* ---------- start ---------- */
+build();
+hist=fit(load(),nowS());
+setWin(win);                               // instant first paint from saved history
+setStatus(hist.length?"Saved history":"Starting",false);
+var chips=document.querySelectorAll(".chip");
+for(var i=0;i<chips.length;i++)chips[i].addEventListener("click",function(){setWin(+this.dataset.win);});
+window.addEventListener("storage",function(e){
+  if(e.key==="hariTheme"||e.key===null)
+    document.documentElement.dataset.theme=localStorage.hariTheme==="dark"?"dark":"light";
+  if(e.key===KEY){hist=load();render();}
+});
+window.addEventListener("resize",render);
+sample();
+setInterval(sample,5000);
+})();
+</script>
+</body>
+</html>

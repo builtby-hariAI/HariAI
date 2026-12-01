@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Build tracker</title>
+<link rel="stylesheet" href="signature.css">
+<link rel="stylesheet" href="signature-mini.css">
+<script>if(/[?&]mini=1/.test(location.search))document.documentElement.classList.add("mini")</script>
+<style>
+  html,body{overflow:hidden}
+  .page{height:100%;min-height:0}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+  .stat{font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+  .strip .card{padding:10px var(--pad)}
+  .num small{font-size:12px;font-weight:500;color:var(--mu);margin-left:6px}
+  .split{display:flex;align-items:baseline;gap:14px}
+  .ratio{height:6px;border-radius:999px;background:var(--sf2);overflow:hidden;display:flex;margin-top:4px}
+  .ratio i{display:block;height:100%}
+  .ratio .f{background:var(--up)} .ratio .t{background:var(--a)}
+  .cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+  .col{gap:10px;overflow:hidden}
+  .chead{display:flex;align-items:center;gap:8px;min-width:0}
+  .cname{font-size:16px;font-weight:700;white-space:nowrap}
+  .pill{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-weight:500;max-width:100%;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--a)}
+  .ago{margin-left:auto;font-size:12px;color:var(--mu);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .act{border:1px solid var(--bd);border-radius:8px;padding:6px 10px 4px}
+  .act .lab{display:flex;justify-content:space-between}
+  .bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:44px;margin-top:2px}
+  .bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px}
+  .bar b{font-size:10px;font-weight:600;line-height:1;color:var(--mu);font-variant-numeric:tabular-nums}
+  .bar i{display:block;width:100%;max-width:26px;min-height:2px;border-radius:3px 3px 0 0;
+    background:color-mix(in srgb,var(--a) 22%,transparent)}
+  .bar.on i{background:var(--a);box-shadow:0 0 var(--glow) color-mix(in srgb,var(--a) 55%,transparent)}
+  .days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;font-size:10px;color:var(--mu);text-align:center}
+  .rows{display:flex;flex-direction:column;flex:1;min-height:0}
+  .row{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:1px;
+    border-top:1px solid color-mix(in srgb,var(--a) 11%,transparent);min-width:0}
+  .l1{display:flex;align-items:center;gap:7px;min-width:0}
+  .subj{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}
+  .l2{display:flex;justify-content:space-between;font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
+  .sha{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+  .tag{flex:none;width:38px;text-align:center;border-radius:5px;font-size:10px;font-weight:700;line-height:16px;
+    color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
+  .tag.fix{--c:var(--up)} .tag.feat{--c:var(--a)} .tag.docs{--c:var(--mu)}
+  .tag.test{--c:color-mix(in srgb,var(--a) 45%,#a2ace4)} .tag.other{--c:var(--mu);background:none;box-shadow:inset 0 0 0 1px var(--bd)}
+  .empty{color:var(--mu);font-size:12px;margin:auto}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="head">
+    <div>
+      <h1 class="ttl">Build tracker</h1>
+      <p class="sub">Latest commits across Hari AI, PC Manager and Primus</p>
+    </div>
+    <div class="stat" id="stat">Loading</div>
+  </div>
+  <div class="strip">
+    <div class="card"><span class="lab">Commits in the last 24 h</span><span class="num" id="s24">–</span><span class="lab" id="s24sub">from the latest 8 per project</span></div>
+    <div class="card"><span class="lab">Fixes vs features (recent)</span>
+      <div class="split"><span class="num up" id="sfix">–</span><span class="num" id="sfeat" style="color:var(--a)">–</span></div>
+      <div class="ratio"><i class="f" id="rf"></i><i class="t" id="rt"></i></div></div>
+    <div class="card"><span class="lab">Most active project</span><span class="num" id="sact">–</span><span class="lab" id="sactsub">&nbsp;</span></div>
+  </div>
+  <div class="cols" id="cols"></div>
+</div>
+<script>
+(function(){
+  "use strict";
+  function theme(){
+    var t="light";
+    try{ t = localStorage.hariTheme==="dark"?"dark":"light"; }catch(e){}
+    document.documentElement.dataset.theme = t;
+  }
+  theme();
+  window.addEventListener("storage", theme);
+
+  var DAY=86400000, last=null, lastOk=0;
+  function $(id){ return document.getElementById(id); }
+  function el(tag, cls, text){
+    var n=document.createElement(tag);
+    if(cls) n.className=cls;
+    if(text!=null) n.textContent=text;
+    return n;
+  }
+  function ago(ms){
+    if(!isFinite(ms)) return "unknown";
+    var s=Math.max(0,ms)/1000;
+    if(s<60) return "just now";
+    if(s<3600) return Math.floor(s/60)+" min ago";
+    if(s<86400) return Math.floor(s/3600)+" h ago";
+    return Math.floor(s/86400)+" d ago";
+  }
+  function span(ms){
+    var m=Math.max(1,Math.round(ms/60000));
+    return m<60 ? m+" min" : (Math.round(m/6)/10)+" h";
+  }
+  function kind(subject){
+    var m=/^(fix|feat|docs|test)(\([^)]*\))?!?:/i.exec(String(subject||"").trim());
+    return m ? m[1].toLowerCase() : "other";
+  }
+  function clean(repos){
+    return (Array.isArray(repos)?repos:[]).map(function(r){
+      r=r||{};
+      var commits=(Array.isArray(r.commits)?r.commits:[]).map(function(c){
+        c=c||{};
+        var subject=String(c.subject||"");
+        return {sha:String(c.sha||"").slice(0,7), t:Date.parse(c.date), subject:subject, kind:kind(subject)};
+      }).sort(function(a,b){ return (b.t||0)-(a.t||0); });
+      return {name:String(r.name||"Unnamed"), branch:String(r.branch||""), commits:commits};
+    });
+  }
+
+  function summary(repos, now){
+    var n24=0, fix=0, feat=0, best=null;
+    repos.forEach(function(r){
+      var recent=r.commits.filter(function(c){ return now-c.t<=DAY; });
+      n24+=recent.length;
+      r.commits.forEach(function(c){ if(c.kind==="fix") fix++; else if(c.kind==="feat") feat++; });
+      if(!recent.length) return;
+      var sp=recent[0].t-recent[recent.length-1].t;
+      if(!best || recent.length>best.n || (recent.length===best.n && sp<best.sp)) best={name:r.name,n:recent.length,sp:sp};
+    });
+    $("s24").textContent=n24;
+    $("sfix").textContent=""; $("sfix").append(String(fix), el("small","", fix===1?"fix":"fixes"));
+    $("sfeat").textContent=""; $("sfeat").append(String(feat), el("small","", feat===1?"feature":"features"));
+    var tot=fix+feat;
+    $("rf").style.width=tot?(fix/tot*100)+"%":"0";
+    $("rt").style.width=tot?(feat/tot*100)+"%":"0";
+    $("sact").textContent=best?best.name:"None";
+    $("sactsub").textContent=best
+      ? best.n+(best.n===1?" commit":" commits")+(best.n>1?" in "+span(best.sp):"")+" (last 24 h)"
+      : "No commits in the last 24 h";
+  }
+
+  function activity(commits, now){
+    var box=el("div","act sheet"), lab=el("div","lab");
+    lab.append(el("span","","Recent activity"), el("span","","commits per day, 7 d"));
+    var bars=el("div","bars"), days=el("div","days");
+    var today=new Date(now); today.setHours(0,0,0,0);
+    var counts=[0,0,0,0,0,0,0];
+    commits.forEach(function(c){
+      if(!isFinite(c.t)) return;
+      var d=new Date(c.t); d.setHours(0,0,0,0);
+      var i=6-Math.round((today-d)/DAY);
+      if(i>=0 && i<7) counts[i]++;
+    });
+    var max=Math.max.apply(null,counts)||1;
+    counts.forEach(function(n,i){
+      var b=el("div","bar"+(n?" on":"")), bar=el("i");
+      bar.style.flex="none";
+      bar.style.height=n?Math.round(4+n/max*26)+"px":"2px";
+      if(n) b.append(el("b","",n));
+      b.append(bar); bars.append(b);
+      var d=new Date(today.getTime()-(6-i)*DAY);
+      days.append(el("span","", i===6?"Today":"SMTWTFS".charAt(d.getDay())));
+    });
+    box.append(lab,bars,days);
+    return box;
+  }
+
+  function render(repos){
+    var now=Date.now(), cols=$("cols");
+    summary(repos, now);
+    cols.textContent="";
+    if(!repos.length){ cols.append(el("div","empty","No build data yet")); return; }
+    cols.style.gridTemplateColumns="repeat("+Math.min(repos.length,4)+",minmax(0,1fr))";
+    repos.slice(0,4).forEach(function(r){
+      var col=el("div","card col"), head=el("div","chead");
+      head.append(el("span","cname",r.name));
+      if(r.branch){ var p=el("span","pill",r.branch); p.title=r.branch; head.append(p); }
+      var top=r.commits[0], since=top?now-top.t:NaN;
+      var a=el("span","ago"+(since>7*DAY?" warn":""), top?ago(since):"no commits");
+      head.append(a);
+      col.append(head, activity(r.commits, now));
+      var rows=el("div","rows");
+      r.commits.slice(0,5).forEach(function(c){
+        var row=el("div","row"), l1=el("div","l1"), l2=el("div","l2");
+        var s=el("span","subj"); s.textContent=c.subject; s.title=c.subject;
+        l1.append(el("span","tag "+c.kind, c.kind==="other"?"misc":c.kind), s);
+        l2.append(el("span","sha",c.sha||"-------"), el("span","",ago(now-c.t)));
+        row.append(l1,l2); rows.append(row);
+      });
+      if(!r.commits.length) rows.append(el("div","empty","No commits found"));
+      col.append(rows); cols.append(col);
+    });
+  }
+
+  function status(ok){
+    var s=$("stat");
+    if(ok){ s.className="stat"; s.textContent="Updated "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}); }
+    else{ s.className="stat warn"; s.textContent=lastOk?"Offline, showing data from "+ago(Date.now()-lastOk):"Build data unavailable"; }
+  }
+
+  function load(){
+    var ctl=("AbortController" in window)?new AbortController():null;
+    var timer=ctl?setTimeout(function(){ ctl.abort(); },8000):0;
+    fetch("../api/build",{cache:"no-store",signal:ctl?ctl.signal:undefined})
+      .then(function(r){ if(!r.ok) throw new Error("http "+r.status); return r.json(); })
+      .then(function(d){
+        if(!d || d.ok===false) throw new Error("not ok");
+        last=clean(d.repos); lastOk=Date.now();
+        render(last); status(true);
+      })
+      .catch(function(){
+        try{ render(last||[]); }catch(e){}
+        status(false);
+      })
+      .then(function(){ clearTimeout(timer); });
+  }
+  load();
+  setInterval(load,60000);
+})();
+</script>
+</body>
+</html>

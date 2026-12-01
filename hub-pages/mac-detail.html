@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mac mini detail</title>
+<link rel="stylesheet" href="signature.css">
+<link rel="stylesheet" href="signature-mini.css">
+<script>if(/[?&]mini=1/.test(location.search))document.documentElement.classList.add("mini")</script>
+<style>
+  html,body{overflow:hidden}
+  .page{height:100vh;min-height:0;padding:16px 18px}
+  .head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+  .head .right{display:flex;align-items:center;gap:10px;color:var(--mu);font-size:12px;font-variant-numeric:tabular-nums}
+  .wrap{flex:1;min-height:0;display:grid;grid-template-columns:1.45fr 1fr .8fr;grid-template-rows:1.3fr 1fr;gap:var(--gap)}
+  .card{min-height:0;overflow:hidden;gap:8px}
+  .col{grid-column:3;grid-row:1/3;display:flex;flex-direction:column;gap:var(--gap);min-height:0}
+  .col .card{flex:1}
+  .ch{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--mu);font-size:12px}
+  .ch .l{display:flex;align-items:center;gap:6px}
+  .ch .r{font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .unit{font-size:13px;font-weight:600;color:var(--mu);margin-left:3px}
+  .tn{font-variant-numeric:tabular-nums}
+  .pill.ok{color:var(--up);background:color-mix(in srgb,var(--up) 16%,transparent)}
+  .pill.w{color:var(--a2);background:color-mix(in srgb,var(--a2) 18%,transparent)}
+  .pill.d{color:var(--dn);background:color-mix(in srgb,var(--dn) 16%,transparent)}
+  .pill.na{color:var(--mu)}
+
+  .bar{height:6px;border-radius:3px;background:color-mix(in srgb,var(--a) 15%,transparent);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--a);border-radius:3px;transition:width .5s ease}
+  .bar.w i{background:var(--a2)} .bar.d i{background:var(--dn)}
+
+  /* CPU */
+  .cpuTop{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+  .spark{width:230px;height:46px;flex:none;border:1px solid var(--bd);border-radius:6px;overflow:visible}
+  .spark .area{fill:url(#sg);stroke:none}
+  .clusters{flex:1;min-height:0;display:flex;gap:18px}
+  .clu{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .clu .ct{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mu);border-bottom:1px solid var(--bd);padding-bottom:4px;white-space:nowrap}
+  .clu .ct b{color:var(--tx);font-weight:600}
+  .cores{flex:1;min-height:0;display:flex;gap:8px}
+  .core{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+  .core .v{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+  .core .n{font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
+  .track{flex:1;width:100%;max-width:40px;min-height:20px;border-radius:5px;position:relative;overflow:hidden;
+    background:color-mix(in srgb,var(--a) 13%,transparent)}
+  .track i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--a);border-radius:5px 5px 0 0;transition:height .5s ease}
+  .track.w i{background:var(--a2)}
+  .empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:12px}
+
+  /* table-like rows */
+  .rows{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .row{display:grid;align-items:center;gap:10px;min-height:28px;border-bottom:1px solid var(--bd);font-size:13px}
+  .row:last-child{border-bottom:0}
+  .row.h{min-height:22px;color:var(--mu);font-size:11px}
+  .row .k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .k small{color:var(--mu);font-size:11px;margin-left:6px}
+  .row .v{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .t3{grid-template-columns:minmax(0,1fr) 110px 62px}
+  .t2{grid-template-columns:minmax(0,1fr) auto}
+  .dr{grid-template-columns:minmax(0,2.2fr) 52px minmax(60px,1fr) 78px 78px 52px}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pair>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .stat3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 10px;margin-top:2px}
+  .stat3 div{display:flex;flex-direction:column;border-top:1px solid var(--bd);padding-top:4px}
+  .stat3 b{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+  .memTop{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .fan{display:flex;flex-direction:column;gap:5px}
+  .fan .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .fan .ft{display:flex;justify-content:space-between;color:var(--mu);font-size:11px;font-variant-numeric:tabular-nums}
+  .fans{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="head">
+    <div>
+      <h1 class="ttl">Mac mini detail</h1>
+      <p class="sub" id="sub">— · —</p>
+    </div>
+    <div class="right">
+      <span id="stamp">—</span>
+      <span class="pill na" id="status">connecting</span>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <!-- CPU cores -->
+    <section class="card" style="grid-column:1;grid-row:1">
+      <div class="ch">
+        <span class="l"><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Processor load by core</span>
+        <span class="r" id="cpuMeta">—</span>
+      </div>
+      <div class="cpuTop">
+        <div>
+          <div class="num"><span id="cpuLoad">—</span><span class="unit">%</span></div>
+          <div class="lab">Total load, last few minutes</div>
+        </div>
+        <svg class="spark sheet" id="spark" viewBox="0 0 230 46" aria-hidden="true">
+          <defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="var(--a)" stop-opacity=".32"/><stop offset="1" stop-color="var(--a)" stop-opacity="0"/>
+          </linearGradient></defs>
+          <path class="area" id="spArea" d=""/><path class="ln" id="spLine" d=""/><circle class="dot" id="spDot" r="3.5" cx="0" cy="0" style="display:none"/>
+        </svg>
+      </div>
+      <div class="clusters" id="clusters"><div class="empty">Core data —</div></div>
+    </section>
+
+    <!-- Temps -->
+    <section class="card sheet" style="grid-column:2;grid-row:1">
+      <div class="ch">
+        <span class="l"><svg class="ic" viewBox="0 0 24 24"><path d="M10 14.5V5a2 2 0 1 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 11v6"/></svg>Temperatures</span>
+        <span class="r">warn at 85 °C</span>
+      </div>
+      <div class="pair">
+        <div><span class="lab">CPU package</span><div class="num"><span id="tCpu">—</span><span class="unit">°C</span></div><div class="bar" id="tCpuBar"><i></i></div></div>
+        <div><span class="lab">GPU</span><div class="num"><span id="tGpu">—</span><span class="unit">°C</span></div><div class="bar" id="tGpuBar"><i></i></div></div>
+      </div>
+      <div class="rows" id="temps">
+        <div class="row h t3"><span>Hottest sensors</span><span></span><span class="v">°C</span></div>
+        <div class="row t2"><span class="k">—</span><span class="v">—</span></div>
+      </div>
+    </section>
+
+    <!-- Drives -->
+    <section class="card sheet" style="grid-column:1;grid-row:2">
+      <div class="ch">
+        <span class="l"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5.5 13 8 5h8l2.5 8M7 16.5h.01M11 16.5h6"/></svg>Drives</span>
+        <span class="r">warn at 90% used</span>
+      </div>
+      <div class="rows" id="drives">
+        <div class="row h dr"><span>Name</span><span class="v">Used</span><span></span><span class="v">Free</span><span class="v">Total</span><span class="v">Temp</span></div>
+        <div class="row dr"><span class="k">—</span><span class="v">—</span><span></span><span class="v">—</span><span class="v">—</span><span class="v">—</span></div>
+      </div>
+    </section>
+
+    <!-- Memory -->
+    <section class="card" style="grid-column:2;grid-row:2">
+      <div class="ch">
+        <span class="l"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11v2M11 11v2M15 11v2M6 17v3M12 17v3M18 17v3"/></svg>Memory</span>
+        <span class="pill na" id="memPill">pressure —</span>
+      </div>
+      <div class="memTop">
+        <div class="num"><span id="memUsed">—</span><span class="unit">/ <span id="memTotal">—</span> GB</span></div>
+        <div class="num" style="font-size:18px"><span id="memPct">—</span><span class="unit">%</span></div>
+      </div>
+      <div class="bar" id="memBar" style="height:8px"><i></i></div>
+      <div class="stat3">
+        <div><span class="lab">App</span><b id="mApp">—</b></div>
+        <div><span class="lab">Wired</span><b id="mWired">—</b></div>
+        <div><span class="lab">Compressed</span><b id="mComp">—</b></div>
+        <div><span class="lab">Available</span><b id="mAvail">—</b></div>
+        <div><span class="lab">Swap used</span><b id="mSwap">—</b></div>
+        <div><span class="lab">GPU load</span><b id="gLoad">—</b></div>
+      </div>
+    </section>
+
+    <!-- Right column -->
+    <div class="col">
+      <section class="card sheet">
+        <div class="ch"><span class="l"><svg class="ic" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Power</span></div>
+        <div class="num"><span id="pSys">—</span><span class="unit">W</span></div>
+        <div class="lab">System draw</div>
+        <div class="rows">
+          <div class="row t2"><span class="k">CPU</span><span class="v" id="pCpu">—</span></div>
+          <div class="row t2"><span class="k">GPU</span><span class="v" id="pGpu">—</span></div>
+          <div class="row t2"><span class="k">Neural engine</span><span class="v" id="pAne">—</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="ch"><span class="l"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 3.5-7S18 7 12 10zM14 12c4 0 7 1 7 3.5S17 18 14 12zM12 14c0 4-1 7-3.5 7S6 17 12 14zM10 12c-4 0-7-1-7-3.5S7 6 10 12z"/></svg>Fans</span></div>
+        <div class="fans" id="fans"><div class="fan"><div class="top"><span class="lab">—</span><span class="num">—</span></div><div class="bar"><i></i></div></div></div>
+      </section>
+      <section class="card sheet">
+        <div class="ch"><span class="l"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Uptime</span></div>
+        <div class="num" id="uptime">—</div>
+        <div class="rows">
+          <div class="row t2"><span class="k">Network down</span><span class="v" id="nDown">—</span></div>
+          <div class="row t2"><span class="k">Network up</span><span class="v" id="nUp">—</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  function theme(){ var t="light"; try{ t = localStorage.hariTheme==="dark"?"dark":"light"; }catch(e){} document.documentElement.dataset.theme = t; }
+  theme();
+  window.addEventListener("storage", theme);
+
+  var DASH = "—", WARN_T = 85, HOT_T = 95, WARN_D = 90;
+  var $ = function(id){ return document.getElementById(id); };
+  function ok(v){ return typeof v === "number" && isFinite(v); }
+  function fmt(v, d){ return ok(v) ? v.toFixed(d == null ? 0 : d) : DASH; }
+  function txt(id, s){ var e = $(id); if (e) e.textContent = s; }
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function clamp(v){ return Math.max(0, Math.min(100, v)); }
+  function setBar(bar, pct, level){
+    bar.className = "bar" + (level ? " " + level : "");
+    bar.firstElementChild.style.width = ok(pct) ? clamp(pct) + "%" : "0";
+  }
+  function mkBar(pct, level){ var b = el("div"); b.appendChild(el("i")); setBar(b, pct, level); return b; }
+  function tLevel(t){ return !ok(t) ? "" : t >= HOT_T ? "d" : t >= WARN_T ? "w" : ""; }
+  function tCls(t){ var l = tLevel(t); return l === "d" ? " dn" : l === "w" ? " warn" : ""; }
+  function tPct(t){ return ok(t) ? (t - 20) / (105 - 20) * 100 : null; }
+  function rate(b){
+    if (!ok(b)) return DASH;
+    if (b >= 1048576) return (b / 1048576).toFixed(1) + " MB/s";
+    if (b >= 1024) return (b / 1024).toFixed(0) + " KB/s";
+    return b.toFixed(0) + " B/s";
+  }
+  function upStr(s){
+    if (!ok(s)) return DASH;
+    s = Math.floor(s);
+    var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    if (d) return d + "d " + h + "h " + m + "m";
+    if (h) return h + "h " + m + "m";
+    return m + "m " + x + "s";
+  }
+  function watts(v){ return ok(v) ? v.toFixed(1) + " W" : DASH; }
+  function gb(v){ return ok(v) ? v.toFixed(1) + " GB" : DASH; }
+
+  /* CPU load history, kept across the hub's page cycling */
+  var HKEY = "hariMacCpuHist", hist = [];
+  try { hist = JSON.parse(sessionStorage.getItem(HKEY) || "[]"); if (!Array.isArray(hist)) hist = []; } catch (e) { hist = []; }
+  function pushHist(v){
+    var now = Date.now();
+    hist = hist.filter(function(p){ return p && ok(p[0]) && ok(p[1]) && now - p[0] < 600000; });
+    if (ok(v)) hist.push([now, v]);
+    if (hist.length > 60) hist = hist.slice(-60);
+    try { sessionStorage.setItem(HKEY, JSON.stringify(hist)); } catch (e) {}
+  }
+  function drawSpark(){
+    var W = 230, H = 46, P = 6, n = hist.length;
+    $("spDot").style.display = n ? "" : "none";
+    if (!n){ $("spLine").setAttribute("d", ""); $("spArea").setAttribute("d", ""); return; }
+    var pts = hist.map(function(p, i){
+      var x = n === 1 ? W - P : P + i * (W - 2 * P) / (n - 1);
+      return [x, H - P - clamp(p[1]) / 100 * (H - 2 * P)];
+    });
+    if (n === 1) pts.unshift([P, pts[0][1]]);
+    var d = pts.map(function(p, i){ return (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" ");
+    var last = pts[pts.length - 1];
+    $("spLine").setAttribute("d", d);
+    $("spArea").setAttribute("d", d + " L" + last[0].toFixed(1) + " " + H + " L" + pts[0][0].toFixed(1) + " " + H + " Z");
+    $("spDot").setAttribute("cx", last[0]); $("spDot").setAttribute("cy", last[1]);
+  }
+
+  var KIND = { P: "Performance", E: "Efficiency" };
+  function renderCores(cpu){
+    var box = $("clusters"); box.textContent = "";
+    var cores = cpu && Array.isArray(cpu.cores) ? cpu.cores : [];
+    if (!cores.length){ box.appendChild(el("div", "empty", "Core data unavailable")); return; }
+    var groups = [], by = {};
+    cores.forEach(function(c){
+      var k = c && c.kind ? String(c.kind) : "";
+      if (!by[k]){ by[k] = { kind: k, list: [] }; groups.push(by[k]); }
+      by[k].list.push(c);
+    });
+    groups.sort(function(a, b){ return a.kind === "P" ? -1 : b.kind === "P" ? 1 : 0; });
+    var clu = {};
+    (cpu.clusters || []).forEach(function(c){ if (c && c.name) clu[c.name] = c; });
+    groups.forEach(function(g){
+      var wrap = el("div", "clu"); wrap.style.flex = g.list.length + " 1 0";
+      var info = clu[g.kind], head = el("div", "ct");
+      var left = el("span"); left.appendChild(el("b", null, g.kind ? (KIND[g.kind] || g.kind) : "Cores"));
+      head.appendChild(left);
+      var meta = [];
+      if (info){ meta.push(fmt(info.load, 0) + "%"); if (ok(info.clockMHz)) meta.push((info.clockMHz / 1000).toFixed(2) + " GHz"); }
+      head.appendChild(el("span", "tn", meta.join(" · ")));
+      wrap.appendChild(head);
+      var row = el("div", "cores");
+      g.list.forEach(function(c){
+        var cell = el("div", "core");
+        cell.appendChild(el("span", "v", fmt(c.load, 0)));
+        var tr = el("div", "track" + (ok(c.load) && c.load >= 90 ? " w" : "")), fill = el("i");
+        fill.style.height = ok(c.load) ? clamp(c.load) + "%" : "0";
+        tr.appendChild(fill); cell.appendChild(tr);
+        cell.appendChild(el("span", "n", c.core != null ? String(c.core) : DASH));
+        row.appendChild(cell);
+      });
+      wrap.appendChild(row); box.appendChild(wrap);
+    });
+  }
+
+  function renderTemps(d){
+    var cpuT = d && d.cpu ? d.cpu.packageTemp : null, gpuT = d && d.gpu ? d.gpu.temp : null;
+    txt("tCpu", fmt(cpuT, 1)); $("tCpu").parentNode.className = "num" + tCls(cpuT); setBar($("tCpuBar"), tPct(cpuT), tLevel(cpuT));
+    txt("tGpu", fmt(gpuT, 1)); $("tGpu").parentNode.className = "num" + tCls(gpuT); setBar($("tGpuBar"), tPct(gpuT), tLevel(gpuT));
+    var box = $("temps"); while (box.children.length > 1) box.removeChild(box.lastChild);
+    var list = [], t = d && d.temps && typeof d.temps === "object" ? d.temps : {};
+    Object.keys(t).forEach(function(k){ if (ok(t[k])) list.push([k, t[k]]); });
+    list.sort(function(a, b){ return b[1] - a[1]; });
+    if (!list.length){
+      var r0 = el("div", "row t2"); r0.appendChild(el("span", "k", d ? "No sensors reported" : "Sensors unavailable")); r0.appendChild(el("span", "v", DASH));
+      box.appendChild(r0); return;
+    }
+    list.slice(0, 5).forEach(function(p){
+      var r = el("div", "row t3");
+      r.appendChild(el("span", "k", p[0]));
+      r.appendChild(mkBar(tPct(p[1]), tLevel(p[1])));
+      r.appendChild(el("span", "v" + tCls(p[1]), p[1].toFixed(1)));
+      box.appendChild(r);
+    });
+  }
+
+  function renderDrives(d){
+    var box = $("drives"); while (box.children.length > 1) box.removeChild(box.lastChild);
+    var list = d && Array.isArray(d.drives) ? d.drives : [];
+    if (!list.length){
+      var r0 = el("div", "row dr"); r0.appendChild(el("span", "k", d ? "No drives reported" : "Drives unavailable"));
+      for (var i = 0; i < 5; i++) r0.appendChild(el("span", "v", i === 1 ? "" : DASH));
+      box.appendChild(r0); return;
+    }
+    list.slice(0, 6).forEach(function(v){
+      var pct = ok(v.usedGB) && ok(v.totalGB) && v.totalGB > 0 ? v.usedGB / v.totalGB * 100
+              : ok(v.freeGB) && ok(v.totalGB) && v.totalGB > 0 ? (1 - v.freeGB / v.totalGB) * 100 : null;
+      var lvl = ok(pct) && pct >= WARN_D ? "w" : "";
+      var r = el("div", "row dr"), name = el("span", "k", v.name || DASH);
+      if (Array.isArray(v.letters) && v.letters.length) name.appendChild(el("small", null, String(v.letters[0])));
+      r.appendChild(name);
+      r.appendChild(el("span", "v" + (lvl ? " warn" : ""), ok(pct) ? pct.toFixed(0) + "%" : DASH));
+      r.appendChild(mkBar(pct, lvl));
+      r.appendChild(el("span", "v", gb(v.freeGB)));
+      r.appendChild(el("span", "v", gb(v.totalGB)));
+      r.appendChild(el("span", "v" + tCls(v.temp), ok(v.temp) ? v.temp.toFixed(0) + " °C" : DASH));
+      box.appendChild(r);
+    });
+  }
+
+  function renderMem(d){
+    var m = (d && d.ram) || {};
+    txt("memUsed", fmt(m.usedGB, 1)); txt("memTotal", fmt(m.totalGB, 0));
+    var pct = ok(m.loadPct) ? m.loadPct : ok(m.usedGB) && ok(m.totalGB) && m.totalGB > 0 ? m.usedGB / m.totalGB * 100 : null;
+    txt("memPct", fmt(pct, 0));
+    var p = typeof m.pressure === "string" ? m.pressure.toLowerCase() : "";
+    var lvl = !p ? "na" : p === "normal" ? "ok" : (p === "critical" || p === "urgent") ? "d" : "w";
+    var pill = $("memPill"); pill.className = "pill " + lvl; pill.textContent = "pressure " + (p || DASH);
+    setBar($("memBar"), pct, lvl === "d" ? "d" : lvl === "w" ? "w" : "");
+    txt("mApp", gb(m.app)); txt("mWired", gb(m.wired)); txt("mComp", gb(m.compressed));
+    txt("mAvail", gb(m.availableGB)); txt("mSwap", gb(m.swapUsedGB));
+    txt("gLoad", d && d.gpu && ok(d.gpu.load) ? d.gpu.load.toFixed(0) + "%" : DASH);
+  }
+
+  function renderFans(d){
+    var box = $("fans"); box.textContent = "";
+    var list = d && Array.isArray(d.fans) ? d.fans : [];
+    if (!list.length){
+      var f0 = el("div", "fan"), t0 = el("div", "top");
+      t0.appendChild(el("span", "lab", d ? "No fans reported" : "Fans unavailable")); t0.appendChild(el("span", "num", DASH));
+      f0.appendChild(t0); f0.appendChild(mkBar(null)); box.appendChild(f0); return;
+    }
+    list.slice(0, 3).forEach(function(f){
+      var pct = ok(f.pct) ? f.pct : ok(f.rpm) && ok(f.maxRpm) && f.maxRpm > 0 ? f.rpm / f.maxRpm * 100 : null;
+      var w = el("div", "fan"), top = el("div", "top");
+      top.appendChild(el("span", "lab", f.name || "Fan"));
+      var n = el("span", "num"); n.appendChild(document.createTextNode(fmt(f.rpm, 0))); n.appendChild(el("span", "unit", "RPM"));
+      top.appendChild(n); w.appendChild(top);
+      w.appendChild(mkBar(pct, ok(pct) && pct >= 90 ? "w" : ""));
+      var ft = el("div", "ft");
+      ft.appendChild(el("span", null, ok(pct) ? pct.toFixed(0) + "% of max" : DASH));
+      ft.appendChild(el("span", null, fmt(f.minRpm, 0) + " – " + fmt(f.maxRpm, 0)));
+      w.appendChild(ft); box.appendChild(w);
+    });
+  }
+
+  function render(d){
+    var cpu = (d && d.cpu) || null, pw = (d && d.power) || {}, net = (d && d.network) || {};
+    var sub = [];
+    if (cpu && cpu.name) sub.push(cpu.name);
+    if (cpu && Array.isArray(cpu.cores) && cpu.cores.length) sub.push(cpu.cores.length + " cores");
+    if (d && d.ram && ok(d.ram.totalGB)) sub.push(fmt(d.ram.totalGB, 0) + " GB memory");
+    txt("sub", sub.length ? sub.join(" · ") : DASH + " · " + DASH);
+    txt("cpuLoad", fmt(cpu && cpu.load, 1));
+    txt("cpuMeta", cpu && ok(cpu.clockAvgMHz) ? "avg clock " + (cpu.clockAvgMHz / 1000).toFixed(2) + " GHz" : DASH);
+    renderCores(cpu); drawSpark();
+    renderTemps(d); renderDrives(d); renderMem(d); renderFans(d);
+    txt("pSys", fmt(pw.systemW, 1));
+    txt("pCpu", watts(ok(pw.cpuW) ? pw.cpuW : cpu ? cpu.packagePower : null));
+    txt("pGpu", watts(ok(pw.gpuW) ? pw.gpuW : d && d.gpu ? d.gpu.power : null));
+    txt("pAne", watts(ok(pw.aneW) ? pw.aneW : d && d.ane ? d.ane.power : null));
+    txt("uptime", upStr(d ? d.uptimeSec : null));
+    txt("nDown", rate(net.downBps)); txt("nUp", rate(net.upBps));
+  }
+
+  function status(live){
+    var s = $("status");
+    s.className = "pill " + (live ? "ok" : "w");
+    s.textContent = live ? "live" : "unavailable";
+    txt("stamp", live ? "updated " + new Date().toLocaleTimeString([], { hour12: false }) : "no data");
+  }
+
+  var busy = false;
+  function poll(){
+    if (busy) return; busy = true;
+    var ctl = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = setTimeout(function(){ if (ctl) ctl.abort(); }, 2500);
+    fetch("../api/mac", { cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(function(r){ if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then(function(j){
+        if (!j || !j.ok || !j.data || typeof j.data !== "object") throw new Error("no data");
+        pushHist(j.data.cpu ? j.data.cpu.load : null);
+        render(j.data); status(true);
+      })
+      .catch(function(){ try { render(null); } catch (e) {} status(false); })
+      .then(function(){ clearTimeout(timer); busy = false; });
+  }
+  drawSpark();
+  poll();
+  setInterval(poll, 3000);
+})();
+</script>
+</body>
+</html>

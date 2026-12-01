@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market clock</title>
+<link rel="stylesheet" href="signature.css">
+<link rel="stylesheet" href="signature-mini.css">
+<script>if(/[?&]mini=1/.test(location.search))document.documentElement.classList.add("mini")</script>
+<script>
+document.documentElement.dataset.theme = localStorage.hariTheme==="dark"?"dark":"light";
+addEventListener("storage",function(e){
+  if(e.key===null||e.key==="hariTheme") document.documentElement.dataset.theme = localStorage.hariTheme==="dark"?"dark":"light";
+});
+</script>
+<style>
+.page{height:100%;overflow:hidden}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--gap)}
+.head .pill{font-size:12px;padding:3px 10px}
+.pill.warn{background:color-mix(in srgb,var(--a2) 16%,transparent)}
+.hero{flex:1;display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:var(--gap);min-height:0}
+.hero .card{justify-content:center;padding:20px 22px}
+.status{font-size:46px;font-weight:700;line-height:1.1;letter-spacing:-.02em;display:flex;align-items:center;gap:14px}
+.status i{width:14px;height:14px;border-radius:50%;background:currentColor;flex:none;
+  box-shadow:0 0 var(--glow) color-mix(in srgb,currentColor 70%,transparent)}
+.st-open{color:var(--up)} .st-pre,.st-after{color:var(--a)} .st-closed{color:var(--mu)}
+.count{font-size:68px;font-weight:700;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.et{font-size:40px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.et small{font-size:16px;font-weight:600;color:var(--mu);margin-left:6px}
+.note{color:var(--mu);font-size:13px;margin-top:4px}
+.local{color:var(--mu);font-size:12px;font-variant-numeric:tabular-nums;margin-top:6px}
+.tl{padding-bottom:10px}
+.tlhead{display:flex;justify-content:space-between;align-items:baseline}
+.track{position:relative;height:46px;margin-top:8px;border:1px solid var(--bd);border-radius:var(--br);background-color:var(--sf)}
+.seg{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mu);
+  overflow:hidden;white-space:nowrap}
+.seg.ext{background:color-mix(in srgb,var(--a) 8%,transparent)}
+.seg.reg{background:color-mix(in srgb,var(--a) 30%,transparent);color:var(--tx);font-weight:600;
+  border-left:2px solid var(--a);border-right:2px solid var(--a)}
+.seg.off{left:0;right:0}
+.now{position:absolute;top:-7px;bottom:-7px;width:2px;margin-left:-1px;background:var(--a2);border-radius:2px;
+  box-shadow:0 0 var(--glow) color-mix(in srgb,var(--a2) 70%,transparent)}
+.now::before{content:"";position:absolute;top:-4px;left:-4px;width:10px;height:10px;border-radius:50%;background:var(--a2);border:2px solid var(--sf)}
+.now.out{opacity:.35}
+.ticks{position:relative;height:18px;margin-top:8px;font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ticks span:first-child{transform:none}
+.ticks span:last-child{transform:translateX(-100%)}
+.grid{grid-template-columns:repeat(5,1fr)}
+.num small{font-size:13px;font-weight:600;color:var(--mu);margin-left:5px}
+.card .sub{margin:0}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="head">
+    <div>
+      <h1 class="ttl">Market clock</h1>
+      <p class="sub">US equities and options, NYSE hours, all times Eastern</p>
+    </div>
+    <div id="pills"></div>
+  </div>
+
+  <div class="hero">
+    <div class="card">
+      <span class="lab">Session</span>
+      <div class="status" id="status"><i></i><span></span></div>
+      <div class="note" id="statusNote"></div>
+    </div>
+    <div class="card">
+      <span class="lab" id="countLab"></span>
+      <div class="count" id="count"></div>
+      <div class="note" id="countNote"></div>
+    </div>
+    <div class="card">
+      <span class="lab">Eastern time</span>
+      <div class="et" id="et"></div>
+      <div class="note" id="etDate"></div>
+      <div class="local" id="local"></div>
+    </div>
+  </div>
+
+  <div class="card tl">
+    <div class="tlhead"><span class="lab">Today's session, 4:00 AM to 8:00 PM ET</span><span class="lab" id="tlNote"></span></div>
+    <div class="track sheet" id="track"></div>
+    <div class="ticks" id="ticks"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><span class="lab">Days to monthly opex</span><div class="num" id="opex"></div><p class="sub" id="opexSub"></p></div>
+    <div class="card"><span class="lab">Days to quarter end</span><div class="num" id="qtr"></div><p class="sub" id="qtrSub"></p></div>
+    <div class="card"><span class="lab">Week of the year</span><div class="num" id="week"></div><p class="sub" id="weekSub"></p></div>
+    <div class="card"><span class="lab">Trading days left in month</span><div class="num" id="tdl"></div><p class="sub" id="tdlSub"></p></div>
+    <div class="card"><span class="lab">Next market holiday</span><div class="num" id="hol"></div><p class="sub" id="holSub"></p></div>
+  </div>
+</div>
+
+<script>
+/*PURE-START*/
+// STATIC LIST: NYSE full-day holidays and 1:00 PM ET early closes for 2026 and 2027 only,
+// checked against the NYSE "Holidays & Trading Hours" page. It is not fetched or computed.
+// Add a new year by hand before LAST_YEAR runs out; after that only weekends are known.
+// (Jan 1 2028 falls on a Saturday and is not observed, so Dec 31 2027 is a normal day.)
+var LAST_YEAR = 2027;
+var HOLIDAYS = {
+  "2026-01-01":"New Year's Day",
+  "2026-01-19":"Martin Luther King Jr. Day",
+  "2026-02-16":"Washington's Birthday",
+  "2026-04-03":"Good Friday",
+  "2026-05-25":"Memorial Day",
+  "2026-06-19":"Juneteenth",
+  "2026-07-03":"Independence Day (observed)",
+  "2026-09-07":"Labor Day",
+  "2026-11-26":"Thanksgiving Day",
+  "2026-12-25":"Christmas Day",
+  "2027-01-01":"New Year's Day",
+  "2027-01-18":"Martin Luther King Jr. Day",
+  "2027-02-15":"Washington's Birthday",
+  "2027-03-26":"Good Friday",
+  "2027-05-31":"Memorial Day",
+  "2027-06-18":"Juneteenth (observed)",
+  "2027-07-05":"Independence Day (observed)",
+  "2027-09-06":"Labor Day",
+  "2027-11-25":"Thanksgiving Day",
+  "2027-12-24":"Christmas Day (observed)"
+};
+var EARLY_CLOSES = {
+  "2026-11-27":"Day after Thanksgiving",
+  "2026-12-24":"Christmas Eve",
+  "2027-11-26":"Day after Thanksgiving"
+};
+var PRE_OPEN = 240, OPEN = 570, CLOSE = 960, EARLY_CLOSE = 780, EXT_LEN = 240, DAY_END = 1200;
+
+function pad(n){return n<10?"0"+n:""+n}
+function key(y,m,d){return y+"-"+pad(m)+"-"+pad(d)}
+function dow(y,m,d){return new Date(Date.UTC(y,m-1,d)).getUTCDay()}
+function addDays(y,m,d,n){var t=new Date(Date.UTC(y,m-1,d+n));return {y:t.getUTCFullYear(),m:t.getUTCMonth()+1,d:t.getUTCDate()}}
+function dayDiff(a,b){return Math.round((Date.UTC(b.y,b.m-1,b.d)-Date.UTC(a.y,a.m-1,a.d))/864e5)}
+function daysInMonth(y,m){return new Date(Date.UTC(y,m,0)).getUTCDate()}
+function isTradingDay(y,m,d){var w=dow(y,m,d);return w!==0&&w!==6&&!HOLIDAYS[key(y,m,d)]}
+function closeMin(y,m,d){return EARLY_CLOSES[key(y,m,d)]?EARLY_CLOSE:CLOSE}
+function nextTradingDay(y,m,d){var c={y:y,m:m,d:d};for(var i=0;i<15;i++){c=addDays(c.y,c.m,c.d,1);if(isTradingDay(c.y,c.m,c.d))return c}return c}
+
+// p = Eastern wall clock {y,m,d,h,mi}. Returns the session state and the next event (open or close).
+// On a 1:00 PM early-close day the after-hours window is 1:00 to 5:00 PM.
+function sessionAt(p){
+  var min=p.h*60+p.mi, y=p.y, m=p.m, d=p.d, nd;
+  if(!isTradingDay(y,m,d)){
+    nd=nextTradingDay(y,m,d);
+    return {state:"closed",trading:false,reason:HOLIDAYS[key(y,m,d)]||"Weekend",event:"open",at:{y:nd.y,m:nd.m,d:nd.d,min:OPEN}};
+  }
+  var c=closeMin(y,m,d), r={trading:true,close:c,early:c!==CLOSE,reason:""};
+  if(min<OPEN){r.state=min<PRE_OPEN?"closed":"pre";r.event="open";r.at={y:y,m:m,d:d,min:OPEN}}
+  else if(min<c){r.state="open";r.event="close";r.at={y:y,m:m,d:d,min:c}}
+  else{nd=nextTradingDay(y,m,d);r.state=min<c+EXT_LEN?"after":"closed";r.event="open";r.at={y:nd.y,m:nd.m,d:nd.d,min:OPEN}}
+  return r;
+}
+
+// Monthly opex: the third Friday, or the Thursday before when that Friday is a holiday.
+function monthlyOpex(y,m){
+  var d=1+((5-dow(y,m,1)+7)%7)+14, moved=false;
+  if(HOLIDAYS[key(y,m,d)]){d-=1;moved=true}
+  return {y:y,m:m,d:d,moved:moved};
+}
+function nextOpex(t){
+  var o=monthlyOpex(t.y,t.m);
+  if(dayDiff(t,o)<0) o=t.m===12?monthlyOpex(t.y+1,1):monthlyOpex(t.y,t.m+1);
+  return o;
+}
+function nextQuarterEnd(t){
+  var q=[[3,31],[6,30],[9,30],[12,31]];
+  for(var i=0;i<4;i++) if(t.m<q[i][0]||(t.m===q[i][0]&&t.d<=q[i][1])) return {y:t.y,m:q[i][0],d:q[i][1],q:i+1};
+}
+function isoWeek(y,m,d){
+  var t=new Date(Date.UTC(y,m-1,d)), n=t.getUTCDay()||7;
+  t.setUTCDate(t.getUTCDate()+4-n);
+  var y0=Date.UTC(t.getUTCFullYear(),0,1);
+  return {week:Math.ceil(((t-y0)/864e5+1)/7),year:t.getUTCFullYear()};
+}
+function weeksInIsoYear(y){return isoWeek(y,12,28).week}
+function tradingDaysLeft(y,m,d,includeToday){
+  var n=0;for(var i=includeToday?d:d+1;i<=daysInMonth(y,m);i++) if(isTradingDay(y,m,i)) n++;
+  return n;
+}
+function nextHoliday(t){
+  var k=key(t.y,t.m,t.d), ks=Object.keys(HOLIDAYS).sort();
+  for(var i=0;i<ks.length;i++) if(ks[i]>=k){var a=ks[i].split("-");return {y:+a[0],m:+a[1],d:+a[2],name:HOLIDAYS[ks[i]]}}
+  return null;
+}
+
+var ET_FMT=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",second:"numeric"});
+function etParts(date){
+  var o={};ET_FMT.formatToParts(date).forEach(function(x){o[x.type]=+x.value});
+  return {y:o.year,m:o.month,d:o.day,h:o.hour%24,mi:o.minute,s:o.second};
+}
+// Eastern wall clock -> real instant (ms), correct across daylight-saving changes.
+function etToInstant(y,m,d,min){
+  var guess=Date.UTC(y,m-1,d,0,min), t=guess;
+  for(var i=0;i<2;i++){var p=etParts(new Date(t));t=guess-(Date.UTC(p.y,p.m-1,p.d,p.h,p.mi,p.s)-t)}
+  return t;
+}
+function fmtCountdown(sec){
+  sec=Math.max(0,Math.floor(sec));
+  var dd=Math.floor(sec/86400), h=Math.floor(sec%86400/3600), mi=Math.floor(sec%3600/60), s=sec%60;
+  return (dd?dd+"d ":"")+pad(h)+":"+pad(mi)+":"+pad(s);
+}
+/*PURE-END*/
+
+var DATE_FMT=new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"short",month:"short",day:"numeric"});
+var DATE_LONG=new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"long",month:"long",day:"numeric",year:"numeric"});
+var LOCAL_FMT=new Intl.DateTimeFormat("en-US",{hour:"numeric",minute:"2-digit",second:"2-digit",weekday:"short"});
+var LOCAL_ZONE=Intl.DateTimeFormat().resolvedOptions().timeZone||"local";
+function asDate(t){return new Date(Date.UTC(t.y,t.m-1,t.d))}
+function fmtDate(t){return DATE_FMT.format(asDate(t))}
+function fmtMin(min){var h=Math.floor(min/60),mi=min%60;return ((h+11)%12+1)+":"+pad(mi)+(h<12?" AM":" PM")}
+function $(id){return document.getElementById(id)}
+function set(id,html){var e=$(id);if(e.innerHTML!==html)e.innerHTML=html}
+function days(n){return n===0?"Today":n+"<small>"+(n===1?"day":"days")+"</small>"}
+function pct(min){return ((min-PRE_OPEN)/(DAY_END-PRE_OPEN)*100).toFixed(3)+"%"}
+
+var NAMES={pre:"Pre-market",open:"Open",after:"After-hours",closed:"Closed"};
+
+function render(){
+  var now=new Date(), p=etParts(now), t={y:p.y,m:p.m,d:p.d}, s=sessionAt(p), min=p.h*60+p.mi;
+
+  // Status
+  var st=$("status");
+  st.className="status st-"+s.state;
+  st.lastElementChild.textContent=NAMES[s.state];
+  var note;
+  if(!s.trading) note=s.reason==="Weekend"?"Weekend, no session today":"Market holiday: "+s.reason;
+  else if(s.state==="open") note="Regular session, closes "+fmtMin(s.close)+" ET";
+  else if(s.state==="pre") note="Extended hours, regular session opens 9:30 AM ET";
+  else if(s.state==="after") note="Extended hours until "+fmtMin(s.close+EXT_LEN)+" ET";
+  else note=min<PRE_OPEN?"Pre-market starts 4:00 AM ET":"Session finished for today";
+  set("statusNote",note);
+
+  // Countdown
+  var sameDay=s.at.y===t.y&&s.at.m===t.m&&s.at.d===t.d;
+  set("countLab",s.event==="close"?"Time to the close":"Time to the next open");
+  set("count",fmtCountdown((etToInstant(s.at.y,s.at.m,s.at.d,s.at.min)-now.getTime())/1000));
+  set("countNote",(s.event==="close"?"Closes ":"Opens ")+(sameDay?"today":fmtDate(s.at))+" at "+fmtMin(s.at.min)+" ET");
+
+  // Clocks
+  set("et",((p.h+11)%12+1)+":"+pad(p.mi)+":"+pad(p.s)+"<small>"+(p.h<12?"AM":"PM")+" ET</small>");
+  set("etDate",DATE_LONG.format(asDate(t)));
+  set("local","Your time: "+LOCAL_FMT.format(now)+" ("+LOCAL_ZONE+")");
+
+  // Header pills
+  var pills="";
+  if(s.trading&&s.early) pills+='<span class="pill warn">Early close today, 1:00 PM ET</span> ';
+  if(p.y>LAST_YEAR) pills+='<span class="pill warn">Holiday list ends '+LAST_YEAR+', weekends only</span> ';
+  set("pills",pills);
+
+  // Timeline
+  var nowCls="now"+(min<PRE_OPEN||min>=DAY_END?" out":""), nowAt=pct(Math.min(DAY_END,Math.max(PRE_OPEN,min+p.s/60)));
+  var marker='<div class="'+nowCls+'" style="left:'+nowAt+'"></div>';
+  if(s.trading){
+    var c=s.close, ae=c+EXT_LEN;
+    set("track",
+      '<div class="seg ext" style="left:0;width:'+pct(OPEN)+'">Pre-market</div>'+
+      '<div class="seg reg" style="left:'+pct(OPEN)+';right:calc(100% - '+pct(c)+')">Regular session</div>'+
+      '<div class="seg ext" style="left:'+pct(c)+';right:calc(100% - '+pct(ae)+')">After-hours</div>'+marker);
+    set("ticks",'<span style="left:0">4:00 AM</span><span style="left:'+pct(OPEN)+'">9:30 AM open</span>'+
+      (c>780?'<span style="left:'+pct(720)+'">12:00 PM</span>':'')+
+      '<span style="left:'+pct(c)+'">'+fmtMin(c)+' close</span>'+
+      (ae<DAY_END?'<span style="left:'+pct(ae)+'">'+fmtMin(ae)+'</span>':'')+
+      '<span style="left:100%">8:00 PM</span>');
+    set("tlNote",s.early?'<span class="warn">Early close at 1:00 PM</span>':"Regular 9:30 AM to 4:00 PM");
+  }else{
+    set("track",'<div class="seg off">No session today, '+(s.reason==="Weekend"?"weekend":s.reason)+'</div>'+marker);
+    set("ticks",'<span style="left:0">4:00 AM</span><span style="left:'+pct(720)+'">12:00 PM</span><span style="left:100%">8:00 PM</span>');
+    set("tlNote","Market closed");
+  }
+
+  // Small cards
+  var o=nextOpex(t);
+  set("opex",days(dayDiff(t,o)));
+  set("opexSub",fmtDate(o)+(o.moved?', <span class="warn">Thursday, Friday is a holiday</span>':", third Friday"));
+
+  var q=nextQuarterEnd(t);
+  set("qtr",days(dayDiff(t,q)));
+  set("qtrSub","Q"+q.q+" ends "+fmtDate(q));
+
+  var w=isoWeek(t.y,t.m,t.d);
+  set("week",w.week+"<small>of "+weeksInIsoYear(w.year)+"</small>");
+  set("weekSub","ISO week, "+w.year);
+
+  var incl=s.trading&&min<s.close;
+  set("tdl",""+tradingDaysLeft(t.y,t.m,t.d,incl));
+  set("tdlSub",incl?"Including today":"After today");
+
+  var h=nextHoliday(t);
+  if(h){set("hol",days(dayDiff(t,h)));set("holSub",fmtDate(h)+", "+h.name)}
+  else{set("hol","Unknown");set("holSub",'<span class="warn">List ends '+LAST_YEAR+'</span>')}
+}
+
+render();
+setInterval(render,1000);
+</script>
+</body>
+</html>
