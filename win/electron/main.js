@@ -17,6 +17,7 @@ const { createLocalApi } = require('../services/local-api');
 const { createSummon, createKeyPoller } = require('./summon');
 const updates = require('./update');
 const adopt = require('./adopt');
+const chrome = require('./chrome');
 
 const ROOT = path.join(__dirname, '..');
 const ORIGIN = `${SCHEME}://${HOST}/`;
@@ -47,7 +48,12 @@ function start() {
   let summon = null;
   let tray = null;
   let updater = null;
-  const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
+  const systemDark = () => require('electron').nativeTheme.shouldUseDarkColors;
+  const send = (ch, payload) => {
+    if (!win || win.isDestroyed()) return;
+    if (ch === 'settings:changed' && payload) chrome.syncBackground(win, payload.theme, systemDark());   // the pre-paint colour follows the theme
+    win.webContents.send(ch, payload);
+  };
 
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
@@ -110,6 +116,7 @@ function start() {
       findClaude: () => findOnPath(process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude']),
     });
 
+    hub.getWindow = () => win;   // the window routes (minimise, maximise, close) act on the one window
     const routes = buildRoutes(hub);
     const fromUs = (e) => !!e.senderFrame && String(e.senderFrame.url).startsWith(ORIGIN);
     for (const [ch, fn] of Object.entries(routes)) {
@@ -130,9 +137,7 @@ function start() {
     summon = createSummon({ globalShortcut, poller: createKeyPoller({ spawn }), cancelSpeech: () => voiceSvc.engine.cancelSpeech(), emit: (ch) => send(ch), showWindow: showOrb });
     link.on('change', (on) => summon.update({ gameMode: !!on }));
     try {
-      const px = Buffer.alloc(16 * 16 * 4);
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 <= 49) { const i = (y * 16 + x) * 4; px[i] = 0xf0; px[i + 1] = 0x6a; px[i + 2] = 0x5b; px[i + 3] = 255; }
-      tray = new Tray(nativeImage.createFromBitmap(px, { width: 16, height: 16 }));
+      tray = new Tray(nativeImage.createFromPath(chrome.trayIconPath()).resize({ width: 16, height: 16, quality: 'best' }));   // the app icon, small
       tray.setToolTip('HariAI: hold to talk');
       tray.on('mouse-down', () => summon.trayPress());
       tray.on('mouse-up', () => summon.trayRelease());
@@ -161,10 +166,10 @@ function start() {
       { const st = hub._settings.get(); summon.update({ gameMode: !!link.isOn(), talkMode: st.talkMode }); if (st.voice) applyHotkey(st.hotkey); }
     };
 
-    const lightBg = '#eef1fb'; const darkBg = '#181c3c';
+    // No Windows title bar and no frame: the page draws the top bar (drag region + window buttons). See electron/chrome.js.
+    // The window is filled with the page colour of the saved theme and shown only once painted: no dark or white flash.
     win = new BrowserWindow({
-      width: 960, height: 720, minWidth: 420, minHeight: 480, show: false, title: 'HariAI', autoHideMenuBar: true,
-      backgroundColor: require('electron').nativeTheme.shouldUseDarkColors ? darkBg : lightBg,
+      ...chrome.windowOptions({ theme: hub._settings.get().theme, systemDark: systemDark() }), show: false,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false,
         webSecurity: true, backgroundThrottling: true, spellcheck: false, devTools: !app.isPackaged || process.env.HARIAI_DEVTOOLS === '1',
@@ -173,6 +178,8 @@ function start() {
     win.once('ready-to-show', () => { win.show(); setImmediate(startBackground); });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN)) e.preventDefault(); });
+    chrome.watchWindow(win, send);
+    require('electron').nativeTheme.on('updated', () => { if (hub) chrome.syncBackground(win, hub._settings.get().theme, systemDark()); });
     win.on('closed', () => { win = null; });
     win.loadURL(`${ORIGIN}ui/app.html`);
   });

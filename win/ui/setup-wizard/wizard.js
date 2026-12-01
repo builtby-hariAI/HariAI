@@ -41,6 +41,9 @@ export function mount(el, { api, onDone, onSkip } = {}) {
     h('div', { class: 'grow' }, titleEl, subEl), h('div', { class: 'sw-stepbox' }, stepsEl, stepEl)), body, live);
   el.append(root);
   let dead = false;
+  // Which installer this is. The public (friend) build never offers Hari's own ready-made setup; his private build does.
+  let flavor = 'friend';
+  const flavorReady = Promise.resolve(api.app && api.app.info ? api.app.info() : null).then((i) => { if (i && i.flavor === 'hari') flavor = 'hari'; }).catch(() => {});
   let commit = async () => {};
   let roleNext = null;       // first page: what Next does when one of the two big cards is picked
   let choicePick = null;     // first page: 'simple' | 'hari' | a role id, until Next
@@ -51,6 +54,7 @@ export function mount(el, { api, onDone, onSkip } = {}) {
 
   async function render(focusHeading = true) {
     if (dead) return;
+    await flavorReady;
     const v = await call(S.view);
     if (!v) return;
     // The refresh timer only runs while a pairing is waiting for digits.
@@ -116,6 +120,7 @@ export function mount(el, { api, onDone, onSkip } = {}) {
   const SCREENS = {
     role(v) {
       // Page 1: two big cards (the quick setups) and the three roles as rows. Picking only selects; Next does the rest.
+      const showHari = flavor === 'hari' || v.mode === 'hari';
       const cur = choicePick || (v.mode === 'hari' ? 'hari' : 'simple');
       const quick = cur === 'simple' || cur === 'hari';
       roleNext = quick ? async () => { choicePick = null; await call(cur === 'simple' ? S.chooseSimple : S.chooseHari); } : null;
@@ -129,9 +134,9 @@ export function mount(el, { api, onDone, onSkip } = {}) {
       };
       const wrap = h('div', { class: 'hu-card hero sw-hero' });
       wrap.append(h('div', {}, heading('setup.ui.role.title'), hint(tr('setup.ui.role.hint'))),
-        h('div', { class: 'sw-quick', role: 'radiogroup', 'aria-label': tr('setup.ui.quick.legend') },
+        h('div', { class: 'sw-quick' + (showHari ? '' : ' sw-one'), role: 'radiogroup', 'aria-label': tr('setup.ui.quick.legend') },
           big('simple', 'laptop', tr('setup.ui.pill.simple'), false, tr('setup.ui.simple.title'), tr('setup.ui.simple.body')),
-          big('hari', 'hub', tr('setup.ui.pill.preset'), true, tr('setup.ui.hari.title'), tr('setup.ui.hari.body'))));
+          showHari ? big('hari', 'hub', tr('setup.ui.pill.preset'), true, tr('setup.ui.hari.title'), tr('setup.ui.hari.body')) : null));
       wrap.append(choice('sw-role', tr('setup.ui.role.legend'), [
         { value: 'hub', label: tr('setup.ui.role.hub'), hint: tr('setup.ui.role.hub.body') },
         { value: 'connected', label: tr('setup.ui.role.connected'), hint: tr('setup.ui.role.connected.body') },

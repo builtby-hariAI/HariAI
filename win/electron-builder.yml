@@ -9,6 +9,9 @@ productName: HariAI
 copyright: Built by Hari - MIT License
 directories:
   output: dist
+  buildResources: assets
+# The app icon is put into HariAI.exe by our own small step (see the note at signAndEditExecutable below).
+afterPack: scripts/after-pack.js
 files:
   - electron/**/*
   - ai/**/*
@@ -18,6 +21,9 @@ files:
   - locales/**/*
   - legal/**/*
   - vendor/**/*
+  - assets/icon.ico
+  - assets/icon.png
+  - assets/tray.png
   - package.json
   - build-flavor.json
   - "!ai/**/node_modules/**"
@@ -44,13 +50,18 @@ win:
     - { target: nsis, arch: [x64] }
     - { target: portable, arch: [x64] }
   # Developer Mode is off on this PC: electron-builder's rcedit/winCodeSign step extracts symlinks and fails without it.
-  # Unsigned for v1 anyway, so skip editing/signing the exe (icon + version info stay the Electron defaults).
+  # Unsigned for v1 anyway, so skip electron-builder's own editing/signing of the exe (version info stays the Electron default).
+  # The icon is set by scripts/after-pack.js with Windows' own resource API instead; the window, taskbar and tray use assets/ at run time.
   signAndEditExecutable: false
+  icon: assets/icon.ico
   artifactName: "HariAI-${version}-win-${arch}.${ext}"
 portable:
   artifactName: "HariAI-${version}-portable.${ext}"
 nsis:
   artifactName: "HariAI-Setup-${version}.${ext}"
+  installerIcon: assets/icon.ico
+  uninstallerIcon: assets/icon.ico
+  installerHeaderIcon: assets/icon.ico
   oneClick: false
   perMachine: false          # per-user install: no admin prompt, and updates need none either
   allowToChangeInstallationDirectory: true

@@ -14,7 +14,9 @@ module.exports = {
   teardown: async (ctx) => { await ctx.mock.close(); },
   env: (ctx) => ({ HARIAI_USER_DATA: ctx.userData, HARIAI_OLLAMA_HOST: ctx.mock.host }),
   steps: [
-    { expect: { text: 'What should we call you?' }, label: 'app opens on first-run' },
+    { expect: { text: 'This was made for you.' }, label: 'app opens on the welcome' },
+    { click: { role: 'button', name: 'Continue' }, label: 'welcome: continue' },
+    { expect: { text: 'What should we call you?' }, label: 'first-run cards' },
     { click: { role: 'button', name: 'Chat' }, label: 'skip to chat' },
     { expect: { css: '.hari-orb__btn' }, label: 'voice orb is in the chat header' },
     { label: 'orb uses <hari-face face-style="minimal">, defined and drawn', timeout: 10000, fn: async (ctx, page) => {

@@ -1,8 +1,11 @@
 // Built by Hari - MIT License
 'use strict';
+const { windowRoutes, WINDOW_EVENT } = require('./chrome');
 /** Every request the window may make to the main process, as channel -> handler. Anything not listed is refused. */
 function buildRoutes(s) {
   return {
+    // The window's own buttons (the app draws its top bar; see electron/chrome.js).
+    ...windowRoutes(() => (typeof s.getWindow === 'function' ? s.getWindow() : null)),
     'app:info': () => s.app.info(),
     'app:openExternal': (u) => s.app.openExternal(u),
     'app:copyText': (t) => s.app.copyText(t),
@@ -112,5 +115,5 @@ function buildRoutes(s) {
     'voice:installNatural': (o) => s.voice.installNatural(o),
   };
 }
-const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'learned:changed', 'send:ask', 'tool:ask', 'handoff:changed', 'pairing:state', 'memory:changed', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'hotkey:down', 'hotkey:up', 'ask:prefill', 'updates:changed', 'setup:changed', 'nearby:event'];
+const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'learned:changed', 'send:ask', 'tool:ask', 'handoff:changed', 'pairing:state', 'memory:changed', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'hotkey:down', 'hotkey:up', 'ask:prefill', 'updates:changed', 'setup:changed', 'nearby:event', WINDOW_EVENT];
 module.exports = { buildRoutes, EVENTS };

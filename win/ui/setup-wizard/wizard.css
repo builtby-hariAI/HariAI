@@ -15,6 +15,7 @@
 .sw-h:focus-visible { outline: var(--ring); outline-offset: var(--ring-off); }
 .sw-card summary { cursor: pointer; font-weight: var(--fw-s); min-height: 24px; }
 .sw-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+.sw-quick.sw-one { grid-template-columns: minmax(0, 1fr); }   /* the public build: one ready-made choice */
 .sw-big { position: relative; flex-direction: column; gap: var(--s-2); padding: var(--pad-lg); }
 .sw-big input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .sw-big .top { display: flex; justify-content: space-between; align-items: center; width: 100%; }

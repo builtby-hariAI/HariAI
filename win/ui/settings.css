@@ -2,6 +2,8 @@
 /* Settings, paged: a left list in two groups and one page at a time. Tokens only. */
 .set { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--s-6); max-width: 920px; margin: 0 auto; padding: var(--s-5); align-items: start; }
 .set .nav { position: sticky; top: var(--s-5); }
+.set .nav button { min-height: var(--h-sm); font-size: var(--fs-sm); letter-spacing: var(--tr-sm); }
+.set .nav [aria-current=page] { background: var(--fill-2); }
 .set .nav .grp { font-size: var(--fs-xs); color: var(--mu); padding: var(--s-3) var(--s-3) var(--s-1); }
 .set .nav .grp:first-child { padding-top: 0; }
 .set .stack { min-width: 0; }

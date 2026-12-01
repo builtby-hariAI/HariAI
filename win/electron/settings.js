@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DEFAULTS = Object.freeze({
-  name: '', theme: 'system', showBuiltByHari: true, channel: '', firstRunDone: false,
+  name: '', theme: 'system', showBuiltByHari: true, channel: '', firstRunDone: false, welcomed: false,
   aiModelId: '', aiFlavor: 'standard', voice: false, idleMinutes: 10,
   // The AI brain is optional and off. mode 'cli' = the user's own logged-in `claude -p`; 'key' = their own API key.
   claudeEnabled: false, claudeMode: 'cli', claudeModel: 'default', brain: 'local',
@@ -31,6 +31,7 @@ function normalize(s = {}) {
   if (!['local', 'claude'].includes(o.brain)) o.brain = 'local';
   o.showBuiltByHari = o.showBuiltByHari !== false;
   o.firstRunDone = o.firstRunDone === true;
+  o.welcomed = o.welcomed === true || o.firstRunDone;   // the welcome screen is shown once, and never to someone who already set the app up
   o.voice = o.voice === true;
   o.homeBrain = o.homeBrain === true;
   o.lanMode = o.lanMode === true;

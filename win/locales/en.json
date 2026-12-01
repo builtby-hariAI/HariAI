@@ -614,7 +614,7 @@
   "setup.ui.sync.notes.hint": "Your notes.",
   "setup.ui.sync.settings.hint": "Your choices, like theme and voice.",
   "setup.ui.sync.chatHistory.hint": "Past chats. Needs encryption on.",
-  "setup.ui.personality.title": "Hari's personality",
+  "setup.ui.personality.title": "The assistant's personality",
   "setup.ui.personality.body": "How the assistant sounds and behaves. This is a separate choice and stays off unless you turn it on here. Needs encryption on.",
   "setup.ui.personality.switch": "Share the personality too",
   "setup.ui.brain.title": "Which AI should answer?",
@@ -887,5 +887,15 @@
   "setup.ui.skip": "Skip for now",
   "brain.menu.hint": "Pick what answers your messages.",
   "appearance.name.hint": "Used to greet you in chat. Leave it empty and HariAI greets you without a name.",
-  "ai.models.confirm.title": "Delete this model?"
+  "ai.models.confirm.title": "Delete this model?",
+  "window.controls": "Window",
+  "window.minimize": "Minimize",
+  "window.maximize": "Maximize",
+  "window.restore": "Restore",
+  "window.close": "Close",
+  "welcome.title": "Welcome.",
+  "welcome.title.named": "Welcome, {name}.",
+  "welcome.lead": "This was made for you.",
+  "welcome.go": "Continue",
+  "welcome.hint": "A few quick choices come next. It takes about a minute."
 }

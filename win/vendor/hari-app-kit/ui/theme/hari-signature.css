@@ -1,16 +1,12 @@
 /* Built by Hari - MIT License
-   Hari Signature v1 tokens. One theme file for PC Manager and HariAI.
+   Hari Signature 1.0 tokens (the Apple pass). One theme file for PC Manager and HariAI. Successor of tokens.css: same names,
+   same nine colours, same grid and haze. What changed is craft: softer layered shadows, hairlines instead of borders,
+   12 / 14 px corners, size-aware letter spacing, calmer motion, window chrome and scrollbar tokens. See APPLE-PASS.md.
 
    How to use
      1. Load this file first (before any component CSS).
      2. Light/dark follows the system. A toggle sets <html data-theme="light|dark">; remove the attribute for "System".
-     3. Use the tokens, never a literal colour, size, radius or shadow.
-
-   What is kept from the original Hari Signature (names AND values, untouched):
-     --bg --sf --sf2 --bd --tx --mu --a --a2 --on --glow --r --br --pad --gap --font
-   What the starter added and v1 keeps: darker --up/--dn (AA), --bd-strong, the 6% page grid.
-   What v1 adds: the scales below (type, space, radius, elevation, motion), named tints, haze and grid tokens.
-   Old names keep working, so this file can replace hari-signature.css, pcm-theme.css section 1 and compact.css :root as-is. */
+     3. Use the tokens, never a literal colour, size, radius or shadow. */
 
 @font-face{
   font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;
@@ -26,10 +22,14 @@
   --a:#4257b3;  --a2:#b3593a; --on:#ffffff;
   /* -- colour: status (AA on --sf and --bg; not for text on --sf2) -- */
   --up:#0e7a4b; --dn:#c0362d;
-  --warn:var(--a2);            /* one name for rust-as-warning (was a2 / coral / warning / rust) */
-  --warn-tx:#9a4a2e;           /* rust for TEXT: 4.5:1 on bg, sf2 and on the warn tint */
-  /* -- colour: control borders, 3:1 on sf, bg and sf2 (was #8e99c9 = 2.2 to 2.8) -- */
+  --warn:var(--a2);
+  --warn-tx:#9a4a2e;
+  /* -- colour: control borders, 3:1 on sf, bg and sf2 -- */
   --bd-strong:#6f7aa8;
+  /* -- what shadows are made of (never the accent: shadows are neutral, glows are accent) -- */
+  --shade:#1b2350;
+  --hair-amt:9%;                           /* hairline strength: text colour at this share */
+  --lift-amt:7%;                           /* how dark a resting card shadow is */
 
   /* -- haze + grid -- */
   --haze-1:#4b5daa; --haze-1-amt:34%;      /* top right */
@@ -48,6 +48,7 @@
   --up:#4fd08a; --dn:#ff7b6e;
   --warn-tx:#eaa988;
   --bd-strong:#7b84bd;
+  --shade:#070a1f; --hair-amt:10%; --lift-amt:28%;
   --glow:10px;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
@@ -57,63 +58,79 @@
   --up:#4fd08a; --dn:#ff7b6e;
   --warn-tx:#eaa988;
   --bd-strong:#7b84bd;
+  --shade:#070a1f; --hair-amt:10%; --lift-amt:28%;
   --glow:10px;
 }}
 
 /* ===== Theme-independent tokens ===== */
 :root{
-  /* -- named tints (every color-mix recipe the apps repeat today) -- */
-  --a-soft:color-mix(in srgb,var(--a) 16%,var(--sf));          /* selected chip, tab, user bubble */
-  --a-softer:color-mix(in srgb,var(--a) 8%,var(--sf));         /* hover */
+  /* -- named tints -- */
+  --a-soft:color-mix(in srgb,var(--a) 14%,var(--sf));          /* selected chip, tab, user bubble */
+  --a-softer:color-mix(in srgb,var(--a) 7%,var(--sf));         /* hover */
   --a-line:color-mix(in srgb,var(--a) 55%,var(--bd));          /* border of a selected thing */
   --up-soft:color-mix(in srgb,var(--up) 16%,var(--sf));
   --warn-soft:color-mix(in srgb,var(--a2) 18%,var(--sf));
   --dn-soft:color-mix(in srgb,var(--dn) 14%,var(--sf));
-  --glass:color-mix(in srgb,var(--sf) 82%,transparent);        /* top bar, sidebar */
+  --hair:color-mix(in srgb,var(--tx) var(--hair-amt),transparent);   /* separators and card edges: a hairline, not a border */
+  --fill:color-mix(in srgb,var(--tx) 5%,transparent);                /* quiet control fill (ghost button, icon button, hover) */
+  --fill-2:color-mix(in srgb,var(--tx) 9%,transparent);              /* pressed */
+
+  /* -- materials (Windows 10 has no Mica or acrylic: these are CSS only) -- */
+  --glass:color-mix(in srgb,var(--sf) 82%,transparent);              /* kept name: sidebar */
+  --material-bar:color-mix(in srgb,var(--bg) 72%,transparent);       /* window top bar: the page colour, see-through once content scrolls under */
+  --material-sheet:color-mix(in srgb,var(--sf) 88%,transparent);     /* menus, floating prompts */
+  --material-blur:saturate(1.6) blur(22px);
 
   /* -- type -- */
   --font:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
-  --fs-axis:11px;   /* chart axis labels only */
-  --fs-xs:12px;     /* captions, labels, pills. The smallest text size */
-  --fs-sm:13px;     /* hints, buttons, table cells */
-  --fs-md:14px;     /* body */
-  --fs-lg:16px;     /* lead line, card titles */
-  --fs-xl:18px;     /* section title */
-  --fs-2xl:22px;    /* page title (the original .ttl) */
-  --fs-3xl:28px;    /* greeting, big numbers */
-  --fs-num:26px;    /* KPI number */
+  --fs-axis:11px;
+  --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:18px; --fs-2xl:22px; --fs-3xl:28px;
+  --fs-hero:40px;   /* the welcome line only */
+  --fs-num:26px;
   --lh:1.5; --lh-tight:1.15;
   --fw-r:400; --fw-m:500; --fw-s:600; --fw-b:700;
-  --track-tight:-.01em;
+  /* letter spacing gets tighter as text gets bigger (the bundled Inter has no optical-size axis, so this does that job) */
+  --tr-xs:.004em; --tr-sm:0em; --tr-md:-.006em; --tr-lg:-.011em; --tr-xl:-.014em; --tr-2xl:-.019em; --tr-3xl:-.022em; --tr-hero:-.028em;
+  --track-tight:var(--tr-xl);
 
   /* -- space (4 px base) -- */
-  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px; --s-7:32px; --s-8:48px;
-  --pad:14px; --gap:12px;          /* original: tiles and dense cards */
-  --pad-lg:20px; --gap-lg:16px;    /* v1: page-level cards and layout */
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px; --s-7:32px; --s-8:48px; --s-9:64px;
+  --pad:16px; --gap:12px;
+  --pad-lg:24px; --gap-lg:20px;
 
-  /* -- radius -- */
-  --r-sm:6px;      /* tiny things: progress ends, code */
-  --br:8px;        /* buttons, chips, inputs (original) */
-  --r:10px;        /* cards (original) */
-  --r-lg:14px;     /* hero card, dialogs, floating boxes */
+  /* -- radius: 10 to 14, nothing sharper on a surface -- */
+  --r-sm:6px;      /* tiny things: progress ends, keycaps */
+  --br:10px;       /* buttons, chips, inputs */
+  --r:12px;        /* cards, option rows */
+  --r-lg:14px;     /* hero card, dialogs, menus, bubbles, composer */
   --r-pill:999px;
 
   /* -- control heights -- */
   --h-sm:32px; --h:40px; --h-lg:44px;
 
-  /* -- elevation: cards stay flat (border only). Shadows are for things that float or glow. -- */
-  --e-0:none;
-  --e-1:0 1px 2px color-mix(in srgb,var(--tx) 6%,transparent),0 6px 18px color-mix(in srgb,var(--a) 8%,transparent);   /* hover lift, sticky bar */
-  --e-2:0 10px 34px color-mix(in srgb,var(--a) 26%,transparent);                                                       /* popover, dialog, floating prompt */
-  --shadow-glow:0 0 var(--glow) color-mix(in srgb,var(--a) 60%,transparent);                                           /* primary button, switch on, progress */
-  --shadow-glow-lg:0 0 calc(var(--glow)*3) color-mix(in srgb,var(--a) 45%,transparent);                                /* orb */
+  /* -- window chrome (frameless window: the top bar is the title bar) -- */
+  --bar-h:48px;            /* top bar height = drag region */
+  --ctl-w:46px;            /* one window control (minimise, maximise, close) */
+  --sb:10px;               /* scrollbar lane */
+  --sb-thumb:color-mix(in srgb,var(--tx) 24%,transparent);
+  --sb-thumb-hover:color-mix(in srgb,var(--tx) 42%,transparent);
 
-  /* -- motion -- */
+  /* -- elevation: soft and layered, neutral colour. Cards rest on --e-card instead of a border. -- */
+  --e-0:none;
+  --e-card:0 0 0 1px var(--hair),0 1px 2px color-mix(in srgb,var(--shade) var(--lift-amt),transparent),0 8px 24px -8px color-mix(in srgb,var(--shade) var(--lift-amt),transparent);
+  --e-1:0 0 0 1px var(--hair),0 2px 6px color-mix(in srgb,var(--shade) var(--lift-amt),transparent),0 14px 32px -10px color-mix(in srgb,var(--shade) calc(var(--lift-amt)*2),transparent);   /* hover lift, composer */
+  --e-2:0 0 0 1px var(--hair),0 8px 20px -4px color-mix(in srgb,var(--shade) calc(var(--lift-amt)*2),transparent),0 28px 64px -12px color-mix(in srgb,var(--shade) calc(var(--lift-amt)*3),transparent);   /* menu, dialog, floating prompt */
+  --shadow-glow:0 1px 2px color-mix(in srgb,var(--shade) 18%,transparent),0 4px 14px -2px color-mix(in srgb,var(--a) 38%,transparent);   /* primary button, switch on: a lift in the accent colour, not a neon glow */
+  --shadow-glow-lg:0 0 calc(var(--glow)*3) color-mix(in srgb,var(--a) 40%,transparent);                                                  /* the face */
+
+  /* -- motion: quick, soft landings; one spring for things that pop -- */
   --dur-1:120ms;   /* press, hover */
-  --dur-2:200ms;   /* switch, tab, fade */
-  --dur-3:360ms;   /* card rise, progress */
-  --ease:cubic-bezier(.2,.7,.2,1);
+  --dur-2:220ms;   /* switch, tab, fade */
+  --dur-3:420ms;   /* view change, card rise */
+  --dur-4:900ms;   /* the welcome only */
+  --ease:cubic-bezier(.32,.72,0,1);
+  --ease-spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017 19.4%,1.067 22.4%,1.089 25.5%,1.086 28.8%,1.011 43.5%,.995 51.5%,1);
 
   /* -- focus -- */
   --ring:2px solid var(--a); --ring-off:2px;
@@ -123,7 +140,7 @@
 *{box-sizing:border-box}
 html{height:100%}
 body{
-  margin:0;min-height:100%;color:var(--tx);font:var(--fw-r) var(--fs-md)/var(--lh) var(--font);
+  margin:0;min-height:100%;color:var(--tx);font:var(--fw-r) var(--fs-md)/var(--lh) var(--font);letter-spacing:var(--tr-md);
   background-color:var(--bg);
   background-image:
     linear-gradient(color-mix(in srgb,var(--a) var(--grid-soft),transparent) 1px,transparent 1px),
@@ -133,7 +150,7 @@ body{
   background-size:var(--grid-size) var(--grid-size),var(--grid-size) var(--grid-size),auto,auto;
   background-position:-1px -1px,-1px -1px,0 0,0 0;
   background-attachment:fixed;
-  -webkit-font-smoothing:antialiased;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-kerning:normal;
 }
 /* Stronger grid: charts and tables only */
 .sheet{
@@ -145,8 +162,18 @@ body{
 :focus-visible{outline:var(--ring);outline-offset:var(--ring-off)}
 [hidden]{display:none!important}
 
+/* Thin scrollbars that stay out of the way: no track, a soft thumb that shows while the pointer is over the area or it is scrolling. */
+*{scrollbar-width:thin;scrollbar-color:transparent transparent}
+*:hover,.is-scrolling{scrollbar-color:var(--sb-thumb) transparent}
+::-webkit-scrollbar{width:var(--sb);height:var(--sb);background:transparent}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+::-webkit-scrollbar-thumb{background:transparent;border-radius:var(--r-pill);border:3px solid transparent;background-clip:content-box;min-height:36px}
+*:hover::-webkit-scrollbar-thumb,.is-scrolling::-webkit-scrollbar-thumb{background-color:var(--sb-thumb)}
+::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:var(--sb-thumb-hover);border-width:2px}
+
 /* Gentle motion only. Everything stops when the system asks. */
 @media (prefers-reduced-motion:reduce){
-  :root{--dur-1:0ms;--dur-2:0ms;--dur-3:0ms}
+  :root{--dur-1:0ms;--dur-2:0ms;--dur-3:0ms;--dur-4:0ms}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }

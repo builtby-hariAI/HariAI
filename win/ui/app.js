@@ -7,6 +7,7 @@ import { h, applyTheme } from './core.js';
 import { icon } from './icons.js';
 import * as chat from './chat.js';
 import { startView, afterFirstRun, afterSetup } from './startup.js';
+import { mountWindowBar } from './windowbar.js';
 
 // Chat is the only view built before the first paint; every other screen is loaded the first time it is opened.
 // (Dynamic import() of same-origin modules is allowed by the CSP, as chat.js already does for face.js.)
@@ -18,6 +19,7 @@ const ensureConfigured = (settings) => configured || (configured = import('./app
   ai: createAiPlugin({ api, openWizard, openNearby, openSetup: () => openSetup({ again: true }) }),
 })));
 const views = {
+  welcome: () => import('./welcome.js'),
   firstrun: async () => { await ensureConfigured(); return import('../vendor/hari-app-kit/ui/firstrun.js'); },
   settings: async () => { await ensureConfigured(); return import('./settings.js'); },
   wizard: () => import('./wizard.js'),
@@ -51,6 +53,9 @@ function show(name, mounter) {
   view = mounter();
   for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.v === name ? 'page' : 'false');
   document.body.classList.toggle('ap-full', name === 'chat');
+  document.body.classList.toggle('ap-calm', name === 'welcome');   // the welcome: only the brand and the window buttons stay in the bar
+  main.scrollTop = 0;
+  main.classList.remove('ap-in'); void main.offsetWidth; main.classList.add('ap-in');   // each screen eases in (off under reduced motion)
 }
 let pendingAsk = '';
 let wantAi = false;   // the person said yes to the AI wizard on the first-run cards; it opens after the setup wizard
@@ -77,7 +82,6 @@ async function pollGameMode() {
   try { const s = await api.gamemode.status(); gm.hidden = !s.active; gm.replaceChildren(...(s.active ? [h('i', { class: 'dot' }), t('app.gamemode')] : [])); } catch { /* PC Manager not here: nothing to show */ }
 }
 
-const initial = (name) => (String(name || 'H').trim()[0] || 'H').toUpperCase();
 
 async function boot() {
   // The locale file and the settings do not depend on each other: load them together.
@@ -89,27 +93,32 @@ async function boot() {
   // A Nearby question (incoming file, PIN, send confirm) is answered only in the Nearby panel: open it if it arrives while it is closed.
   if (api.nearby && api.nearby.onEvent) api.nearby.onEvent((e) => { if (e && e.type === 'ask' && current !== 'nearby') openNearby(); });
   const brandName = h('span', { class: 'ap-brand' }, settings.assistantName || 'HariAI');
-  const mark = h('span', { class: 'mark', 'aria-hidden': 'true' }, initial(settings.assistantName));
-  const themeBtn = h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('app.theme'), onclick: async () => {
+  const mark = h('span', { class: 'mark', 'aria-hidden': 'true' }, h('i'), h('i'));   // the app icon, small: the face on the rounded square
+  const themeBtn = h('button', { class: 'icon-btn ap-theme', type: 'button', 'aria-label': t('app.theme'), onclick: async () => {
     const s = await api.settings.get();
     const dark = s.theme === 'dark' || (s.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     await api.settings.set({ theme: dark ? 'light' : 'dark' });
   } }, icon('moon'));
-  const head = h('header', { class: 'topbar ap-head' }, h('div', { class: 'brand' }, mark, brandName), nav, gm, chipSlot, badgeBox, themeBtn);
+  // The top bar IS the window's title bar (the window has no Windows frame): it is the drag region, and the window buttons sit at its end.
+  const head = h('header', { class: 'topbar ap-head' }, h('div', { class: 'brand' }, mark, brandName), nav, h('span', { class: 'ap-space', 'aria-hidden': 'true' }), gm, chipSlot, badgeBox, themeBtn);
   document.getElementById('app').append(h('a', { class: 'hu-sr', href: '#main' }, t('app.skip')), head, main);
+  mountWindowBar(head, { api, h, icon, t, scroller: main });
   updateBadge.mount(badgeBox, { api, onClick: openSettings });
   let setupNeeded = false;
   try { setupNeeded = !!(await api.setup.needed()).needed; } catch { /* older main process: no first-run setup */ }
-  const first = startView({ firstRunDone: !!settings.firstRunDone, setupNeeded });
-  if (first === 'chat') openChat();
-  else if (first === 'setup') openSetup();
-  else {
+  const openFirstRun = () => {
     showLazy('firstrun', views.firstrun, (m) => m.mount(main, { api, onDone: ({ openAi }) => {
       const go = afterFirstRun({ setupNeeded, openAi });
       if (go === 'setup') { wantAi = !!openAi; openSetup(); } else if (go === 'wizard') openWizard(); else openChat();
     } }));
-  }
-  api.settings.onChange((s) => { applyTheme(s.theme); brandName.textContent = s.assistantName || 'HariAI'; mark.textContent = initial(s.assistantName); document.title = s.assistantName || 'HariAI'; });
+  };
+  const first = startView({ welcomed: settings.welcomed, firstRunDone: !!settings.firstRunDone, setupNeeded });
+  if (first === 'chat') openChat();
+  else if (first === 'setup') openSetup();
+  // The welcome: one calm screen, shown once, before the first-run cards. Continue, Enter or Esc all move on.
+  else if (first === 'welcome') showLazy('welcome', views.welcome, (m) => m.mount(main, { api, onDone: openFirstRun }));
+  else openFirstRun();
+  api.settings.onChange((s) => { applyTheme(s.theme); brandName.textContent = s.assistantName || 'HariAI'; document.title = s.assistantName || 'HariAI'; });
   // Watchers that must be listening from the start but are not needed for the first paint: loaded right after it.
   import('./memoryask.js').then((m) => m.mountMemoryAsk(api)).catch(() => {});
   import('./sendask.js').then((m) => m.mountSendAsk(api)).catch(() => {});

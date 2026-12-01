@@ -109,7 +109,17 @@ test('screens: simple setup, click through to done, then export text', async () 
   await settle();
   assert.match(text(el), /Let's set up HariAI/);
   assert.match(text(el), /Step 1 of [0-9]/);
-  assert.ok(radio(el, 'hari') && radio(el, 'simple'), 'two big option cards');
+  assert.ok(radio(el, 'simple') && !radio(el, 'hari'), 'the public (friend) build: one big option card, no ready-made setup of Hari\'s');
+  assert.ok(!/Hari's setup|Mac mini/.test(text(el)), 'nothing on the page names his devices');
+  {
+    // his own build (the main process reports flavor: 'hari') keeps the second card
+    const el2 = new El('div'); const app2 = mkApp([]);
+    const w2 = mount(el2, { api: { ...app2.api, app: { info: async () => ({ flavor: 'hari' }) } }, onDone: () => {}, onSkip: () => {} });
+    await settle();
+    assert.ok(radio(el2, 'hari') && radio(el2, 'simple'), 'hari build: two big option cards');
+    assert.match(text(el2), /Hari's setup/);
+    w2.destroy();
+  }
   assert.ok(!button(el, 'Use the simple setup'), 'no separate button: picking a card and Next is enough');
   assert.ok(button(el, 'Skip for now'), 'the first page can be skipped');
   await radio(el, 'simple').fire('change'); await settle();

@@ -1,0 +1,103 @@
+/* Built by Hari - MIT License */
+/* Window chrome and the welcome. The window has no Windows title bar or frame (electron/chrome.js): the top bar below is the title bar.
+   It has no fill of its own, so the top of the window is the page itself (same colour, grid and haze, light and dark).
+   Tokens only. */
+
+/* ---------- Layout: the page never scrolls as a whole; the content area under the bar does ---------- */
+html, body { height: 100%; overflow: hidden; }
+#app { height: 100vh; min-height: 0; display: flex; flex-direction: column; }
+.ap-main { overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable both-edges; }
+body.ap-full .ap-main { overflow: hidden; scrollbar-gutter: auto; }
+
+/* ---------- Top bar = title bar ---------- */
+.ap-head {
+  -webkit-app-region: drag;                 /* drag the window by the bar; double-click maximises (Windows does both) */
+  flex: none; min-height: var(--bar-h); padding: 0 0 0 var(--s-4); gap: var(--s-3);
+  background: transparent; border-bottom: 1px solid transparent;
+  transition: border-color var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease);
+  user-select: none;
+}
+.ap-head.scrolled { border-bottom-color: var(--hair); background: var(--material-bar); }
+/* Everything you can click in the bar is not a drag handle */
+.ap-head button, .ap-head a, .ap-head .tabs, .ap-head .ap-slot, .ap-head .ap-upd, .ap-head .brain-menu, .ap-head input, .ap-head select { -webkit-app-region: no-drag; }
+.ap-head .tabs { flex: none; }
+.ap-space { flex: 1; min-width: var(--s-4); align-self: stretch; }
+.ap-head .brand { font-size: var(--fs-md); font-weight: var(--fw-s); letter-spacing: var(--tr-md); gap: var(--s-2); padding-right: var(--s-2); }
+/* The small app icon: the face on the rounded square */
+.ap-head .brand .mark {
+  width: 22px; height: 22px; border-radius: var(--r-sm); display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--a) 70%, var(--sf)), var(--a) 55%, color-mix(in srgb, var(--a) 70%, var(--shade)));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shade) 22%, transparent);
+}
+.ap-head .brand .mark i { width: 3px; height: 6px; border-radius: var(--r-pill); background: var(--on); }
+.ap-head .tab { min-height: var(--h-sm); padding: 0 var(--s-3); font-size: var(--fs-sm); letter-spacing: var(--tr-sm); border-radius: var(--r-pill); transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease); }
+.ap-head .tab:hover { background: var(--fill); }
+.ap-head .tab[aria-current=page] { background: var(--fill-2); }
+.ap-head .chip { min-height: var(--h-sm); border-radius: var(--r-pill); border-color: transparent; background: var(--fill); color: var(--tx); }
+.ap-head .chip:hover { background: var(--fill-2); border-color: transparent; }
+.ap-head .icon-btn { width: var(--h-sm); height: var(--h-sm); border: 0; background: transparent; border-radius: var(--r-pill); color: var(--mu); }
+.ap-head .icon-btn:hover { background: var(--fill); color: var(--tx); }
+.ap-theme { margin-right: var(--s-1); }
+
+/* Window buttons: flush with the top right corner, full bar height, no borders. Close turns red on hover, as on Windows. */
+.wc { display: flex; align-self: stretch; flex: none; }
+.wc-btn {
+  width: var(--ctl-w); min-height: var(--bar-h); border: 0; padding: 0; background: transparent; color: var(--tx); cursor: default;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.wc-btn svg.ic { width: 18px; height: 18px; stroke-width: 1.25; }
+.wc-btn:hover { background: var(--fill-2); }
+.wc-btn:active { background: color-mix(in srgb, var(--tx) 14%, transparent); }
+.wc-close:hover { background: var(--dn); color: var(--on); }
+.wc-close:active { background: color-mix(in srgb, var(--dn) 82%, var(--shade)); color: var(--on); }
+.wc-btn:focus-visible { outline-offset: -3px; border-radius: var(--br); }
+body.win-blur .wc-btn, body.win-blur .ap-head .brand, body.win-blur .ap-head .tab { opacity: .55; }   /* a window in the background goes quiet */
+body.win-blur .wc-btn:hover { opacity: 1; }
+
+/* The welcome: only the brand and the window buttons stay */
+body.ap-calm .ap-head .tabs, body.ap-calm .ap-slot, body.ap-calm .ap-upd, body.ap-calm .ap-theme, body.ap-calm .ap-head .pill { visibility: hidden; }
+
+@media (max-width: 720px) {
+  .ap-head { flex-wrap: wrap; row-gap: 0; padding: 0 0 0 var(--s-3); }
+  .ap-head .tabs { order: 9; flex-basis: 100%; overflow-x: auto; padding: 0 var(--s-3) var(--s-2) 0; }
+  .ap-head .chip span { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* ---------- Each screen eases in ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .ap-main.ap-in > * { animation: ap-in var(--dur-3) var(--ease) both; }
+}
+@keyframes ap-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------- The welcome ---------- */
+.wl-root { flex: 1; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-7); padding: var(--s-7) var(--s-5) var(--s-8); text-align: center; position: relative; }
+.wl-face .orb { width: 128px; height: 128px; cursor: default; border: 0; box-shadow: var(--e-1), var(--shadow-glow-lg); }
+.wl-face .orb:hover { transform: none; }
+.wl-face .orb .eyes i { width: 12px; height: 19px; }
+.wl-text { display: flex; flex-direction: column; gap: var(--s-3); }
+.wl-title { margin: 0; font-size: var(--fs-hero); font-weight: var(--fw-b); letter-spacing: var(--tr-hero); line-height: var(--lh-tight); outline: none; }
+.wl-lead { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-r); letter-spacing: var(--tr-xl); color: var(--mu); }
+.wl-actions { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); }
+.wl-go { min-width: 168px; border-radius: var(--r-pill); }
+.wl-hint { margin: 0; color: var(--mu); font-size: var(--fs-sm); letter-spacing: var(--tr-sm); }
+.wl-foot { position: absolute; left: 0; right: 0; bottom: var(--s-5); margin: 0; color: var(--mu); font-size: var(--fs-xs); letter-spacing: var(--tr-xs); }
+@media (prefers-reduced-motion: no-preference) {
+  .ap-main.ap-in > .wl-root { animation: none; }
+  .wl-face { animation: wl-pop var(--dur-4) var(--ease-spring) both; }
+  .wl-title { animation: wl-rise var(--dur-4) var(--ease) 260ms both; }
+  .wl-lead { animation: wl-rise var(--dur-4) var(--ease) 620ms both; }
+  .wl-actions { animation: wl-rise var(--dur-4) var(--ease) 1100ms both; }
+  .wl-foot { animation: wl-fade var(--dur-4) var(--ease) 1500ms both; }
+  .wl-face .orb { animation: wl-breathe 6s ease-in-out 1.2s infinite; }
+}
+@keyframes wl-pop { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: none; } }
+@keyframes wl-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes wl-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wl-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+@media (max-height: 560px) { .wl-root { gap: var(--s-5); } .wl-face .orb { width: 96px; height: 96px; } }
+@media (max-width: 520px) {
+  /* a narrow window: the brain chip keeps its dot and arrow; its words stay available to screen readers */
+  .ap-head .chip span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ap-space { min-width: 0; }
+}

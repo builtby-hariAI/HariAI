@@ -1,5 +1,5 @@
 // Built by Hari - MIT License
-// Line icons for the Hari Signature look: 24 box, stroke 1.6, round caps and joins, no fills, currentColor (see svg.ic in the kit's ui.css).
+// Line icons for the Hari Signature look: 24 box, stroke 1.5, round caps and joins, no fills, currentColor (see svg.ic in the kit's ui.css).
 // icon('mic') -> <svg class="ic">. Unknown names draw nothing. Paths only: no strings a person reads live here.
 const PATHS = {
   home: 'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z',
@@ -41,7 +41,12 @@ const PATHS = {
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   wand: 'M5 19 16 8M14 6l4 4M18 3v3M16.5 4.5h3M6 5v2M5 6h2M19 15v2M18 16h2',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
-  pause: 'M9 6v12M15 6v12'
+  pause: 'M9 6v12M15 6v12',
+  // window buttons (top bar): same box and stroke as every other icon
+  winmin: 'M7 12h10',
+  winmax: 'M9.5 7h5A2.5 2.5 0 0 1 17 9.5v5a2.5 2.5 0 0 1-2.5 2.5h-5A2.5 2.5 0 0 1 7 14.5v-5A2.5 2.5 0 0 1 9.5 7z',
+  winrestore: 'M10 6.5h5A2.5 2.5 0 0 1 17.5 9v5M8.5 9.5h4A2.5 2.5 0 0 1 15 12v3.5a2 2 0 0 1-2 2H8.5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z',
+  winclose: 'M7.5 7.5l9 9M16.5 7.5l-9 9'
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

@@ -22,12 +22,13 @@ export function mountAssistant(pane, { api, settings: S, save: rawSave, h, toggl
     name.value = got; msg.textContent = t('assistant.name.saved', { name: got });
   };
   name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
+  let flavor = 'friend';   // the public build has no "Hari's style" button
   const draw = (cur) => {
     box.textContent = '';
     const tone = choice('as-tone', t('assistant.tone'), TONES.map((id) => ({ value: id, label: t('assistant.tone.' + id), hint: t('assistant.tone.' + id + '.hint') })), TONES.includes(cur.tone) ? cur.tone : 'friendly',
       async (v) => { cur = { ...cur, ...(await save({ tone: v })) }; msg.textContent = t('assistant.tone.saved', { tone: t('assistant.tone.' + v) }); });
     tone.classList.add('tones');
-    box.append(
+    box.append(...[
       h('div', { class: 'me' },
         h('span', { class: 'orb sm', 'aria-hidden': 'true' }, h('span', { class: 'eyes' }, h('i'), h('i'))),
         h('div', { class: 'grow' },
@@ -37,8 +38,9 @@ export function mountAssistant(pane, { api, settings: S, save: rawSave, h, toggl
       h('h3', { class: 'dv-h' }, t('assistant.personality')),
       tone,
       toggle(t('assistant.roast'), cur.roast !== false, async (v) => { cur = { ...cur, ...(await save({ roast: v })) }; msg.textContent = t(v ? 'assistant.roast.on' : 'assistant.roast.off'); }, t('assistant.roast.hint')),
-      h('div', { class: 'hu-actions' }, h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: async () => { const r = await save({ roast: false, tone: 'no-nonsense' }); msg.textContent = t('assistant.preset.done'); draw({ ...cur, ...r, roast: false, tone: 'no-nonsense' }); } }, t('assistant.preset'))),
-      h('p', { class: 'hu-hint' }, t('assistant.preset.hint')), msg);
+      flavor === 'hari' ? h('div', { class: 'hu-actions' }, h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: async () => { const r = await save({ roast: false, tone: 'no-nonsense' }); msg.textContent = t('assistant.preset.done'); draw({ ...cur, ...r, roast: false, tone: 'no-nonsense' }); } }, t('assistant.preset'))) : null,
+      flavor === 'hari' ? h('p', { class: 'hu-hint' }, t('assistant.preset.hint')) : null, msg].filter(Boolean));
   };
   draw({ roast: S.roast, tone: S.tone });
+  Promise.resolve(api && api.app && api.app.info ? api.app.info() : null).then((i) => { if (i && i.flavor === 'hari') { flavor = 'hari'; draw({ roast: S.roast, tone: S.tone }); } }).catch(() => {});
 }

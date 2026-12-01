@@ -7,11 +7,11 @@
   font: var(--fw-r) var(--fs-sm)/1.4 var(--font); color: var(--tx);
 }
 .hari-orb__btn {
-  position: relative; width: var(--orb); height: var(--orb); border-radius: 50%; border: 1px solid var(--bd); cursor: pointer; padding: 0;
+  position: relative; width: var(--orb); height: var(--orb); border-radius: 50%; border: 0; cursor: pointer; padding: 0;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--a) 55%, var(--sf)), var(--sf) 72%);
   color: var(--a); display: grid; place-items: center; touch-action: none; user-select: none;
-  box-shadow: var(--shadow-glow-lg);
-  transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+  box-shadow: var(--e-card), var(--shadow-glow-lg);
+  transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-3) var(--ease-spring);
 }
 .hari-orb__btn::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--a) 30%, transparent); pointer-events: none; }
 .hari-orb__btn:hover { transform: scale(1.03); }

@@ -59,7 +59,7 @@
   "setup.ui.sync.notes.hint": "Your notes.",
   "setup.ui.sync.settings.hint": "Your choices, like theme and voice.",
   "setup.ui.sync.chatHistory.hint": "Past chats. Needs encryption on.",
-  "setup.ui.personality.title": "Hari's personality",
+  "setup.ui.personality.title": "The assistant's personality",
   "setup.ui.personality.body": "How the assistant sounds and behaves. This is a separate choice and stays off unless you turn it on here. Needs encryption on.",
   "setup.ui.personality.switch": "Share the personality too",
 

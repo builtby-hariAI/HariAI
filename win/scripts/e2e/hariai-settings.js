@@ -12,7 +12,9 @@ module.exports = {
   teardown: async (ctx) => { await ctx.mock.close(); },
   env: (ctx) => ({ HARIAI_USER_DATA: ctx.userData, HARIAI_OLLAMA_HOST: ctx.mock.host }),
   steps: [
-    { expect: { text: 'What should we call you?' }, label: 'app opens' },
+    { expect: { text: 'This was made for you.' }, label: 'app opens on the welcome' },
+    { click: { role: 'button', name: 'Continue' }, label: 'welcome: continue' },
+    { expect: { text: 'What should we call you?' }, label: 'first-run cards' },
     { click: { role: 'button', name: 'Chat' }, label: 'skip to chat' },
     { click: { role: 'button', name: 'Settings' }, label: 'open Settings' },
     { label: 'Assistant page', fn: async (ctx, page) => { await page.getByRole('button', { name: 'Assistant' }).click(); } },
@@ -36,7 +38,7 @@ module.exports = {
         await page.getByText('The assistant is now called Primus.').waitFor({ timeout: 5000 });
         await page.waitForFunction(() => document.querySelector('.ap-brand').textContent === 'Primus', null, { timeout: 5000 });
       } },
-    { label: 'Hari style preset', fn: async (ctx, page) => { await page.getByRole('button', { name: "Use Hari's style" }).click(); await page.getByText("Hari's style is on: no-nonsense, no roasts.").waitFor({ timeout: 5000 }); } },
+    { label: 'public build: no Hari style button', fn: async (ctx, page) => { if (await page.getByRole('button', { name: "Use Hari's style" }).count()) throw new Error('the friend build shows the Hari style button'); } },
     { label: 'pairing shows code area after Show my code (or a clear message)', fn: async (ctx, page) => {
         await page.getByRole('button', { name: 'Devices' }).click();
         await page.getByRole('button', { name: 'Show my code' }).click();
