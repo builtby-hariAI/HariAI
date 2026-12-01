@@ -111,6 +111,7 @@ async function boot() {
   // Watchers that must be listening from the start but are not needed for the first paint: loaded right after it.
   import('./memoryask.js').then((m) => m.mountMemoryAsk(api)).catch(() => {});
   import('./sendask.js').then((m) => m.mountSendAsk(api)).catch(() => {});
+  import('./toolask.js').then((m) => m.mountToolAsk(api)).catch(() => {});
   import('./learned.js').then((m) => m.watchCount(api, (n) => { settingsTab.textContent = n ? t('learned.tab', { n }) : t('app.settings'); })).catch(() => {});   // "Settings (2)" while facts wait in Memory
   // PC Manager's "Ask HariAI": open the window on the chat with the question in the box (never answered silently).
   api.events.onAsk(({ question }) => { if (!settings.firstRunDone) return; pendingAsk = String(question || ''); openChat(); });
