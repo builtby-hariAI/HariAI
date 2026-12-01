@@ -110,5 +110,5 @@ function buildRoutes(s) {
     'voice:installNatural': (o) => s.voice.installNatural(o),
   };
 }
-const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'learned:changed', 'send:ask', 'pairing:state', 'memory:changed', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'ask:prefill', 'updates:changed', 'setup:changed', 'nearby:event'];
+const EVENTS = ['chat:event', 'ai:state', 'ai:progress', 'settings:changed', 'memory:ask', 'learned:changed', 'send:ask', 'pairing:state', 'memory:changed', 'persona:progress', 'voice:install', 'ai:autoUnloaded', 'hotkey:toggle', 'hotkey:down', 'hotkey:up', 'ask:prefill', 'updates:changed', 'setup:changed', 'nearby:event'];
 module.exports = { buildRoutes, EVENTS };

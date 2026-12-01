@@ -248,7 +248,7 @@ test('protocol: voice scripts are served from ai/voice/src by name only; the CSP
 
 test('main wires the mic permission to the app window only, the voice preload, orb IPC, hotkey and local API', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-  for (const needle of ["perm === 'media' && mine(wc)", 'registerPreloadScript', 'preload-voice.js', 'registerVoiceIpc', 'globalShortcut.register', "kitDiscoveryDir()", 'onAsk', 'onVoice', 'hub.init()']) assert.ok(src.includes(needle), needle);
+  for (const needle of ["perm === 'media' && mine(wc)", 'registerPreloadScript', 'preload-voice.js', 'registerVoiceIpc', 'createSummon', "kitDiscoveryDir()", 'onAsk', 'onVoice', 'hub.init()']) assert.ok(src.includes(needle), needle);
   assert.ok(!/setPermissionRequestHandler\(\(_wc, _perm, cb\) => cb\(true\)\)/.test(src));
   const html = fs.readFileSync(path.join(__dirname, '..', '..', 'ui', 'app.html'), 'utf8');
   assert.ok(html.indexOf('orb-machine.js') < html.indexOf('app.js') && html.indexOf('mic-capture.js') < html.indexOf('app.js'));

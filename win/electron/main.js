@@ -4,7 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { spawn, execFile } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, ipcMain, protocol, net, safeStorage, clipboard, shell: osShell, session, Menu, dialog, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, safeStorage, clipboard, shell: osShell, session, Menu, dialog, globalShortcut, Tray, nativeImage } = require('electron');
 const { SCHEME, HOST, resolveAppPath, contentType, CSP } = require('./protocol');
 const { createShell } = require('./shell');
 const { buildRoutes } = require('./routes');
@@ -14,6 +14,7 @@ const { VoiceEngine, models: voiceModels } = require('../ai/voice/src');
 const { whisperAsset } = require('../ai/voice/src/platform');
 const { registerVoiceIpc } = require('../ai/voice/src/voice-ipc');
 const { createLocalApi } = require('../services/local-api');
+const { createSummon, createKeyPoller } = require('./summon');
 const updates = require('./update');
 const adopt = require('./adopt');
 
@@ -43,7 +44,8 @@ function start() {
   let win = null;
   let hub = null;
   let localApi = null;
-  let hotkeyOn = '';
+  let summon = null;
+  let tray = null;
   let updater = null;
   const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
 
@@ -92,7 +94,7 @@ function start() {
       }),
       crypt: { available: () => safeStorage.isEncryptionAvailable(), encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) },
       ollamaHost: process.env.HARIAI_OLLAMA_HOST || undefined, // local addresses only (checked by the brain)
-      clipboard, openUrl: (u) => osShell.openExternal(u), appVersion: app.getVersion(), send, getUpdater: () => updater, pcm: link, voice: voiceSvc, applyHotkey: (a) => applyHotkey(a),
+      clipboard, openUrl: (u) => osShell.openExternal(u), appVersion: app.getVersion(), send, getUpdater: () => updater, pcm: link, voice: voiceSvc, applyHotkey: (a) => applyHotkey(a), applyTalkMode: (m) => summon && summon.update({ talkMode: m }),
       pickPath: async (kind) => {
         const r = await dialog.showOpenDialog(win, { properties: [kind === 'folder' ? 'openDirectory' : 'openFile'] });
         return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
@@ -121,6 +123,18 @@ function start() {
       removeHandler: (ch) => ipcMain.removeHandler(ch), removeListener: (ch, fn) => ipcMain.removeAllListeners(ch),
     };
     registerVoiceIpc({ ipcMain: guarded, voice: voiceSvc.engine, send, gameMode: link });
+    // Summon without listening: the hotkey and the tray only open the mic while pressed. Registered only while voice is on and Game Mode is off.
+    const showOrb = () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
+    summon = createSummon({ globalShortcut, poller: createKeyPoller({ spawn }), cancelSpeech: () => voiceSvc.engine.cancelSpeech(), emit: (ch) => send(ch), showWindow: showOrb });
+    link.on('change', (on) => summon.update({ gameMode: !!on }));
+    try {
+      const px = Buffer.alloc(16 * 16 * 4);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 <= 49) { const i = (y * 16 + x) * 4; px[i] = 0xf0; px[i + 1] = 0x6a; px[i + 2] = 0x5b; px[i + 3] = 255; }
+      tray = new Tray(nativeImage.createFromBitmap(px, { width: 16, height: 16 }));
+      tray.setToolTip('HariAI: hold to talk');
+      tray.on('mouse-down', () => summon.trayPress());
+      tray.on('mouse-up', () => summon.trayRelease());
+    } catch { tray = null; }
     // Everything that is not needed for the first paint starts after the window is shown: the old-data adoption, the updater,
     // the loopback API for PC Manager, the shell's housekeeping (hub.init) and the global hotkey (only while voice is on).
     const startBackground = () => {
@@ -142,7 +156,7 @@ function start() {
       });
       localApi.start().catch(() => { localApi = null; });
       hub.init().catch(() => {});
-      if (hub._settings.get().voice) applyHotkey(hub._settings.get().hotkey);
+      { const st = hub._settings.get(); summon.update({ gameMode: !!link.isOn(), talkMode: st.talkMode }); if (st.voice) applyHotkey(st.hotkey); }
     };
 
     const lightBg = '#eef1fb'; const darkBg = '#181c3c';
@@ -161,20 +175,17 @@ function start() {
     win.loadURL(`${ORIGIN}ui/app.html`);
   });
 
-  /** Global push-to-talk hotkey (default Ctrl+Space): press once to start, press again to stop. Never registers anything else. */
+  /** Global push-to-talk hotkey (default Ctrl+Space): hold to talk, or tap to start and tap to stop (Settings). Empty = off. */
   function applyHotkey(accel) {
-    try { if (hotkeyOn) globalShortcut.unregister(hotkeyOn); } catch { /* none */ }
-    hotkeyOn = '';
-    if (!accel) return false;
-    try { if (globalShortcut.register(accel, () => send('hotkey:toggle')) ) { hotkeyOn = accel; return true; } } catch { /* taken by another app */ }
-    return false;
+    if (!summon) return false;
+    return summon.update({ voice: !!accel, hotkey: accel });
   }
 
   let quitting = false;
   app.on('before-quit', (e) => {
     if (quitting || !hub) return;
     e.preventDefault(); quitting = true;
-    try { globalShortcut.unregisterAll(); } catch { /* none */ }
+    try { if (summon) summon.dispose(); globalShortcut.unregisterAll(); if (tray) tray.destroy(); } catch { /* none */ }
     if (updater) updater.stop();
     const stopApi = localApi ? localApi.stop().catch(() => {}) : Promise.resolve();
     stopApi.then(() => hub.shutdown()).catch(() => {}).finally(() => app.quit());

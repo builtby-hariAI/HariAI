@@ -166,6 +166,9 @@ export function mountOrb(root, o = {}) {
     machine, say, state: () => machine.state,
     /** Global push-to-talk hotkey: press once to start, press again to stop (the OS gives key presses, not releases). */
     toggle() { userActed = true; if (machine.state === 'listening') { machine.press(); machine.release(Date.now() + 1000); } else if (machine.state === 'idle') { machine.press(); machine.release(Date.now() + 0); } },
+    /** Global hold-to-talk: the key or tray went down (mic opens; also stops speech = barge-in) / came up (mic closes, sends). */
+    holdStart() { userActed = true; if (machine.state === 'idle' || machine.state === 'speaking') machine.press(); },
+    holdEnd() { if (machine.state === 'listening') { machine.release(Date.now() + 1000); } },
     focus() { btn.focus(); },
     destroy() {
       destroyed = true; mic.stop(); stopAudio(); offs.forEach((f) => f());

@@ -9,7 +9,7 @@ const DEFAULTS = Object.freeze({
   // Claude is optional and off. mode 'cli' = the user's own logged-in `claude -p`; 'key' = their own API key.
   claudeEnabled: false, claudeMode: 'cli', claudeModel: 'default', brain: 'local',
   // Home brain (a paired phone asks this PC), LAN mode, global push-to-talk hotkey, soft sound cues (one mute switch).
-  homeBrain: false, lanMode: false, hotkey: 'Control+Space', soundCues: true,
+  homeBrain: false, lanMode: false, hotkey: 'Control+Space', talkMode: 'hold', soundCues: true,
   // The assistant's name (Hari's own is "Primus"), light roasts (friends: on; Hari's preset: off + no-nonsense) and the tone.
   assistantName: 'HariAI', roast: true, tone: 'friendly',
 });
@@ -36,6 +36,7 @@ function normalize(s = {}) {
   o.lanMode = o.lanMode === true;
   o.soundCues = o.soundCues !== false;
   o.hotkey = HOTKEY.test(String(o.hotkey)) ? String(o.hotkey) : DEFAULTS.hotkey;
+  o.talkMode = o.talkMode === 'tap' ? 'tap' : 'hold';   // hold the key to talk (default) or tap once to start and again to stop
   o.claudeEnabled = o.claudeEnabled === true;
   if (!o.claudeEnabled && o.brain === 'claude') o.brain = 'local'; // Claude off means local only
   o.name = String(o.name || '').slice(0, 40);
