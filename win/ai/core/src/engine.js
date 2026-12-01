@@ -41,7 +41,7 @@ function createEngine(cfg) {
       const system = buildSystemPrompt({ name: cfg.userName, memoryFacts: memory.list().map((m) => m.fact), spoken: !!opts.spoken,
         personality: typeof cfg.personality === 'function' ? cfg.personality() : cfg.personality,
         assistantName: val(cfg.assistantName), roast: val(cfg.roast), tone: val(cfg.tone) });
-      return runAgent({ brain, toolbox, system, messages: [...history, { role: 'user', content: text }], signal });
+      return runAgent({ brain, toolbox, system, messages: [...history, { role: 'user', content: text }], signal, timer: opts.timer });
     },
     /** Undo the last n actions, or only the given ids (from undoList/actions). */
     undo: (n, ids) => toolbox.undo(n, ids),
