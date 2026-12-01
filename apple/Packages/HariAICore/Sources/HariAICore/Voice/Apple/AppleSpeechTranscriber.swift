@@ -94,20 +94,24 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
 
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
-        try session.setActive(true)
-        #endif
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        // No input device (a Mac mini without a microphone, or access just revoked) gives a 0 Hz format, and installTap
-        // would raise an Objective-C exception that Swift cannot catch. Stop here with a plain error instead.
-        guard format.sampleRate > 0, format.channelCount > 0 else {
+        do {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
+            try session.setActive(true)
+        } catch {
             newRun.cancel(); releaseLegacy()
-            throw VoiceStartError.noMicrophone
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            throw error
         }
+        #endif
+        // Every AVAudioEngine call below can raise an Objective-C exception on a device change (a headset plugged in or
+        // pulled out mid-press), and Swift cannot catch those. The whole block runs under the catcher.
+        final class Built: @unchecked Sendable {
+            var engine: AVAudioEngine?
+            var noInput = false
+            var startError: Error?
+        }
+        let built = Built()
         meter.reset()
-        // A headset plugged in or pulled out mid-press can still make installTap raise. Catch it and fail softly.
         let tap: AVAudioNodeTapBlock = { [weak self] buffer, _ in
             newRun.append(buffer)
             guard let self, let ch = buffer.floatChannelData else { return }
@@ -115,18 +119,40 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
             self.lock.lock(); let level = self.meter.process(samples); self.lock.unlock()
             onLevel(level)
         }
-        if let reason = HariAICatchException({ input.installTap(onBus: 0, bufferSize: 4096, format: format, block: tap) }) {
-            NSLog("Primus voice: stage=mic-tap failed: %@", reason)
+        let reason = HariAICatchException({
+            let engine = AVAudioEngine()
+            built.engine = engine
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            // No input device (a Mac mini without a microphone, or access just revoked) gives a 0 Hz format.
+            guard format.sampleRate > 0, format.channelCount > 0 else { built.noInput = true; return }
+            input.installTap(onBus: 0, bufferSize: 4096, format: format, block: tap)
+            do { engine.prepare(); try engine.start() } catch { built.startError = error }
+        })
+        func teardown() {
+            if let e = built.engine {
+                _ = HariAICatchException({ e.inputNode.removeTap(onBus: 0); e.stop() })
+            }
             newRun.cancel(); releaseLegacy()
+            #if os(iOS)
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            #endif
+        }
+        if let reason {
+            NSLog("Primus voice: stage=mic-setup raised: %@", reason)
+            teardown()
             throw VoiceStartError.noMicrophone
         }
-        do { engine.prepare(); try engine.start() } catch {
+        if built.noInput { teardown(); throw VoiceStartError.noMicrophone }
+        if let error = built.startError {
             NSLog("Primus voice: stage=engine-start failed: %@", error.localizedDescription)
-            input.removeTap(onBus: 0); newRun.cancel(); releaseLegacy(); throw error
+            teardown()
+            throw error
         }
+        guard let engine = built.engine else { teardown(); throw VoiceStartError.noMicrophone }
         guard claim(engine: engine, run: newRun, generation: myGeneration) else {
             // A cancel or a newer start happened while this one was suspended: do not take over the microphone.
-            input.removeTap(onBus: 0); engine.stop(); newRun.cancel(); releaseLegacy()
+            teardown()
             throw CancellationError()
         }
     }
@@ -136,6 +162,9 @@ public final class AppleSpeechTranscriber: SpeechTranscribing, @unchecked Sendab
     private func claim(engine: AVAudioEngine, run: RecognitionRun, generation expected: Int) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard generation == expected else { return false }
+        // Never leave an earlier engine running with its tap installed: stop it before replacing it.
+        if let old = self.engine { old.inputNode.removeTap(onBus: 0); old.stop() }
+        self.run?.cancel()
         self.engine = engine; self.run = run
         return true
     }
@@ -323,6 +352,7 @@ final class ModernRecognitionRun: RecognitionRun, @unchecked Sendable {
         if converter == nil { converter = AVAudioConverter(from: buffer.format, to: format) }
         guard let converter else { return nil }
         let ratio = format.sampleRate / buffer.format.sampleRate
+        guard ratio.isFinite, ratio > 0 else { return nil }
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
         guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
         var supplied = false

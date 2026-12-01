@@ -125,4 +125,26 @@ final class VoiceReliabilityTests: XCTestCase {
         let phase = await session.phase
         XCTAssertEqual(phase, .idle)
     }
+
+    func testHeldTooLongReleasesTheMicrophone() async throws {
+        let t = FakeTranscriber(final: "hello there")
+        let (hub, box) = hubWithNotices()
+        let session = VoiceSession(transcriber: t, speaker: FakeSpeaker(), events: hub, maxListenSeconds: 0.15, ask: { _ in "ok" })
+        await session.pressDown()
+        XCTAssertTrue(t.micOpen)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertFalse(t.micOpen, "a lost release must not leave the microphone open")
+        XCTAssertTrue(box.list.contains("Stopped listening (held too long)."))
+        let phase = await session.phase
+        XCTAssertNotEqual(phase, .listening)
+    }
+
+    func testNormalReleaseCancelsTheLimit() async throws {
+        let t = FakeTranscriber(final: "")
+        let (hub, box) = hubWithNotices()
+        let session = VoiceSession(transcriber: t, speaker: FakeSpeaker(), events: hub, maxListenSeconds: 0.2, ask: { _ in "ok" })
+        await session.pressDown(); await session.pressUp()
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertFalse(box.list.contains("Stopped listening (held too long)."))
+    }
 }

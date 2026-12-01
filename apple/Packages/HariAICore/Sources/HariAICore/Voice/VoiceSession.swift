@@ -23,13 +23,17 @@ public actor VoiceSession {
     private var lastStart: Task<Void, Never>?
     private let startTimeout: TimeInterval
     private let finishTimeout: TimeInterval
+    /// A press can never hold the microphone longer than this, even if the release is lost (focus change, a view going away).
+    private let maxListenSeconds: TimeInterval
+    private var capTask: Task<Void, Never>?
 
     public init(transcriber: SpeechTranscribing, speaker: SpeechSpeaking, cues: CuePlaying = SilentCuePlayer(),
                 gate: SoundCueGate = SoundCueGate(), events: VoiceEventHub = VoiceEventHub(),
                 spokenLimit: (sentences: Int, chars: Int)? = (3, 360),
-                startTimeout: TimeInterval = 30, finishTimeout: TimeInterval = 10, ask: @escaping Ask) {
+                startTimeout: TimeInterval = 30, finishTimeout: TimeInterval = 10,
+                maxListenSeconds: TimeInterval = 60, ask: @escaping Ask) {
         machine.spokenLimit = spokenLimit
-        self.startTimeout = startTimeout; self.finishTimeout = finishTimeout
+        self.startTimeout = startTimeout; self.finishTimeout = finishTimeout; self.maxListenSeconds = maxListenSeconds
         self.transcriber = transcriber; self.speaker = speaker; self.cues = cues
         self.gate = gate; self.events = events; self.ask = ask
     }
@@ -49,11 +53,27 @@ public actor VoiceSession {
 
     public func pressDown() async {
         let fx = machine.handle(.pressDown)
+        capTask?.cancel(); capTask = nil
+        if machine.phase == .listening {
+            let turn = machine.turn, limit = maxListenSeconds
+            capTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(max(0, limit) * 1_000_000_000))
+                if !Task.isCancelled { await self?.listenLimitReached(turn: turn) }
+            }
+        }
         await apply(fx)
+    }
+
+    private func listenLimitReached(turn: Int) async {
+        guard machine.turn == turn, machine.phase == .listening else { return }
+        NSLog("Primus voice: stage=listen hit the %.0fs limit, releasing", maxListenSeconds)
+        events.send(.notice("Stopped listening (held too long)."))
+        await pressUp()
     }
 
     public func pressUp() async {
         guard machine.phase == .listening else { return }
+        capTask?.cancel(); capTask = nil
         if startingTurn == machine.turn {
             // Released before listening really began: abandon the turn; the start closes the mic when it completes.
             let fx = machine.handle(.cancel)
@@ -75,6 +95,7 @@ public actor VoiceSession {
     }
 
     public func cancel() async {
+        capTask?.cancel(); capTask = nil
         let fx = machine.handle(.cancel)
         await apply(fx)
     }
