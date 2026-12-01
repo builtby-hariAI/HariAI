@@ -8,7 +8,8 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { createVoiceService, NATURAL_LICENCE } = require('../voice');
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-nv-'));
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-nv-')); made.push(d); return d; };
 function make(runNpm) {
   const dir = tmp();
   class FakeEngine extends EventEmitter {

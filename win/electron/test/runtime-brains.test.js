@@ -14,6 +14,7 @@ const { PcManagerLink } = require('../pcm');
 const { normalize } = require('../settings');
 const { startOllamaMock, fakeChild } = require('./helpers/ollama-mock');
 
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
 test('runtime: constructing and probing never start the AI process', async () => {
   let spawned = 0;
   const rt = new OllamaRuntime({ host: 'http://127.0.0.1:1', spawn: () => { spawned++; return fakeChild(); }, findExe: () => '/x/ollama' });
@@ -146,7 +147,7 @@ test('AI brain (own key): sends the user key to the Messages API and streams SSE
 test('makeBrain: local unless Claude is both enabled and selected', () => {
   assert.equal(makeBrain(normalize({ brain: 'claude' })).name, 'local');
   assert.equal(makeBrain(normalize({ aiModelId: 'x:1b' })).name, 'local');
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-claude-cwd-'));
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-claude-cwd-')); made.push(cwd);
   fs.mkdirSync(path.join(cwd, '.claude')); fs.writeFileSync(path.join(cwd, '.claude', 'settings.json'), '{"hooks":{}}'); fs.writeFileSync(path.join(cwd, 'CLAUDE.md'), 'x');
   const cli = makeBrain(normalize({ brain: 'claude', claudeEnabled: true }), { spawn: () => {}, claudeCwd: path.join(cwd, 'claude-cwd') });
   assert.equal(cli.constructor.name, 'ClaudeCliBrain');
@@ -166,7 +167,7 @@ test('makeBrain: local unless Claude is both enabled and selected', () => {
 });
 
 test('PC Manager link: reads Game Mode through the discovery file; absent means off and silent', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-pcm-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-pcm-')); made.push(dir);
   const none = new PcManagerLink({ dir });
   assert.deepEqual(await none.refresh(true), { active: false, since: null, available: false });
   assert.equal(none.isOn(), false);

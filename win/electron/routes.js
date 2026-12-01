@@ -10,6 +10,7 @@ function buildRoutes(s) {
     'app:openExternal': (u) => s.app.openExternal(u),
     'app:copyText': (t) => s.app.copyText(t),
     'app:licenses': () => s.app.licenses(),
+    'app:suggestName': () => s.app.suggestName(),
     'settings:get': () => s.settings.get(),
     'settings:set': (p) => s.settings.set(p),
     'updates:getState': () => s.updates.getState(),

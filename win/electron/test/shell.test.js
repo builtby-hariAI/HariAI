@@ -8,7 +8,8 @@ const path = require('node:path');
 const { createShell } = require('../shell');
 const { startOllamaMock, fakeChild } = require('./helpers/ollama-mock');
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-shell-'));
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-shell-')); made.push(d); return d; };
 const fakePcm = (on = false) => ({ on, async refresh() { return this.status(); }, status() { return { active: this.on, available: true }; }, isOn() { return this.on; }, async stats() { return null; }, async set() { throw new Error('PC Manager'); } });
 const inertPlatform = { id: 'test', trash: {}, openApp: async () => ({}), openFile: async () => {}, frontmostApp: async () => '', findFiles: async () => ({ files: [] }) };
 

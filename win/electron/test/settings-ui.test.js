@@ -14,7 +14,8 @@ const { createPairing } = require('../pairing');
 const { createSyncService } = require('../../services/sync');
 
 const root = path.join(__dirname, '..', '..');
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-sui-'));
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-sui-')); made.push(d); return d; };
 const fakePcm = () => ({ on: false, async refresh() { return this.status(); }, status() { return { active: false, available: true }; }, isOn() { return false; }, async stats() { return null; }, async set() { throw new Error('PC Manager'); } });
 const inertPlatform = { id: 'test', trash: {}, openApp: async () => ({}), openFile: async () => {}, frontmostApp: async () => '', findFiles: async () => ({ files: [] }) };
 

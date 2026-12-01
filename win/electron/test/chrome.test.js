@@ -178,7 +178,7 @@ test('the welcome: shown once, before the first-run cards, never to someone alre
   assert.equal(en['welcome.title'], 'Welcome.'); assert.equal(en['welcome.lead'], 'This was made for you.');
   for (const k of ['welcome.title.named', 'welcome.go', 'welcome.hint']) assert.ok(k in en, k);
   const src = read('ui', 'welcome.js');
-  assert.ok(src.includes("api.settings.set({ welcomed: true })") && src.includes("e.key === 'Escape'"), 'skippable and remembered');
+  assert.ok(src.includes("welcomed: true") && src.includes("api.settings.set(patch)") && src.includes("e.key === 'Escape'"), 'skippable and remembered');
   assert.ok(!/innerHTML|getUserMedia|hariVoice/.test(src), 'no HTML injection, no microphone');
   const app = read('ui', 'app.js');
   assert.ok(app.includes("import('./welcome.js')") && !/^import .*welcome\.js/m.test(app), 'loaded only when needed');

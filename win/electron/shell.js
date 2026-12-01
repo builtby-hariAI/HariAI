@@ -20,6 +20,7 @@ const { Sealer } = require('./atrest');
 const { createNearbyService } = require('../services/nearby');
 const { OllamaBrain } = require('../ai/core/src/ollama');
 const adopt = require('./adopt');
+const { suggestName } = require('./welcomename');
 // Loaded on first use (startup speed): the persona and brain-server modules are only needed once a device is paired or the persona is edited.
 const lazyMod = (load) => { let m = null; return () => m || (m = load()); };
 const getPersona = lazyMod(() => require('../ai/persona/src'));
@@ -296,6 +297,8 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     app: {
       // flavor: which installer this is. 'friend' (the public build) never shows Hari's own setup or his name on a screen; 'hari' is his private build.
       info: async () => ({ version: appVersion, platform: process.platform, arch: process.arch, ramGb: Math.round(os.totalmem() / 1024 ** 3), flavor: (env.HARIAI_PRESET === 'hari' || profileStore.flavor() === 'hari') ? 'hari' : 'friend' }),
+      /** The welcome's "What should I call you?" starting value. */
+      suggestName: async () => suggestName({ env }),
       openExternal(url) {
         const u = new URL(String(url));
         const okPath = (r) => u.pathname.toLowerCase() === `/${r}` || u.pathname.toLowerCase().startsWith(`/${r}/`);

@@ -12,7 +12,7 @@ const listen = (ch) => (cb) => {
 
 contextBridge.exposeInMainWorld('hari', {
   win: { state: call('window:state'), minimize: call('window:minimize'), toggleMaximize: call('window:toggleMaximize'), close: call('window:close'), onChange: listen('window:changed') },
-  app: { info: call('app:info'), openExternal: call('app:openExternal'), copyText: call('app:copyText'), licenses: call('app:licenses') },
+  app: { info: call('app:info'), openExternal: call('app:openExternal'), copyText: call('app:copyText'), licenses: call('app:licenses'), suggestName: call('app:suggestName') },
   settings: { get: call('settings:get'), set: call('settings:set'), onChange: listen('settings:changed') },
   updates: { getState: call('updates:getState'), check: call('updates:check'), onChange: listen('updates:changed') },
   report: { collect: call('report:collect') },

@@ -15,7 +15,8 @@ const { createBrainServer } = require('../../services/brain');
 const { HubClient } = require('../../services/hubclient/client');
 const { createProfileStore } = require('../setupprofile');
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-dev-'));
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-dev-')); made.push(d); return d; };
 const inertPlatform = { id: 'test', trash: {}, openApp: async () => ({}), openFile: async () => {}, frontmostApp: async () => '', findFiles: async () => ({ files: [] }) };
 class FakePcm extends EventEmitter { async refresh() { return this.status(); } status() { return { active: false, since: null, available: true }; } isOn() { return false; } async stats() { return null; } async set() {} watch() {} unwatch() {} }
 const noHardware = async () => { throw new Error('no probe in tests'); };

@@ -896,6 +896,8 @@
   "welcome.title": "Welcome.",
   "welcome.title.named": "Welcome, {name}.",
   "welcome.lead": "This was made for you.",
+  "welcome.name.label": "What should I call you?",
+  "welcome.name.placeholder": "Your name",
   "welcome.go": "Continue",
   "welcome.hint": "A few quick choices come next. It takes about a minute."
 }

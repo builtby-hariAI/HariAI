@@ -9,7 +9,8 @@ const { normalize, SettingsStore, KeyVault } = require('../settings');
 const { resolveAppPath, CSP } = require('../protocol');
 const { buildRoutes } = require('../routes');
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-t-'));
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-t-')); made.push(d); return d; };
 
 test('settings: defaults keep Claude off and the brain local; bad values are clamped', () => {
   const d = normalize();

@@ -10,7 +10,8 @@ const updates = require('..');
 const logs = require('../logs');
 const { createShell } = require('../../shell');
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-upd-'));
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-upd-')); made.push(d); return d; };
 const fakeAu = () => { const au = new EventEmitter(); au.checks = 0; au.checkForUpdates = async () => { au.checks++; }; au.quitAndInstall = () => {}; return au; };
 const fakeLink = (on = false) => ({ on, async refresh() { return {}; }, isOn() { return this.on; } });
 const fakeSettings = (channel = 'stable') => ({ channel, get() { return { channel: this.channel }; } });

@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { createProfileStore, bakedFlavor, persistedFlavor } = require('../setupprofile');
 
-function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-flavor-')); }
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+function tmp() { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-flavor-')); made.push(d); return d; }
 function flavor(dir, v) { const f = path.join(dir, 'build-flavor.json'); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); return f; }
 
 test('the shipped build-flavor.json is the public (friend) default', () => {

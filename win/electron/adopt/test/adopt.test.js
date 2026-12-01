@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const adopt = require('..');
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-adopt-'));
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-adopt-')); made.push(d); return d; };
 // stand-in for DPAPI: reversible and clearly NOT plain text
 const crypt = { available: () => true, encrypt: (s) => Buffer.from(Buffer.from(s, 'utf8').map((b) => b ^ 0x5a)), decrypt: (b) => Buffer.from(b.map((x) => x ^ 0x5a)).toString('utf8') };
 function handoff() {

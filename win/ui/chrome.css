@@ -87,7 +87,8 @@ body.ap-calm .ap-head .tabs, body.ap-calm .ap-slot, body.ap-calm .ap-upd, body.a
   .wl-face { animation: wl-pop var(--dur-4) var(--ease-spring) both; }
   .wl-title { animation: wl-rise var(--dur-4) var(--ease) 260ms both; }
   .wl-lead { animation: wl-rise var(--dur-4) var(--ease) 620ms both; }
-  .wl-actions { animation: wl-rise var(--dur-4) var(--ease) 1100ms both; }
+  .wl-ask { animation: wl-rise var(--dur-4) var(--ease) 900ms both; }
+  .wl-actions { animation: wl-rise var(--dur-4) var(--ease) 1200ms both; }
   .wl-foot { animation: wl-fade var(--dur-4) var(--ease) 1500ms both; }
   .wl-face .orb { animation: wl-breathe 6s ease-in-out 1.2s infinite; }
 }
@@ -101,3 +102,8 @@ body.ap-calm .ap-head .tabs, body.ap-calm .ap-slot, body.ap-calm .ap-upd, body.a
   .ap-head .chip span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ap-space { min-width: 0; }
 }
+
+/* The welcome: "What should I call you?" */
+.wl-ask { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); width: min(320px, 100%); }
+.wl-ask-label { color: var(--mu); font-size: var(--fs-sm); letter-spacing: var(--tr-sm); }
+.wl-name { width: 100%; text-align: center; border-radius: var(--r-pill); }

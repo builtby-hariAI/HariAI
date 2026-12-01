@@ -7,9 +7,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+
 // Runs a copy of dist-flavor.js in a throwaway tree whose notices step is fake, so no real build happens.
 function sandbox(noticesBody) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-dist-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hariai-dist-')); made.push(root);
   fs.mkdirSync(path.join(root, 'scripts'));
   fs.copyFileSync(path.join(__dirname, '..', 'dist-flavor.js'), path.join(root, 'scripts', 'dist-flavor.js'));
   fs.writeFileSync(path.join(root, 'scripts', 'third-party-notices.js'), noticesBody);

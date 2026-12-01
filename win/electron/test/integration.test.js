@@ -17,7 +17,8 @@ const { classifySource } = require('../../services/brain');
 const { createVoiceService } = require('../voice');
 const { startOllamaMock } = require('./helpers/ollama-mock');
 
-const tmp = (p = 'hariai-int-') => fs.mkdtempSync(path.join(os.tmpdir(), p));
+const made = []; test.after(() => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* best effort */ } } });
+const tmp = (p = 'hariai-int-') => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); made.push(d); return d; };
 const inertPlatform = { id: 'test', trash: {}, openApp: async () => ({}), openFile: async () => {}, frontmostApp: async () => '', findFiles: async () => ({ files: [] }) };
 // a reversible stand-in for Electron safeStorage
 const crypt = { available: () => true, encrypt: (s) => Buffer.from(String(s)).reverse(), decrypt: (b) => Buffer.from(b).reverse().toString() };
