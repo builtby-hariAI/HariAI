@@ -92,7 +92,7 @@ Hub wiring: `DockScreenHub(control:sources:monitor:desk:)`; feed PC readings to 
 2. **Touch (task 2):** confirm the panel sends touch as mouse events. Targets are the whole face and the whole screen; the face reports down and up.
 3. **Keep-awake (task 11):** IOPM assertion `PreventUserIdleSystemSleep` for as long as the app runs (`plan.keepMacAwake` is always true). When
    `frame.plan.displayAsleep` is true, sleep the display only; wake it on any touch or key (then send `.userTouch`).
-4. **Providers (tasks 5, 6, 7, 8):** Mac CPU/RAM/temp, timers and reminders, PC stats mapping, MediaRemote now playing.
+4. **Providers (tasks 5, 6, 7, 8):** Mac CPU/RAM/temp, timers and reminders, MediaRemote now playing. **PC stats mapping (task 7) is done, see below.**
 5. **Brains (task 9):** register `ClaudeCLIBrain` under `.cloud`, `HomeBrain` in-process under `.home`, `OnDeviceBrain` under `.local`.
 6. **Hotkey and audio (task 10):** global key monitor, `AudioOutputDevices` choice.
 7. **Soak (task 12):** 24 h, CPU under 5% idle, memory flat.
@@ -105,3 +105,24 @@ Hub wiring: `DockScreenHub(control:sources:monitor:desk:)`; feed PC readings to 
 - Hold the key and say "what time is it": listening, thinking, speaking in order. Tap while speaking stops it. Tap while idle then tap again sends.
 - Kill the `claude` login: the next ask shows "Switched to Home"; kill both: on-device answers.
 - Turn the PC off: its row shows "PC offline" after 60 s with dimmed last numbers or dashes, never 0. Turn stats sharing off on the PC: "Stats sharing off".
+
+## PC stats provider (Mac task 4, done)
+
+Files: `HariAIDock/PCHubSnapshot.swift` (tolerant decoder and mappers) and `HariAIDock/PCStatsProvider.swift` (HTTP fetch and the feed). Tests: `PCHubSnapshotTests` (10).
+
+- Decoder: `PCHubSnapshot.decode(Data)` accepts the bare `/stats` shape or `{ok, data}`; unknown fields ignored; null, missing or wrong-typed fields are nil, never 0. Garbage or `ok:false` gives nil.
+- Mapping: `monitorSample()` gives a `MonitorPCSample` (net bytes/s converted to kbps, `game` set means gaming; no `game` key means unknown). `dockStats(...)` gives a `DockPCStats` for the idle rows and home tiles.
+- Staleness: a snapshot older than 15 s (the PC timestamp when present, else fetch time) becomes link `.offline`, so rows read "PC offline" with dashes. Needs the PC and Mac clocks within a few seconds.
+- HTTP: `HTTPPCStatsProvider(baseURL:)` does GET `{base}/stats` with a 5 s timeout. Only built where URLSession exists (macOS, iOS, FoundationNetworking). The base URL comes from the paired-device record; nothing is hard-coded.
+
+Wiring (Mac app):
+
+```swift
+let feed = PCStatsFeed(provider: HTTPPCStatsProvider(baseURL: pairedPCURL), deviceID: pcID, name: pcName)
+// pass `feed` as the `pcs:` provider to DockController / HomeHubModel / DockIdleModel
+// every ~2 s:
+if let sample = await feed.refresh() { hub.ingestPC(sample) }   // "PC started gaming" fires from here
+else if feed.isOffline() { hub.pcLost() }                         // re-arms auto-switch
+```
+
+Not done: `GET /stats/game` is not called (the game block is already in `/stats`); "Stats sharing off" needs the PC to answer `ok:false` distinctly, which currently just reads as offline.
