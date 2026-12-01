@@ -108,7 +108,7 @@ Hub wiring: `DockScreenHub(control:sources:monitor:desk:)`; feed PC readings to 
 
 ## PC stats provider (Mac task 4, done)
 
-Files: `HariAIDock/PCHubSnapshot.swift` (tolerant decoder and mappers) and `HariAIDock/PCStatsProvider.swift` (HTTP fetch and the feed). Tests: `PCHubSnapshotTests` (10).
+Files: `HariAIDock/PCHubSnapshot.swift` (tolerant decoder and mappers) and `HariAIDock/PCStatsProvider.swift` (HTTP fetch and the feed). Tests: `PCHubSnapshotTests` (12).
 
 - Decoder: `PCHubSnapshot.decode(Data)` accepts the bare `/stats` shape or `{ok, data}`; unknown fields ignored; null, missing or wrong-typed fields are nil, never 0. Garbage or `ok:false` gives nil.
 - Mapping: `monitorSample()` gives a `MonitorPCSample` (net bytes/s converted to kbps, `game` set means gaming; no `game` key, or a malformed one, means unknown; explicit `game: null` means not gaming). `dockStats(...)` gives a `DockPCStats` for the idle rows and home tiles.
