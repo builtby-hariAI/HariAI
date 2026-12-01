@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home</title>
+<!--
+Home: layout plus a JSON contract only (no device integrations live in this page).
+
+GET ../api/home  (2 s timeout; on any failure the page shows a sample with a "sample" pill)
+{
+  "ok": true,
+  "thermostat": { "name": "Main", "mode": "heat"|"cool"|"auto"|"off",
+                  "currentF": 70, "targetF": 72, "humidityPct": 40, "running": true },
+  "rooms":  [ { "name": "Office", "tempF": 71, "humidityPct": 42, "source": "switchbot", "updatedTs": 1700000000 } ],
+  "scenes": [ { "id": "evening", "name": "Evening" } ]
+}
+updatedTs is unix seconds (milliseconds also accepted).
+
+POST ../api/home/scene  body {"id": "<scene id>"}  -> any JSON; {"ok":false,"error":"..."} counts as failure.
+Scene buttons only fire when localStorage.hariHomeControl === "on"; otherwise they are display-only.
+A scene needs a second tap within 3 s to confirm.
+-->
+<script>
+(function(){try{document.documentElement.dataset.theme=localStorage.getItem("hariTheme")==="dark"?"dark":"light";}catch(e){document.documentElement.dataset.theme="light";}})();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="signature.css">
+<link rel="stylesheet" href="signature-mini.css">
+<style>
+:root{color-scheme:light;--bg:#eef1fb;--sf:#ffffff;--sf2:#e1e6f7;--bd:#c9d1ee;--tx:#141a3a;--mu:#565f8a;--a:#4257b3;--a2:#b3593a;--up:#0e7a4b;--dn:#c0362d;--font:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#181c3c;--sf:#20254b;--sf2:#292f5c;--bd:#363d70;--tx:#eceefb;--mu:#a5aace;--a:#86b4e8;--a2:#e39a78;--up:#4fd08a;--dn:#ff7b6e}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background-color:var(--bg);color:var(--tx);font:15px/1.4 var(--font);overflow:hidden}
+.page{width:100%;height:100vh;min-width:1280px;min-height:720px;padding:26px 36px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
+.ttl{font-size:36px;font-weight:700;letter-spacing:-.01em;margin:0;line-height:1.1}
+.sub{color:var(--mu);font-size:15px;margin:4px 0 0}
+.pills{display:flex;gap:8px;align-items:center}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.lab{color:var(--mu);font-size:14px}
+.num{font-size:44px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sub-s{color:var(--mu);font-size:14px}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;background:color-mix(in srgb,var(--a) 16%,transparent);color:var(--tx)}
+.pill[hidden]{display:none}
+.pill.warn{background:color-mix(in srgb,var(--a2) 22%,transparent)}
+.pill.on{background:color-mix(in srgb,var(--up) 22%,transparent)}
+.main{display:grid;grid-template-columns:480px minmax(0,1fr);gap:16px;flex:1;min-height:0}
+.th{align-items:center;justify-content:center;gap:8px}
+.th svg{width:340px;height:240px;display:block}
+.trk{fill:none;stroke:var(--sf2);stroke-width:18;stroke-linecap:round}
+.arc{fill:none;stroke:var(--a);stroke-width:18;stroke-linecap:round}
+.tgt{stroke:var(--a2);stroke-width:5;stroke-linecap:round}
+.cur{fill:var(--tx);stroke:var(--sf);stroke-width:3}
+.cnum{font:700 76px var(--font);fill:var(--tx);font-variant-numeric:tabular-nums}
+.cunit{font:500 15px var(--font);fill:var(--mu)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+.big2{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.rcol{display:flex;flex-direction:column;gap:16px;min-height:0;min-width:0}
+.rooms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px;flex:1;min-height:0}
+.rm{justify-content:center}
+.rm .nm{font-size:18px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scn{gap:8px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.sb{appearance:none;font:inherit;font-weight:600;color:var(--tx);background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:10px 18px;min-width:110px;cursor:pointer}
+.sb[aria-disabled="true"]{cursor:default;opacity:.6}
+.sb.arm{background:color-mix(in srgb,var(--a2) 24%,var(--sf));border-color:var(--a2)}
+.sb:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.res{min-height:20px;font-size:14px;color:var(--mu)}
+.res.up{color:var(--up)} .res.dn{color:var(--dn)}
+/* mini: thermostat + up to 3 rooms; scenes hidden */
+html.mini .main{grid-template-columns:440px minmax(0,1fr)}
+html.mini .th svg{width:340px;height:250px}
+html.mini .cnum{font-size:84px}
+html.mini .cunit{font-size:22px}
+html.mini .big2{font-size:32px}
+html.mini .rooms{grid-template-columns:1fr;grid-template-rows:repeat(3,minmax(0,1fr))}
+html.mini .rm:nth-child(n+4){display:none}
+html.mini .rm{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+html.mini .rm .nm{font-size:32px;flex:1}
+html.mini .rm .lab{font-size:22px}
+html.mini .rm .src{display:none}
+html.mini .scn{display:none}
+html.mini .pills .pill.fine{display:none}
+</style>
+</head>
+<body>
+<div class="page" id="app">
+  <div class="top">
+    <div><h1 class="ttl">Home</h1><p class="sub" id="sub">-</p></div>
+    <div class="pills"><span class="pill warn" id="samp" hidden>sample</span><span class="pill fine" id="ctl">display only</span></div>
+  </div>
+  <div class="main">
+    <div class="card th">
+      <div class="lab" id="thn">-</div>
+      <svg viewBox="0 0 340 240" id="dial" aria-hidden="true">
+        <path class="trk" id="trk"/><path class="arc" id="arc"/>
+        <line class="tgt" id="tgt" x1="0" y1="0" x2="0" y2="0"/>
+        <circle class="cur" id="cdot" r="9" cx="-20" cy="-20"/>
+        <text class="cnum" x="170" y="170" text-anchor="middle" id="cnum">-</text>
+        <text class="cunit" x="170" y="198" text-anchor="middle">current F</text>
+      </svg>
+      <div class="row"><span class="big2" id="tnum">-</span><span class="pill" id="mode">-</span><span class="pill" id="run">-</span></div>
+      <div class="sub-s fine" id="hum">-</div>
+    </div>
+    <div class="rcol">
+      <div class="rooms" id="rooms"></div>
+      <div class="card scn" id="scn"><div class="lab">Scenes</div><div class="btns" id="btns"></div><div class="res" id="res"></div></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+"use strict";
+var SAMPLE={ok:true,thermostat:{name:"Thermostat",mode:"heat",currentF:70,targetF:72,humidityPct:41,running:true},
+  rooms:[{name:"Living room",tempF:71,humidityPct:42,source:"sample",updatedTs:0},{name:"Bedroom",tempF:68,humidityPct:45,source:"sample",updatedTs:0},{name:"Office",tempF:72,humidityPct:39,source:"sample",updatedTs:0}],
+  scenes:[{id:"morning",name:"Morning"},{id:"away",name:"Away"},{id:"night",name:"Night"}]};
+var CX=170,CY=150,R=120,A0=135,SPAN=270,TMIN=50,TMAX=90;
+var sceneList=[];
+function $(i){return document.getElementById(i);}
+function num(v){return typeof v==="number"&&isFinite(v)?v:null;}
+function f0(v){v=num(v);return v===null?"-":String(Math.round(v));}
+function theme(){var d=false;try{d=localStorage.getItem("hariTheme")==="dark";}catch(e){}document.documentElement.dataset.theme=d?"dark":"light";}
+function ctlOn(){try{return localStorage.getItem("hariHomeControl")==="on";}catch(e){return false;}}
+function pt(deg,r){var a=deg*Math.PI/180;return [CX+r*Math.cos(a),CY+r*Math.sin(a)];}
+function arcPath(d0,d1){var p=pt(d0,R),q=pt(d1,R);return "M"+p[0].toFixed(1)+" "+p[1].toFixed(1)+" A"+R+" "+R+" 0 "+((d1-d0)>180?1:0)+" 1 "+q[0].toFixed(1)+" "+q[1].toFixed(1);}
+function degOf(t){t=Math.max(TMIN,Math.min(TMAX,t));return A0+SPAN*(t-TMIN)/(TMAX-TMIN);}
+function ago(ts){
+  ts=num(ts);if(!ts)return "-";if(ts>1e12)ts=ts/1000;
+  var s=Math.max(0,Date.now()/1000-ts);
+  if(s<90)return "just now";if(s<5400)return Math.round(s/60)+" min ago";
+  if(s<172800)return Math.round(s/3600)+" h ago";return Math.round(s/86400)+" d ago";
+}
+function mk(tag,cls,txt){var n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n;}
+
+function drawDial(t){
+  $("trk").setAttribute("d",arcPath(A0,A0+SPAN));
+  var cur=num(t&&t.currentF),tg=num(t&&t.targetF);
+  var d=cur===null?0:degOf(cur);
+  $("arc").setAttribute("d",(cur===null||d-A0<1)?"":arcPath(A0,d));
+  var dot=$("cdot"),c=cur===null?[-20,-20]:pt(d,R);
+  dot.setAttribute("cx",c[0].toFixed(1));dot.setAttribute("cy",c[1].toFixed(1));
+  var tl=$("tgt"),a=[0,0],b=[0,0];
+  if(tg!==null){a=pt(degOf(tg),R-18);b=pt(degOf(tg),R+18);}
+  tl.setAttribute("x1",a[0].toFixed(1));tl.setAttribute("y1",a[1].toFixed(1));tl.setAttribute("x2",b[0].toFixed(1));tl.setAttribute("y2",b[1].toFixed(1));
+}
+function render(d,sample){
+  var t=(d&&d.thermostat)||{};
+  $("samp").hidden=!sample;
+  $("sub").textContent=sample?"Placeholder values":"Live from the home service";
+  $("thn").textContent=t.name?String(t.name):"-";
+  $("cnum").textContent=f0(t.currentF);
+  $("tnum").textContent="Target "+f0(t.targetF)+"°";
+  $("mode").textContent=typeof t.mode==="string"?t.mode:"-";
+  var run=$("run");
+  if(typeof t.running==="boolean"){run.textContent=t.running?"running":"idle";run.className="pill"+(t.running?" on":"");}
+  else{run.textContent="-";run.className="pill";}
+  $("hum").textContent="Humidity "+(num(t.humidityPct)===null?"-":Math.round(t.humidityPct)+"%");
+  drawDial(t);
+  var rc=$("rooms");while(rc.firstChild)rc.removeChild(rc.firstChild);
+  var rooms=Array.isArray(d&&d.rooms)?d.rooms:[];
+  if(!rooms.length)rooms=[{}];
+  rooms.slice(0,6).forEach(function(r){
+    r=r||{};
+    var c=mk("div","card rm");
+    c.appendChild(mk("div","nm",r.name?r.name:"-"));
+    c.appendChild(mk("div","num",num(r.tempF)===null?"-":Math.round(r.tempF)+"°"));
+    c.appendChild(mk("div","lab",(num(r.humidityPct)===null?"-":Math.round(r.humidityPct)+"%")+" humidity"));
+    c.appendChild(mk("div","sub-s fine src",(r.source?r.source:"-")+" · "+ago(r.updatedTs)));
+    rc.appendChild(c);
+  });
+  sceneList=Array.isArray(d&&d.scenes)?d.scenes:[];
+  scenes();
+}
+var armed=null,armT=0;
+function say(msg,cls){var r=$("res");r.textContent=msg;r.className="res"+(cls?" "+cls:"");}
+function scenes(){
+  var on=ctlOn();
+  var ctl=$("ctl");ctl.textContent=on?"control on":"display only";ctl.className="pill fine"+(on?" on":"");
+  var b=$("btns");while(b.firstChild)b.removeChild(b.firstChild);
+  var shown=0;
+  sceneList.slice(0,8).forEach(function(s){
+    if(!s||s.id===undefined||s.id===null)return;
+    var btn=mk("button","sb",s.name?s.name:s.id);
+    btn.type="button";shown++;
+    if(!on)btn.setAttribute("aria-disabled","true");
+    btn.addEventListener("click",function(){tap(btn,s);});
+    b.appendChild(btn);
+  });
+  if(!shown)b.appendChild(mk("span","sub-s","-"));
+  say(on?"Tap a scene, then tap again within 3 s to confirm.":"Display only. Scenes are not sent unless control is turned on for this page.");
+}
+function disarm(){if(armed){armed.classList.remove("arm");armed.textContent=armed.dataset.n;}armed=null;clearTimeout(armT);}
+function tap(btn,s){
+  if(!ctlOn()){say("Display only. Control is off, nothing was sent.","dn");return;}
+  if(armed!==btn){
+    disarm();armed=btn;btn.dataset.n=btn.textContent;btn.classList.add("arm");btn.textContent="Confirm?";
+    say("Tap again within 3 s to run "+(s.name||s.id)+".");
+    armT=setTimeout(function(){disarm();say("Cancelled (timed out).");},3000);
+    return;
+  }
+  disarm();say("Sending...");
+  var nm=String(s.name||s.id);
+  var ac=window.AbortController?new AbortController():null,to=setTimeout(function(){if(ac)ac.abort();},4000);
+  fetch("../api/home/scene",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:s.id}),signal:ac?ac.signal:undefined})
+    .then(function(r){return r.json().catch(function(){return {ok:r.ok};}).then(function(j){return {st:r.ok,j:j};});})
+    .then(function(x){clearTimeout(to);var ok=x.st&&!(x.j&&x.j.ok===false);
+      say(ok?nm+": done":nm+": failed"+(x.j&&x.j.error?" ("+String(x.j.error).slice(0,80)+")":""),ok?"up":"dn");})
+    .catch(function(){clearTimeout(to);say(nm+": failed (no response)","dn");});
+}
+theme();
+render({thermostat:{},rooms:[],scenes:[]},false);
+(function(){
+  var ac=window.AbortController?new AbortController():null,to=setTimeout(function(){if(ac)ac.abort();},2000);
+  fetch("../api/home",{signal:ac?ac.signal:undefined,cache:"no-store"})
+    .then(function(r){if(!r.ok)throw 0;return r.json();})
+    .then(function(j){clearTimeout(to);if(!j||j.ok===false||!j.thermostat)throw 0;render(j,false);})
+    .catch(function(){clearTimeout(to);render(SAMPLE,true);});
+})();
+addEventListener("storage",function(e){
+  if(e.key&&e.key!=="hariTheme"&&e.key!=="hariHomeControl")return;
+  theme();if(!armed)scenes();
+});
+})();
+</script>
+</body>
+</html>
