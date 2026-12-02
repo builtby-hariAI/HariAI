@@ -87,6 +87,8 @@ test('models on disk: read from Ollama\'s folder while it sleeps, named as Ollam
   assert.equal(list.find((m) => m.id === 'qwen3:8b').sizeBytes, 5.2e9);
   assert.equal(isChatModel('nomic-embed-text:latest'), false);
   assert.equal(isChatModel('qwen3:8b'), true);
+  for (const id of ['embeddinggemma:latest', 'qwen3-embedding:0.6b', 'mxbai-embed-large:latest', 'bge-m3:latest', 'all-minilm:l6-v2']) assert.equal(isChatModel(id), false, id);
+  for (const id of ['huihui_ai/qwen3.5-abliterated:2b', 'huihui_ai/qwen3-vl-abliterated:4b', 'gemma3:4b', 'llama3.2:3b']) assert.equal(isChatModel(id), true, id);
   assert.deepEqual(listModelsOnDisk(path.join(dir, 'nope')), []);
   assert.deepEqual(listModelsOnDisk(''), []);
 });

@@ -11,7 +11,7 @@ const { pickModel, catalog } = require('../../core/src/picker');
 
 const DEFAULT_REGISTRY = 'registry.ollama.ai';
 // Models that cannot hold a chat (embedding models): listed nowhere in the chat pickers.
-const NOT_CHAT = /(^|[/_-])(embed|embedding|nomic-embed|mxbai-embed|bge|all-minilm|snowflake-arctic-embed)([:_-]|$)/i;
+const NOT_CHAT = /embed|(^|[/_:-])(bge|all-minilm|minilm|e5|gte)([:_.-]|$)/i;   // "embed" anywhere: embeddinggemma, nomic-embed-text, mxbai-embed-large, qwen3-embedding
 
 const isChatModel = (id) => !NOT_CHAT.test(String(id));
 
