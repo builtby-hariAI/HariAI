@@ -41,7 +41,9 @@ async function* runAgent({ brain, toolbox, messages, system, maxRounds = MAX_ROU
     timer?.mark('brain_done');
     yield { type: 'done', text, rounds };
   } catch (e) {
-    yield { type: 'error', code: 'brain', message: String(e.message || e) };
+    // A plain-words error from a brain (e.g. the local AI: ollama_down, model_missing, model_too_big, timeout) keeps its code so the window can offer the right button.
+    const code = e && typeof e.code === 'string' && /^[a-z_]{2,30}$/.test(e.code) ? e.code : 'brain';
+    yield { type: 'error', code, message: String((e && e.message) || e) };
   }
 }
 module.exports = { runAgent, MAX_ROUNDS };

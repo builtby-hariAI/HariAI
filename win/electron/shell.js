@@ -18,7 +18,7 @@ const aiSetup = require('./aisetup');
 const { PcManagerLink } = require('./pcm');
 const { Sealer } = require('./atrest');
 const { createNearbyService } = require('../services/nearby');
-const { OllamaBrain } = require('../ai/core/src/ollama');
+const { OllamaBrain, resolveOllamaHost, friendlyOllamaError } = require('../ai/core/src/ollama');
 const adopt = require('./adopt');
 const { suggestName } = require('./welcomename');
 // Loaded on first use (startup speed): the persona and brain-server modules are only needed once a device is paired or the persona is edited.
@@ -32,6 +32,7 @@ const { createProfileStore } = require('./setupprofile');
 const { buildDeviceList } = require('./devicelist');
 const { createSetupHub } = require('./setuphub');
 const { createModelManager } = require('../ai/models/src');
+const { isChatModel } = require('../ai/models/src/installed');
 const { createHubControl } = require('../services/brain/control');
 const { createHubClient } = require('../services/hubclient');
 const { fileSecrets } = require('../services/hubclient/secrets');
@@ -43,10 +44,19 @@ const REPO = 'builtby-hariAI/HariAI';
 const MAX_HISTORY = 40;
 const scrub = (s) => String(s || '').split(os.userInfo().username).join('<user>').split(os.homedir()).join('~');
 
+/** "Ollama is missing" / "did not start" in plain words for the friend's chat and Wake. */
+function plainStartError(e) {
+  const err = (code, message) => Object.assign(new Error(message), { code });
+  if (e.code === 'no_runtime') return err('no_runtime', 'The local AI engine (Ollama) is not installed on this PC yet. Press Open setup: it shows where to get it (free), then HariAI does the rest.');
+  return err('start_timeout', 'The local AI engine (Ollama) did not start in time. Try again in a moment. If it keeps happening, restart the PC.');
+}
+
 function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pcm, exec, send = () => {}, clipboard, openUrl = () => {},
-  appVersion = '0.1.0', getUpdater = () => null, ollamaHost = 'http://127.0.0.1:11434', findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
+  appVersion = '0.1.0', getUpdater = () => null, ollamaHost, findExe, findClaude, env = process.env, platform = createPlatformLazy, logLines = [],
   pickPath = async () => null, confirmImport = () => false, voice = null, createBrain = (o) => getBrainSvc().createBrainServer(o), nearby = null, pickFiles = async () => [], askTimeoutMs = 60000, now = () => new Date(), applyHotkey = () => true, timersNotifier = null, applyTalkMode = () => {}, syncFactory = null, roots, power = null, hubClientFactory = null } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
+  // The one Ollama address for chat, downloads, Wake and Game Mode: HARIAI_OLLAMA_HOST, else Ollama's own OLLAMA_HOST, else 127.0.0.1:11434.
+  ollamaHost = ollamaHost || resolveOllamaHost(env);
   // Nearby share (LAN + Tailscale file send). Off until the user switches it on; every offer asks; the listener runs only while the app is open.
   nearby = nearby || createNearbyService({ userDataDir: dataDir, deviceName: 'HariAI' });
   if (typeof nearby.on === 'function') nearby.on((e) => send('nearby:event', e));
@@ -63,7 +73,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
   const profileStore = createProfileStore({ dataDir, env });
   const profile = () => profileStore.get();
   // Model manager: downloads, uninstall, recommendations. Starts Ollama only inside a button press (download/uninstall).
-  const modelMgr = createModelManager({ runtime, gameMode: link, journalPath: path.join(dataDir, 'model-downloads.json'), fetch,
+  const modelMgr = createModelManager({ runtime, gameMode: link, findOllama: () => runtime.findExe(), idleMs: settings.get().idleMinutes * 60000, journalPath: path.join(dataDir, 'model-downloads.json'), fetch,
     activeModel: () => settings.get().aiModelId, hw: { ...(exec ? { exec } : {}), env } });
   modelMgr.onProgress((p) => send('ai:progress', p));
   const historyFile = path.join(dataDir, 'chat-history.json');
@@ -236,7 +246,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
         const s = settings.get();
         if (!s.aiModelId) throw new Error('no_model');
         await runtime.ensureUp(); runtime.model = s.aiModelId;
-        const brain = new OllamaBrain({ host: ollamaHost, model: s.aiModelId, fetch });
+        const brain = new OllamaBrain({ host: ollamaHost, model: s.aiModelId, keepAlive: `${s.idleMinutes}m`, fetch });
         const release = runtime.acquire();
         try { for await (const ev of brain.chat({ messages, tools: [], signal })) if (ev.type === 'token') yield ev.text; } finally { release(); }
       },
@@ -302,7 +312,8 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       openExternal(url) {
         const u = new URL(String(url));
         const okPath = (r) => u.pathname.toLowerCase() === `/${r}` || u.pathname.toLowerCase().startsWith(`/${r}/`);
-        if (u.protocol !== 'https:' || u.hostname !== 'github.com' || !(u.pathname.toLowerCase().startsWith(`/${REPO.toLowerCase()}/`) || okPath('espeak-ng/espeak-ng'))) throw new Error('Link not allowed');
+        const ollamaPage = u.protocol === 'https:' && u.hostname === 'ollama.com' && u.pathname.toLowerCase().replace(/\/+$/, '') === '/download' && !u.search;   // "Get Ollama" in the setup wizard
+        if (!ollamaPage && (u.protocol !== 'https:' || u.hostname !== 'github.com' || !(u.pathname.toLowerCase().startsWith(`/${REPO.toLowerCase()}/`) || okPath('espeak-ng/espeak-ng')))) throw new Error('Link not allowed');
         openUrl(u.href);
       },
       /** Settings > About > Licenses: the notices file generated at build time (scripts/third-party-notices.js). */
@@ -367,11 +378,11 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
     async wake() {
       const s = settings.get();
       if (s.brain === 'claude') return api.state();
-      if (!s.aiModelId) { const e = new Error('Choose a model first (Settings > AI or the setup wizard).'); e.code = 'no_model'; throw e; }
+      if (!s.aiModelId) { const e = new Error('Choose a model first (Settings > Brain, or the setup wizard).'); e.code = 'no_model'; throw e; }
       await link.refresh(true);
       if (link.isOn()) { const e = new Error('Game Mode is on, so HariAI is staying asleep.'); e.code = 'game_mode'; throw e; }
       log(`wake ${s.aiModelId}`);
-      await runtime.load(s.aiModelId);
+      try { await runtime.load(s.aiModelId); } catch (e) { throw ['no_runtime', 'start_timeout'].includes(e.code) ? plainStartError(e) : friendlyOllamaError(e, s.aiModelId); }
       return api.state();
     },
     async sleep() { log('sleep'); await runtime.sleep(); return api.state(); },
@@ -380,7 +391,8 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       checkSystem: () => modelMgr.checkSystem(),
       catalog: () => modelMgr.catalog(),
       recommend: (flavor, prof) => modelMgr.recommend(flavor === 'uncensored' ? 'uncensored' : 'standard', ['fast', 'bigger', 'battery', 'auto'].includes(prof) ? prof : 'fast'),
-      installed: () => modelMgr.installed(),
+      /** Models on this PC: from Ollama when it runs, else read from its model folder (so the list is right while it sleeps). */
+      installed: () => modelMgr.installedAny(),
       pending: async () => modelMgr.pending(),
       uninstall: (id, o) => modelMgr.uninstall(String(id), { confirm: !!(o && o.confirm === true) }),
       /** A button press: the manager starts Ollama, waits out Game Mode, resumes missing bytes. Errors reach the window as progress events. */
@@ -393,11 +405,20 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       async quickTest(modelId) {
         try { return await aiSetup.quickTest({ runtime, fetch, modelId }); } catch (e) { return { ok: false, error: e.message }; }
       },
-      voiceTest: async () => ({ ok: false, error: 'Voice is not installed in this build yet.' }),
+      /** The wizard's voice step: says whether push to talk is ready. Nothing is recorded or played here. */
+      async voiceTest() {
+        if (!voice || typeof voice.status !== 'function') return { ok: false, error: 'Voice is not available in this build.' };
+        let st = {};
+        try { st = voice.status() || {}; } catch { st = {}; }
+        if (!st.sttInstalled) return { ok: false, code: 'voice_missing', error: 'The voice parts are not downloaded yet. You can add them any time in Settings > Voice.' };
+        return { ok: true, natural: !!st.kokoroInstalled };
+      },
       /** Models for the chat picker. Never starts the runtime: installed list only when it is already running. */
       async models() {
         const s = settings.get();
-        const installed = await runtime.installedIfUp();
+        let installed = await runtime.installedIfUp();
+        if (!installed) { try { installed = modelMgr.installedOnDisk().map((m) => m.id); } catch { installed = null; } }   // asleep: read the model folder
+        if (installed) installed = installed.filter(isChatModel);
         const cat = aiSetup.modelCatalog();
         const ids = new Set([...(installed || []), s.aiModelId].filter(Boolean));
         const local = [...ids].map((id) => ({ id, name: (cat.find((c) => c.id === id) || {}).name || id, installed: installed ? installed.includes(id) : null }));
@@ -460,13 +481,16 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
             if (answer.trim()) { history.push({ role: 'user', content: clean }, { role: 'assistant', content: answer }); history = history.slice(-MAX_HISTORY); saveHistory(); }
             return answer;
           }
-          if (s.brain === 'local' && !s.aiModelId) { emit({ type: 'error', code: 'no_model', message: 'No model yet. Open Settings > AI to set one up.' }); return; }
+          if (s.brain === 'local' && !s.aiModelId) { emit({ type: 'error', code: 'no_model', message: 'No model yet. Open Settings > Brain to set one up.' }); return; }
           await link.refresh(true);
           if (link.isOn() && s.brain === 'local') { emit({ type: 'error', code: 'game_mode', message: 'Paused: Game Mode is on. HariAI will answer when you finish gaming.' }); return; } // only the local AI is held
           if (s.brain === 'local') {
-            emit({ type: 'status', status: runtime.state === 'awake' ? 'thinking' : 'waking' });
+            // Cold = the process or this model is not loaded yet. Loading a model from disk is the slow part (up to a minute on some PCs),
+            // so "Waking" stays on screen until the first words arrive; the brain's own wait allows for it (OllamaBrain firstByteMs).
+            const cold = runtime.state !== 'awake' || runtime.model !== s.aiModelId;
+            emit({ type: 'status', status: cold ? 'waking' : 'thinking' });
             await runtime.ensureUp(); runtime.model = s.aiModelId; // the one place a chat can start the AI process: the user just sent a message
-            emit({ type: 'status', status: 'thinking' });
+            if (!cold) emit({ type: 'status', status: 'thinking' });
           }
           const eng = getEngine();
           releaseBusy = s.brain === 'local' ? runtime.acquire() : () => {};
@@ -479,9 +503,10 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
           if (answer.trim()) { history.push({ role: 'user', content: clean }, { role: 'assistant', content: answer }); history = history.slice(-MAX_HISTORY); saveHistory(); }
           if (s.brain === 'local') runtime.touch();
         } catch (e) {
-          const code = e.code === 'no_runtime' ? 'no_runtime' : 'brain';
           log(`chat failed: ${e.message}`);
-          emit({ type: 'error', code, message: e.name === 'AbortError' ? 'Stopped.' : e.message });
+          if (e.name === 'AbortError') emit({ type: 'error', code: 'brain', message: 'Stopped.' });
+          else if (['no_runtime', 'start_timeout'].includes(e.code)) { const p = plainStartError(e); emit({ type: 'error', code: p.code, message: p.message }); }
+          else emit({ type: 'error', code: typeof e.code === 'string' && /^[a-z_]{2,30}$/.test(e.code) ? e.code : 'brain', message: e.message });
         } finally { releaseBusy(); aborts.delete(id); if (speech && speech.state === 'open') { if (ctrl.signal.aborted) speech.cancel(); else speech.end(); } }
         if (answer.trim() && syncExists()) { // handoff: record this turn in the shared thread (only when the user turned handoff on)
           try { const h = getSync().handoff; if (h.enabled) { await h.send('main', { role: 'user', text: clean, pressed: spoken === true }); await h.send('main', { role: 'assistant', text: answer.slice(0, 8000) }); } } catch (e) { log(`handoff skipped: ${e.message}`); }
@@ -607,7 +632,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       const need = () => { if (!sess) throw new Error('Start by choosing a source.'); return sess; };
       const needModel = () => {
         const s = settings.get();
-        if (!s.aiModelId) { const e = new Error('Choose a local model first (Settings > AI). Your text is summarised on this PC only.'); e.code = 'no_model'; throw e; }
+        if (!s.aiModelId) { const e = new Error('Choose a local model first (Settings > Brain). Your text is summarised on this PC only.'); e.code = 'no_model'; throw e; }
         if (!sess) sess = new (getPersona().PersonaSession)({ provider: getPersona().ollamaProvider({ host: ollamaHost, model: s.aiModelId, fetchImpl: fetch }), dataDir: personaDir, now });
       };
       const view = () => ({
@@ -685,7 +710,7 @@ function createShell({ dataDir, fetch = globalThis.fetch, spawn, kill, crypt, pc
       if (typeof link.on === 'function') {
         const unload = async (why) => {
           log('unload: ' + why);
-          try { await runtime.sleep(); } catch { /* gone */ }
+          try { await runtime.sleep({ model: settings.get().aiModelId || undefined }); } catch { /* gone */ }
           if (voice) { try { await voice.engine.shutdown(); } catch { /* idle */ } }
           send('ai:autoUnloaded', { why });
         };

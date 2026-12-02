@@ -40,12 +40,20 @@ export function createAiPlugin({ api, openWizard, openNearby, openSetup }) {
           try { inst = (await api.ai.installed()) || []; pend = (await api.ai.pending()) || []; } catch { /* runtime off: nothing to list */ }
           for (const m of inst) {
             const mid = m.id || m.name || String(m);
-            mm.append(h('div', { class: 'hu-row' }, h('span', {}, mid), mid === S.aiModelId ? h('span', { class: 'pill ok' }, h('i', { class: 'dot' }), t('ai.models.active')) : h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: async () => {
+            if (/embed/i.test(mid)) continue;   // embedding models cannot chat
+            // Switch model: "Use this" makes it the model the local brain answers with (kept in settings, so it survives restarts and updates).
+            const use = h('button', { class: 'hu-btn', type: 'button', onclick: async () => {
+              await save({ aiModelId: mid });
+              modelLine.textContent = t('ai.model.installed', { name: mid });
+              drawModels();
+            } }, t('ai.models.use'));
+            const del = h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: async () => {
               const yes = await confirmDialog({ title: t('ai.models.confirm.title'), body: t('ai.models.confirm', { name: mid }), yes: t('ai.models.delete'), no: t('common.cancel') });
               if (!yes) return;
               try { await api.ai.uninstall(mid, { confirm: true }); } catch (e) { mm.append(h('p', { class: 'hu-hint', role: 'alert' }, e.message)); return; }
               drawModels();
-            } }, t('ai.models.delete'))));
+            } }, t('ai.models.delete'));
+            mm.append(h('div', { class: 'hu-row' }, h('span', {}, mid), mid === S.aiModelId ? h('span', { class: 'pill ok' }, h('i', { class: 'dot' }), t('ai.models.active')) : h('span', { class: 'hu-actions' }, use, del)));
           }
           for (const q of pend) mm.append(h('div', { class: 'hu-row' }, h('span', {}, q.modelId), h('button', { class: 'hu-btn hu-ghost', type: 'button', onclick: async () => { await api.ai.download(q.modelId); drawModels(); } }, t('ai.models.resume'))));
         };

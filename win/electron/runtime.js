@@ -4,7 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { assertLocalHost } = require('../ai/core/src/ollama');
 
-/** Where an installed Ollama usually lives on Windows. */
+/**
+ * Where an installed Ollama usually lives on Windows: OLLAMA_EXE, PATH, the normal per-user install, Program Files, and the
+ * portable copy the old "Hari's Gift" setup (and PC Manager) used: %USERPROFILE%\Developer\AI\Ollama\Program\ollama.exe.
+ */
 function findOllama({ env = process.env, exists = fs.existsSync, platform = process.platform } = {}) {
   const exe = platform === 'win32' ? 'ollama.exe' : 'ollama';
   const cands = [];
@@ -13,6 +16,7 @@ function findOllama({ env = process.env, exists = fs.existsSync, platform = proc
   if (platform === 'win32') {
     if (env.LOCALAPPDATA) cands.push(path.join(env.LOCALAPPDATA, 'Programs', 'Ollama', exe));
     if (env.ProgramFiles) cands.push(path.join(env.ProgramFiles, 'Ollama', exe));
+    if (env.USERPROFILE) cands.push(path.join(env.USERPROFILE, 'Developer', 'AI', 'Ollama', 'Program', exe), path.join(env.USERPROFILE, 'Developer', 'AI', 'Ollama', exe));
   }
   return cands.find((c) => { try { return exists(c); } catch { return false; } }) || null;
 }
@@ -43,7 +47,7 @@ class OllamaRuntime {
   setIdleMs(ms) { this.idleMs = ms; if (this.timer) this.touch(); }
 
   /** Probe without starting anything. */
-  async isUp(timeoutMs = 800) {
+  async isUp(timeoutMs = 1500) {
     try { return (await this.fetch(`${this.origin}/api/version`, { signal: AbortSignal.timeout(timeoutMs) })).ok; } catch { return false; }
   }
   /** Installed model names, only if the runtime is already up (never starts it). Null when it is not running. */
@@ -61,11 +65,17 @@ class OllamaRuntime {
     this._starting = (async () => {
       if (await this.isUp()) { this._set('awake'); this.touch(); return { started: false }; }
       const exe = this.findExe();
-      if (!exe) { const e = new Error('Ollama (the AI runtime) is not installed on this PC.'); e.code = 'no_runtime'; throw e; }
+      if (!exe) { const e = new Error('The local AI engine (Ollama) is not installed on this PC yet.'); e.code = 'no_runtime'; e.retryable = false; throw e; }
       this._set('starting');
       const env = { ...process.env, OLLAMA_HOST: new URL(this.origin).host };
-      this.child = this.spawnFn(exe, ['serve'], { windowsHide: true, stdio: 'ignore', env });
-      this.child.once?.('exit', () => { this.child = null; if (this._state !== 'off') this._set('off'); });
+      const child = this.child = this.spawnFn(exe, ['serve'], { windowsHide: true, stdio: 'ignore', env, cwd: path.dirname(exe) });
+      // Our `ollama serve` ended. While starting, the wait below decides (another Ollama, e.g. the tray app, may have the port).
+      // Later, the state goes 'off' only if nothing answers any more, so a second copy that quit at once cannot hide a running Ollama.
+      child.once?.('exit', () => {
+        if (this.child === child) this.child = null;
+        if (this._state === 'starting' || this._state === 'off') return;
+        this.isUp().then((up) => { if (!up && !this.child && this._state !== 'off') this._set('off'); }).catch(() => {});
+      });
       const t0 = Date.now();
       while (Date.now() - t0 < this.startTimeoutMs) {
         if (await this.isUp(500)) { this._set('awake'); this.touch(); return { started: true }; }
@@ -101,14 +111,19 @@ class OllamaRuntime {
     if (this.timer && this.timer.unref) this.timer.unref();
   }
 
-  /** Unload the model and stop the process if we started it. Safe to call any time. */
-  async sleep() {
+  /**
+   * Unload the model and stop the process if we started it. Safe to call any time.
+   * model: also unload this one when HariAI has not used the AI in this run (Game Mode right after a restart, while Ollama still
+   * holds the model from last time). Only checked with a quick probe, and nothing is started.
+   */
+  async sleep({ model } = {}) {
     if (this.timer) { this.clearTimer(this.timer); this.timer = null; }
-    if (this.model && this._state !== 'off') {
+    const m = this.model || model || null;
+    if (m && (this._state !== 'off' || (!this.model && await this.isUp(800)))) {
       try {
         await this.fetch(`${this.origin}/api/generate`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ model: this.model, prompt: '', keep_alive: 0 }), signal: AbortSignal.timeout(3000),
+          body: JSON.stringify({ model: m, prompt: '', keep_alive: 0 }), signal: AbortSignal.timeout(3000),
         });
       } catch { /* already gone */ }
     }

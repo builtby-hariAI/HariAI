@@ -3,9 +3,14 @@
 const http = require('node:http');
 const { EventEmitter } = require('node:events');
 
-/** Mock Ollama on a random 127.0.0.1 port. `reply` is the chat text. Records every request path. */
+/**
+ * Mock Ollama on a random 127.0.0.1 port. `reply` is the chat text. Records every request path.
+ * Failure modes for /api/chat (friend local-AI tests): chatStatus + chatBody = an HTTP error reply; streamError = an {"error"} line after
+ * the first word; dropMidChat = the connection is cut after the first word; hangMs = no reply bytes for that long (the default: none).
+ * delayMs = a slow first model load (silence, then the reply). A chat for a model not in `models` gets Ollama's 404 when strictModels is true.
+ */
 const pinned = (() => { try { const { buildCatalog, loadVerification } = require('../../../ai/models/src/catalog'); return Object.fromEntries(buildCatalog({ verification: loadVerification() }).map((r) => [r.id, r.digest])); } catch { return {}; } })();
-async function startOllamaMock({ reply = 'Hello from the mock', models = ['mock:1b'] } = {}) {
+async function startOllamaMock({ reply = 'Hello from the mock', models = ['mock:1b'], chatStatus = 0, chatBody = '', streamError = '', dropMidChat = false, hangMs = 0, strictModels = false, delayMs = 0 } = {}) {
   const seen = [];
   const bodies = [];
   const server = http.createServer((req, res) => {
@@ -28,9 +33,22 @@ async function startOllamaMock({ reply = 'Hello from the mock', models = ['mock:
       if (req.url === '/api/chat' && json.stream === false) return res.end(JSON.stringify({ message: { role: 'assistant', content: reply }, done: true }));
       if (req.url === '/api/chat') {
         (json.__t = json.messages);
-        for (const w of reply.match(/\S+\s*/g)) res.write(JSON.stringify({ message: { role: 'assistant', content: w }, done: false }) + '\n');
-        res.write(JSON.stringify({ message: { role: 'assistant', content: '' }, done: true }) + '\n');
-        return res.end();
+        if (strictModels && !models.includes(json.model)) { res.statusCode = 404; return res.end(JSON.stringify({ error: `model "${json.model}" not found, try pulling it first` })); }
+        if (chatStatus) { res.statusCode = chatStatus; return res.end(chatBody || JSON.stringify({ error: 'mock failure' })); }
+        if (hangMs) { const t = setTimeout(() => { try { res.end(); } catch { /* closed */ } }, hangMs); req.on('close', () => clearTimeout(t)); res.on('close', () => clearTimeout(t)); return undefined; }
+        const words = reply.match(/\S+\s*/g);
+        if (streamError || dropMidChat) {
+          res.write(JSON.stringify({ message: { role: 'assistant', content: words[0] }, done: false }) + '\n');
+          if (streamError) { res.write(JSON.stringify({ error: streamError }) + '\n'); return res.end(); }
+          return setTimeout(() => res.socket && res.socket.destroy(), 20);
+        }
+        const stream = () => {
+          for (const w of words) res.write(JSON.stringify({ message: { role: 'assistant', content: w }, done: false }) + '\n');
+          res.write(JSON.stringify({ message: { role: 'assistant', content: '' }, done: true }) + '\n');
+          res.end();
+        };
+        if (delayMs) return setTimeout(stream, delayMs);   // a slow first model load: silence, then the reply
+        return stream();
       }
       res.statusCode = 404; res.end('{}');
     });

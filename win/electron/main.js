@@ -10,6 +10,7 @@ const { createShell } = require('./shell');
 const { buildRoutes } = require('./routes');
 const { createVoiceService } = require('./voice');
 const { PcManagerLink, kitDiscoveryDir } = require('./pcm');
+const { resolveOllamaHost } = require('../ai/core/src/ollama');
 const { VoiceEngine, models: voiceModels } = require('../ai/voice/src');
 const { whisperAsset } = require('../ai/voice/src/platform');
 const { registerVoiceIpc } = require('../ai/voice/src/voice-ipc');
@@ -101,7 +102,7 @@ function start() {
         else { child.kill(); res(); }
       }),
       crypt: { available: () => safeStorage.isEncryptionAvailable(), encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) },
-      ollamaHost: process.env.HARIAI_OLLAMA_HOST || undefined, // local addresses only (checked by the brain)
+      ollamaHost: resolveOllamaHost(process.env), // HARIAI_OLLAMA_HOST, else Ollama's own OLLAMA_HOST (as PC Manager reads it), else 127.0.0.1:11434; local addresses only
       clipboard, openUrl: (u) => osShell.openExternal(u), appVersion: app.getVersion(), send, timersNotifier: require('../ai/timers').electronNotifier({ Notification: require('electron').Notification, shell: osShell }), getUpdater: () => updater, pcm: link, voice: voiceSvc, applyHotkey: (a) => applyHotkey(a), applyTalkMode: (m) => summon && summon.update({ talkMode: m }),
       confirmImport: (changes) => dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Cancel', 'Apply'], defaultId: 0, cancelId: 0, title: 'Import setup',
         message: 'This setup changes where this device sends data or who it talks to.', detail: (Array.isArray(changes) ? changes : []).join(', ') }) === 1,

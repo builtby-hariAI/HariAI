@@ -232,7 +232,7 @@ export function mount(el, { api, onSetup, prefill: firstPrefill, chipSlot }) {
       wrap.classList.remove('ch-wait');
       if (!S.text) S.bubble.parentNode.remove(); else S.bubble.parentNode.classList.add('ch-cut');
       const box = h('div', { class: 'callout warn' }, icon('info'), h('div', { class: 'grow' }, h('p', {}, ev.message || t('chat.error'))));
-      if (ev.code === 'no_runtime' || ev.code === 'no_model') box.append(h('button', { class: 'hu-btn', type: 'button', onclick: () => onSetup && onSetup() }, t('chat.setup.go')));
+      if (['no_runtime', 'no_model', 'model_missing', 'model_too_big'].includes(ev.code)) box.append(h('button', { class: 'hu-btn', type: 'button', onclick: () => onSetup && onSetup() }, t('chat.setup.go')));
       add('ch-note', box); say(live, ev.message || t('chat.error'));
       if (S.spoken && orb) orb.machine.replyDone();
       finish(); refreshState();

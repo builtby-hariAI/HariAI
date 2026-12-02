@@ -47,7 +47,7 @@ export function downloadControl({ api, modelId, onDone, onError }) {
     state = p.state;
     render();
     if (state === 'done' && onDone) onDone();
-    if (state === 'error' && onError) onError(new Error(p.error || 'download failed'));
+    if (state === 'error' && onError) onError(Object.assign(new Error(p.error || 'download failed'), { code: p.code || '' }));
   }
   function start() {
     if (!off) off = api.ai.onProgress(onProgress);
