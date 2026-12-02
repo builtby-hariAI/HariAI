@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/builtby-hariAI/HariAI/blob/main/SECURITY.md
+    about: Please do not open a public issue. Read SECURITY.md.
+  - name: User guides
+    url: https://github.com/builtby-hariAI/HariAI/blob/main/docs/guide/README.md
+    about: Plain-English help for HariAI.
