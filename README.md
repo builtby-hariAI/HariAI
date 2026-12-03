@@ -1,3 +1,5 @@
+![HariAI project cover](docs/visuals/project-cover-202612.svg)
+
 # HariAI
 
 > **Built by Hari.** Released under the [MIT License](LICENSE).
